@@ -88,55 +88,64 @@ vec3 passage(vec2 uv,float progress){
   float arrival=smoothstep(.154,.38,progress+.061*smoothstep(.0,.9,r));
   return c*arrival;
 }
-// Mathematically time-reversed Schwarzschild White Hole:
-// Traces a real 3D null geodesic via d²p/dλ² = -1.5 * rs * |L|² * p / r⁵.
-// Unlike a black hole, rays reaching r <= rs emerge from the past horizon as
-// intensely blueshifted primordial light, and equatorial outflow plasma wraps
-// into primary + secondary lensed arches with true Doppler redshift/blueshift.
+// Super-shader time-reversed Schwarzschild White Hole:
+// Exact unnormalized RK2 geodesic integration (conserves L = p x d so the
+// photon ring aligns 1:1 with the causal horizon boundary) with linearly
+// interpolated past-horizon hits (zero step banding), silky outward vortex
+// filaments, iridescent thin-film Fresnel caustics, double-helix polar jets,
+// and Doppler-shifted multi-arch outflow plasma.
 vec3 whitePalette(float t){
   t=clamp(t,0.,1.);
-  vec3 c=mix(vec3(.025,.018,.045),vec3(.12,.09,.24),smoothstep(0.,.18,t));
-  c=mix(c,vec3(.24,.38,.68),smoothstep(.15,.40,t));
-  c=mix(c,vec3(.56,.78,.98),smoothstep(.38,.65,t));
-  c=mix(c,vec3(.92,.96,1.),smoothstep(.62,.86,t));
-  c=mix(c,vec3(1.,.94,.82),smoothstep(.84,1.,t));
+  vec3 c=mix(vec3(.014,.018,.048),vec3(.065,.11,.28),smoothstep(0.,.18,t));
+  c=mix(c,vec3(.14,.34,.68),smoothstep(.16,.40,t));
+  c=mix(c,vec3(.42,.74,.98),smoothstep(.38,.64,t));
+  c=mix(c,vec3(.92,.95,1.),smoothstep(.62,.85,t));
+  c=mix(c,vec3(1.,.86,.68),smoothstep(.83,1.,t));
   return c;
 }
+vec3 thinFilm(float x){
+  // Restrained pearl-sapphire-champagne-iris optical interference sheen.
+  return .5+.5*cos(6.28318*(x+vec3(.0,.12,.28)));
+}
 vec4 whiteOutflow(vec3 pos,float r,vec3 axis,vec3 bx,vec3 bz,vec3 viewDir){
-  // Outflowing & differentially rotating plasma sheet (time-reversed accretion).
   float rsW=1.5;
   float x=dot(pos,bx), z=dot(pos,bz);
   float ang=atan(z,x);
-  // Logarithmic outward spiral advected strictly outward (+r) with time.
-  float shear=log(max(1.05,r/rsW))*2.9;
-  float flowT=time*.55;
-  float spin=flowT*(.22+.9/max(1.5,r));
+  float pr=r/rsW;
+  // Strictly outward-advected logarithmic spiral shear.
+  float shear=log(max(1.05,pr))*3.2;
+  float flowT=time*.52;
+  float spin=flowT*(.18+.85/max(1.4,r));
   float spiral=ang-spin-shear;
   vec2 d=vec2(cos(spiral),sin(spiral));
-  float pr=r/rsW;
-  float eddy=detail(vec3(d*3.4,pr*1.1-flowT*1.35));
-  float streak=noise3(vec3(d*11.+vec2(eddy*1.8,0.),pr*3.2-flowT*2.1));
-  float fine=detail(vec3(d*21.+vec2(streak*1.4,eddy),pr*6.4-flowT*2.8));
-  float ribs=pow(max(0.,1.-abs(sin(spiral*7.+eddy*3.2+streak*.8))),3.8);
-  float env=smoothstep(1.52,2.18,pr)*(1.-smoothstep(6.2,10.5,pr+(eddy-.5)*1.4));
-  // Thin bright plunging-outflow jets emerging straight from the causal horizon.
-  float erupt=smoothstep(1.02,1.26,pr)*(1.-smoothstep(1.9,2.8,pr))*pow(max(0.,1.-abs(sin(spiral*5.+streak*2.6))),3.6);
-  float density=env*(.28+ribs*.72)*smoothstep(.22,.76,eddy*.65+fine*.35)+erupt*.68;
+  // Layered anisotropic ridge noise for crisp hairline plasma fibers.
+  float eddy=detail(vec3(d*3.2,pr*1.05-flowT*1.2));
+  float warpA=noise3(vec3(d*5.6+eddy*.9,pr*2.2-flowT*1.6));
+  float rWarp=pr+.42*(eddy-.5)+.22*(warpA-.5);
+  float f0=pow(max(0.,1.-abs(noise3(vec3(d*3.4,rWarp*4.5-flowT*1.8))*2.-1.)),5.);
+  float f1=pow(max(0.,1.-abs(noise3(vec3(d*7.5+warpA,rWarp*10.5-flowT*2.5))*2.-1.)),10.);
+  float f2=pow(max(0.,1.-abs(noise3(vec3(d*14.+eddy*1.4,rWarp*22.-flowT*3.2))*2.-1.)),14.);
+  float fibers=f0*.45+f1*.48+f2*.38;
+  float env=smoothstep(1.38,2.08,pr)*(1.-smoothstep(6.2,11.2,pr+(eddy-.5)*1.6));
+  // Fierce braided outflow tongues erupting off the causal photon edge.
+  float erupt=smoothstep(1.02,1.22,pr)*(1.-smoothstep(1.8,2.75,pr))*pow(max(0.,1.-abs(sin(spiral*6.+warpA*3.2))),4.4);
+  float density=env*(.14+.86*fibers)*smoothstep(.16,.78,eddy*.65+warpA*.35)+erupt*.72;
   // Physical outflow velocity = outward radial ejecta + orbital tangent.
   vec3 radial=normalize(pos);
   vec3 tangent=normalize(cross(axis,radial));
-  vec3 velDir=normalize(radial*.58+tangent*.81);
-  float beta=clamp(.62*sqrt(rsW/max(r,1.6)),0.,.62);
-  float doppler=pow(1.+beta*dot(velDir,viewDir),2.4);
-  float temp=clamp(pow(2.4/max(pr,1.5),1.05)*(.68+.55*eddy)+.24*(ribs-.2)+.28*(doppler-1.),0.,1.);
-  // Blueshift approaching bright ice-white; receding cools to sapphire-bronze.
+  vec3 velDir=normalize(radial*.62+tangent*.78);
+  float beta=clamp(.64*sqrt(rsW/max(r,1.55)),0.,.64);
+  float dv=dot(velDir,viewDir);
+  float doppler=pow(1.+beta*dv,2.45);
+  float temp=clamp(pow(2.5/max(pr,1.45),1.1)*(.55+.65*eddy)+.42*fibers+.26*(doppler-1.),0.,1.);
   vec3 col=whitePalette(temp);
-  vec3 warmShift=vec3(1.,.66,.38);
-  float recede=clamp(-dot(velDir,viewDir),0.,1.);
-  col=mix(col,col*warmShift+.14*vec3(.62,.24,.09),recede*.62*smoothstep(1.8,5.2,pr));
-  float lum=density*doppler*(.68+1.55*exp(-max(0.,pr-1.45)*.34));
-  float alpha=clamp(density*(.38+.48*smoothstep(1.4,4.2,pr)+.32*erupt),0.,.90);
-  return vec4(col*lum/(1.+.28*lum),alpha);
+  // Subtle rose-gold/copper redshift on receding outflow; crisp cyan-white approaching.
+  vec3 warm=vec3(1.,.58,.32);
+  col=mix(col,col*warm+vec3(.24,.09,.04),clamp(-dv,0.,1.)*.56*smoothstep(1.7,5.2,pr));
+  col+=thinFilm(pr*.22+eddy*.6)*f1*.16;
+  float lum=density*doppler*(.62+1.65*exp(-max(0.,pr-1.4)*.32));
+  float alpha=clamp(density*(.34+.52*smoothstep(1.35,4.2,pr)+.34*erupt),0.,.90);
+  return vec4(col*lum/(1.+.26*lum),alpha);
 }
 vec3 whiteHole(vec3 ray){
   const float rsW=1.5;
@@ -147,89 +156,122 @@ vec3 whiteHole(vec3 ray){
   vec3 dir=normalize(ray);
   vec3 L=cross(p,dir);
   float h2=dot(L,L);
-  // Real impact parameter b = |L| / sqrt(1 - rs/rEye) for the exact photon ring.
+  // Exact conserved impact parameter matching unnormalized geodesic integration.
   float rEye=length(eye);
   float crit=sqrt(27.)*.5*rsW;
-  float b=length(L)/sqrt(max(.01,1.-rsW/max(rEye,rsW+.01)));
+  float b=length(L);
   vec3 light=vec3(0.);
   float trans=1.;
   float prevH=dot(p,axis);
+  float prevR=rEye;
   bool hitPast=false;
   vec3 hitN=normalize(-eye);
+  vec3 hitDir=dir;
   float minR=rEye;
-  for(int i=0;i<44;i++){
+  for(int i=0;i<58;i++){
     float r=length(p);
     minR=min(minR,r);
-    if(r<=rsW*1.015){hitPast=true;hitN=p/max(r,.001);break;}
-    if(r>36.&&dot(p,dir)>0.)break;
-    if(trans<.02)break;
-    // Adaptive step keeping curvature tight near the photon sphere (1.5 rs).
-    float dt=clamp((r-rsW*.86)*.22,.055,1.55);
-    // Midpoint RK2 integration of Schwarzschild geodesic acceleration.
-    float invR5=1./max(.05,r*r*r*r*r);
+    if(r<=rsW*1.015){
+      // Linearly interpolate exact horizon hit to eliminate concentric step banding.
+      float k=clamp((prevR-rsW*1.015)/max(1e-5,prevR-r),0.,1.);
+      hitN=normalize(mix(p-dir*.05,p,k));
+      hitDir=normalize(dir);
+      hitPast=true;
+      break;
+    }
+    if(r>38.&&dot(p,dir)>0.)break;
+    if(trans<.018)break;
+    float dt=clamp((r-rsW*.85)*.16,.04,1.35);
+    float invR5=1./max(1e-4,r*r*r*r*r);
     vec3 acc=-1.5*rsW*h2*p*invR5;
     vec3 pMid=p+dir*(dt*.5);
-    vec3 dMid=normalize(dir+acc*(dt*.5));
-    float rMid=length(pMid);
-    float invRM5=1./max(.05,rMid*rMid*rMid*rMid*rMid);
-    vec3 accMid=-1.5*rsW*h2*pMid*invRM5;
+    vec3 dMid=dir+acc*(dt*.5);
+    float rM=length(pMid);
+    vec3 accM=-1.5*rsW*h2*pMid/max(1e-4,rM*rM*rM*rM*rM);
     vec3 nextP=p+dMid*dt;
-    vec3 nextD=normalize(dir+accMid*dt);
-    // Exact equatorial plane crossing test for crisp primary & secondary arches.
+    vec3 nextD=dir+accM*dt;
     float currH=dot(nextP,axis);
     if(prevH*currH<=0.){
       float k=abs(prevH)/max(1e-5,abs(prevH-currH));
-      vec3 crossP=mix(p,nextP,k);
-      float cr=length(crossP);
-      if(cr>rsW*1.02&&cr<15.5){
-        vec4 s=whiteOutflow(crossP,cr,axis,bx,bz,-dir);
+      vec3 cp=mix(p,nextP,k);
+      float cr=length(cp);
+      if(cr>rsW*1.02&&cr<16.8){
+        vec4 s=whiteOutflow(cp,cr,axis,bx,bz,-normalize(dir));
         light+=s.rgb*(trans*s.a);
         trans*=1.-s.a;
       }
     }
-    // Delicate polar relativistic outflow beams (volumetric chord sampling).
+    // Sculpted double-helix relativistic jets erupting out of both poles.
     float zAxis=dot(nextP,axis);
-    float wAxis=length(cross(nextP,axis));
-    float beamW=.28+abs(zAxis)*.11;
-    if(abs(zAxis)>rsW*.7&&wAxis<beamW*2.2){
-      float knot=noise3(vec3(nextP*.9-axis*sign(zAxis)*time*2.2));
-      float jet=exp(-wAxis*wAxis/(beamW*beamW*.42))*exp(-abs(zAxis)*.14)*(.35+.65*knot);
-      light+=vec3(.52,.78,1.)*jet*dt*.085*trans;
+    float absZ=abs(zAxis);
+    if(absZ>rsW*.88&&absZ<22.){
+      vec3 perp=nextP-axis*zAxis;
+      float wAxis=length(perp);
+      float beamW=.22+absZ*.095;
+      if(wAxis<beamW*2.6){
+        float pAng=atan(dot(perp,bz),dot(perp,bx));
+        float helix=abs(sin(pAng+absZ*1.35-time*2.6));
+        float knot=noise3(perp*2.2+axis*(absZ*.65-time*2.4));
+        float coreBeam=exp(-wAxis*wAxis/(beamW*beamW*.28))*exp(-absZ*.13);
+        float braid=pow(max(0.,1.-helix),4.5)*exp(-abs(wAxis-beamW*.72)/(beamW*.36))*exp(-absZ*.12);
+        vec3 jCol=mix(vec3(.34,.68,1.),vec3(.96,.88,.76),knot*.45);
+        light+=jCol*(coreBeam*(.22+.38*knot)+braid*(.55+.65*knot))*dt*.11*trans;
+      }
     }
-    p=nextP;dir=nextD;prevH=currH;
+    prevR=r;prevH=currH;p=nextP;dir=nextD;
   }
-  // Exit sky with authentic gravitational deflection & Einstein ring compression.
-  vec3 sky=skyColor(dir)*vec3(.88,.94,1.12)*.78;
-  float neb=fbm(dir*4.1+vec3(-2.4,1.2,.9));
-  float wisp=detail(dir*15.+neb*3.-time*.02);
-  sky+=mix(vec3(.009,.014,.032),vec3(.06,.09,.17),wisp)*pow(neb,2.6)*.52;
+  vec3 exitDir=normalize(dir);
+  // Crisp deep obsidian-indigo cosmos with authentic Einstein lensing deflection.
+  vec3 sky=skyColor(exitDir)*vec3(.88,.94,1.14)*.72;
+  float neb=fbm(exitDir*4.3+vec3(-2.4,1.2,.9));
+  float wisp=detail(exitDir*15.+neb*3.-time*.02);
+  sky+=mix(vec3(.006,.010,.026),vec3(.045,.075,.15),wisp)*pow(neb,2.8)*.46;
   vec3 c=sky;
   if(hitPast){
-    // Past event horizon: richly textured blueshifted primordial plasma & caustic veins
-    // emerging outward. Use the bent geodesic direction -dir (not the unbent ray)
-    // so limb brightening stays tight on the causal horizon edge.
-    float cells=detail(hitN*6.8-vec3(0.,time*.48,time*.18));
-    float warpN=detail(hitN*3.6+vec3(cells*1.5,-time*.25,0.));
-    float fine=noise3(hitN*18.-vec3(warpN*2.4,time*1.0,0.));
-    float vein=pow(max(0.,1.-abs(sin(warpN*9.+cells*5.-time*.4))),4.8);
-    float viewCos=max(0.,dot(hitN,-dir));
-    float limb=pow(1.-viewCos,4.2);
-    vec3 base=mix(vec3(.04,.14,.38),vec3(.28,.62,.98),smoothstep(.28,.82,cells*.62+warpN*.38));
-    vec3 ridge=vec3(.92,1.12,1.38)*vein*(.42+.68*fine);
-    vec3 edgeGlow=vec3(1.18,1.14,1.02)*limb*.85;
-    c=base*(.58+.52*fine)+ridge+edgeGlow;
+    // Silky, deeply layered outward-flowing polar vortex (zero chunky contour blobs!).
+    vec3 n=hitN;
+    float lat=dot(n,axis);
+    float lon=atan(dot(n,bz),dot(n,bx));
+    float viewCos=max(0.,dot(n,-hitDir));
+    // Deep parallax warp simulates looking straight down into a boiling luminous throat.
+    float swirlAngle=lon-time*.42-log(max(.18,1.-lat*lat))*1.65;
+    vec3 q1=vec3(cos(swirlAngle)*2.8,sin(swirlAngle)*2.8,lat*3.6-time*.35);
+    float w1=fbm(q1);
+    float w2=fbm(q1*1.9+vec3(w1*2.1,-w1*1.4,time*.28));
+    vec3 q2=vec3(cos(swirlAngle+w1*1.2)*5.8,sin(swirlAngle+w1*1.2)*5.8,lat*6.4+w2*1.8-time*.72);
+    float silk=detail(q2);
+    // Razor-thin luminous filaments twisting across deep abyssal sapphire troughs.
+    float arc1=pow(max(0.,1.-abs(sin(swirlAngle*5.+w1*4.2+silk*1.8))),4.8);
+    float arc2=pow(max(0.,1.-abs(w2*2.-1.)),5.5);
+    float filament=clamp(arc1*.75+arc2*.62,0.,1.);
+    // Polar crown glow brightens where jets erupt from the causal horizon.
+    float polar=pow(abs(lat),3.6)*(.45+.55*w2);
+    float depthShade=pow(viewCos,.55);
+    vec3 abyss=vec3(.018,.048,.145);
+    vec3 midSapphire=vec3(.12,.38,.82);
+    vec3 pearl=vec3(.92,.97,1.);
+    vec3 goldVein=vec3(1.,.82,.56);
+    vec3 core=mix(abyss,midSapphire,smoothstep(.22,.82,w1*.55+w2*.45)*(.55+.45*depthShade));
+    core+=mix(vec3(.38,.78,1.),pearl,smoothstep(.35,.88,silk))*filament*(.62+.75*depthShade);
+    core+=goldVein*pow(arc2,2.2)*smoothstep(.35,.85,silk)*.55;
+    core+=vec3(.65,.88,1.)*polar*.85;
+    // Iridescent thin-film Fresnel dispersion hugging the exact causal horizon edge.
+    float limb=pow(1.-viewCos,3.8);
+    core+=mix(thinFilm(viewCos*1.4+w1*.55+time*.04),vec3(1.,.96,.90),.38)*limb*1.15;
+    // Subtle dark vignette at grazing angle so the razor photon ring pops fiercely.
+    c=core*(.88+.24*depthShade);
   }
-  // Razor-thin inverted photon ring & Einstein caustic at b == b_crit.
+  // Exact Einstein / photon ring with razor-thin chromatic prism dispersion.
   float gap=abs(b-crit);
-  float ring=exp(-gap/.075)*1.05+exp(-gap/.020)*.85;
-  float halo=exp(-gap/.58)*.12;
-  float graze=exp(-max(0.,minR-rsW*1.5)/.35)*.10;
-  vec3 causticTint=mix(vec3(.66,.86,1.),vec3(1.,.94,.82),exp(-gap/.16));
+  float ringSharp=exp(-gap/.018)*1.55;
+  float ringSoft=exp(-gap/.085)*.62;
+  float halo=exp(-gap/.56)*.14;
+  float prismB=exp(-pow((b-crit-.045)/.042,2.));
+  float prismC=exp(-pow((b-crit)/.035,2.));
+  float prismG=exp(-pow((b-crit+.048)/.045,2.));
+  vec3 prism=vec3(.22,.56,1.)*prismB+vec3(.94,.98,1.)*prismC+vec3(1.,.74,.42)*prismG;
   c=c*trans+light;
-  c+=causticTint*(ring+halo+graze)*trans;
-  // Crisp chromatic prism hint right on the critical separatrix.
-  float prismB=exp(-pow((b-crit-.06)/.06,2.));
-  float prismR=exp(-pow((b-crit+.05)/.06,2.));
-  c+=(vec3(.25,.55,1.)*prismB+vec3(1.,.66,.36)*prismR)*.36*trans;
+  c+=prism*(ringSharp*.52+ringSoft*.45)*trans;
+  c+=mix(vec3(.66,.86,1.),vec3(1.,.95,.86),exp(-gap/.14))*(ringSharp*.48+halo)*trans;
   return c;
 }
