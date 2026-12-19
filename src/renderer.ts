@@ -409,7 +409,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
     draw(null,finalMat)
     const bpp=half===T.HalfFloatType?8:4
-    const targetBytes=(main.width*main.height*(bpp*7/3+8)+4096*2048*bpp*4/3+1024*1024*8)
+    const targetBytes=(main.width*main.height*(bpp*7/3+8)+(layer.width*layer.height+640*360)*(bpp+4)+4096*2048*bpp*4/3+1024*1024*8)
     diagnostics.end(gpu,dt,main.width,main.height,quality,stars.complete,targetBytes)
     if(!quality && !document.hidden && dt>0 && dt<.2) {
       elapsed+=dt;frames++
@@ -434,5 +434,5 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     for(const res of [quad.geometry,main,bodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
       background,skyMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
-  return {rig,render,dispose,diagnostics,bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}
+  return {rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}
 }

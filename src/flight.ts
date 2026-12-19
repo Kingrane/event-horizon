@@ -1,7 +1,7 @@
 import { MathUtils as M, Quaternion, Vector3 as V } from 'three'
 
 import { sites, exit, resolveContacts, Orrery } from './system.ts'
-import { MASS,GRAVITY,BOOST,CRUISE,TRANSFER,fallTime,arrivalTime } from './scale.ts'
+import { MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
 export const normal = new V(-.117,1,.042).normalize()
 export const mu = GRAVITY
@@ -39,6 +39,11 @@ export class Flight {
   selected=-1
   auto=false
   cruising=false
+  thrustIndex=3
+  get throttle(){return this.world===0?THRUST_STEPS[this.thrustIndex]:1}
+  adjustSpeed(up:boolean){
+    this.thrustIndex=clamp(this.thrustIndex+(up?1:-1),0,THRUST_STEPS.length-1)
+  }
   escort=-1
   discoveries=new Set<string>()
   private pole = new V()
@@ -172,7 +177,9 @@ export class Flight {
         const damping=this.cruising?1.38:fast?.94:1.04
         this.v.multiplyScalar(Math.exp(-dt*damping))
       }
-      const drive=this.cruising?CRUISE*1.38:fast?BOOST*.94:2.05
+      const normalDrive=2.05*this.throttle
+      // Shift always adds thrust, even on a high wheel setting.
+      const drive=this.cruising?CRUISE*1.38:fast?Math.min(CRUISE,Math.max(BOOST,3.8*this.throttle))*.94:normalDrive
       accel.addScaledVector(thrust.normalize(),drive)
       if(brake) this.v.multiplyScalar(Math.exp(-dt*3.8))
     }

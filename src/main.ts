@@ -149,7 +149,21 @@ async function start(){
     if(!panel.open&&!flight.transit&&(document.pointerLockElement===canvas||rig.drag||e.buttons===1))
       rig.mouse(e.movementX,e.movementY,flight)
   })
-  canvas.onwheel=e=>{if(flight.transit||panel.open)return;rig.zoom=M.clamp(rig.zoom*Math.exp(e.deltaY*.0009),.43,3.8)}
+  let wheel=0
+  canvas.onwheel=e=>{
+    if(flight.transit||panel.open)return
+    e.preventDefault()
+    const delta=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?200:1)
+    if(rig.drag||e.buttons===2||rig.mode===1||rig.mode===4||flight.world){
+      rig.zoom=M.clamp(rig.zoom*Math.exp(delta*.0009),.43,3.8)
+      return
+    }
+    wheel+=delta
+    if(Math.abs(wheel)<40)return
+    flight.adjustSpeed(wheel<0)
+    wheel=0
+    tell('Thrust × '+flight.throttle+'  ·  hold W')
+  }
   function updateHud(dt:number){
     const f=flight
     notice-=dt
@@ -174,7 +188,7 @@ async function start(){
     el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
     el('throttle').style.width=2+Math.min(1,f.v.length()/BOOST)*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(f.gravity)*.5)*98+'%'
-    el('assist').textContent=f.world===1?'Continuum':f.auto?'Approach':f.cruising?'Cruise':!f.world&&f.p.length()<3.5*MASS?'Critical':rig.mode===4?'Free camera':f.orbit?'Orbit assist':f.boost>.45?'Boost':f.stabilised?'Stabilized':'Inertial'
+    el('assist').textContent=f.world===1?'Continuum':f.auto?'Approach':f.cruising?'Cruise':!f.world&&f.p.length()<3.5*MASS?'Critical':rig.mode===4?'Free camera':f.orbit?'Orbit assist':f.boost>.45?'Boost':(f.stabilised?'Stabilized':'Inertial')+(f.world?'':' ×'+f.throttle)
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')
@@ -190,7 +204,7 @@ async function start(){
     const heading=dir.applyQuaternion(invView).applyMatrix4(rig.camera.projectionMatrix)
     aim.style.left=(1+heading.x)*50+'%'
     aim.style.top=(1-heading.y)*50+'%'
-    const inward=(body?body.p.clone().sub(f.p):f.p.clone().negate()).normalize().applyQuaternion(invView)
+    const inward=(body&&!f.world&&!f.transit?view.apparent(body.p):body?body.p.clone().sub(f.p):f.p.clone().negate()).normalize().applyQuaternion(invView)
     const projected=inward.clone().applyMatrix4(rig.camera.projectionMatrix)
     const offscreen=inward.z>=0||Math.max(Math.abs(projected.x),Math.abs(projected.y))>1.08
     const bearing=el('bearing')

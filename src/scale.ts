@@ -4,6 +4,7 @@ export const METRES_PER_UNIT=299792458/LIGHT_SPEED
 export const SHIP_UNIT=10/METRES_PER_UNIT
 export const MASS=48 // Schwarzschild radius, in simulation units
 export const GRAVITY=MASS*LIGHT_SPEED**2/2
+export const THRUST_STEPS=[.25,.5,1,2,4,8,16,24] as const
 export const BOOST=6.7
 export const CRUISE=48
 export const TRANSFER=132

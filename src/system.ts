@@ -8,14 +8,15 @@ export type Site={
 function site(id:string,name:string,p:V,radius:number,stop:number,log:string,w=0):Site{
   return {id,name,p,radius,stop,log,w}
 }
-export const giant=new V(-1270,238,-1900), ember=new V(967,-173,-328), station=new V(409,128,834)
+export const giant=new V(-655,126,-795), ember=new V(558,-111,-82), station=new V(241,91,633)
 export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
 export const sites:Site[][]=[
  [
   site('relay','Kestrel  ·  Silent station',station,.53,1.48,'Last transmission, day 143. “We lost Orpheus inside the shadow. Her clock is still ticking.”'),
   site('giant','Lyra  ·  Ring system',giant,20,61,'A repeating pulse in the ring shadows. The intervals match Orpheus’ missing flight recorder.'),
   site('ember','Cinder  ·  Tidal fracture',ember,2.4,6.9,'The planet is coming apart. Fragments of a survey probe are transmitting from inside the magma stream.'),
-  site('belt','The Drift  ·  Debris belt',new V(812,-187,1072),0,1.4,'A recorder lodged in a nickel boulder. “The signal returns before we send it. Follow the gold thread.”')
+  site('belt','The Drift  ·  Debris belt',new V(489,-121,646),0,1.4,'A recorder lodged in a nickel boulder. “The signal returns before we send it. Follow the gold thread.”'),
+  site('sable','Sable  ·  Captured moon',new V(-215,87,-258),5.8,17.2,'A radio shadow moves along the rim. For nine seconds the echo carries the voice of your own navigator.')
  ],
  [
   site('gate','Aperture  ·  Exit',exit,0,0,'A hole in the lattice. The signal reaches every time slice. Fly through the opening at any W.',1),
@@ -36,8 +37,8 @@ export const rocks:Rock[]=[]
 for(let i=0;i<610;i++){
   const arc=i<190
   const angle=arc?.6482+(rng()-.5)*.0075:rng()*Math.PI*2
-  const r=1344.8+(rng()-.5)*(arc?7.2:4.6)
-  const p=new V(Math.sin(angle)*r,-187+(rng()-.5)*(arc?2.45:1.55),Math.cos(angle)*r)
+  const r=810.2+(rng()-.5)*(arc?7.2:4.6)
+  const p=new V(Math.sin(angle)*r,-121+(rng()-.5)*(arc?2.45:1.55),Math.cos(angle)*r)
   if(p.distanceTo(sites[0][3].p)<.65)continue
   rocks.push({p,radius:.024+Math.pow(rng(),4)*.31,seed:rng(),heat:0})
 }
@@ -62,7 +63,7 @@ export class Orrery {
   time=0
   at(t:number){
     this.time=t
-    for(let i=0;i<4;i++){
+    for(let i=0;i<this.bodies.length;i++){
       const body=this.bodies[i]
       body.p.copy(sites[0][i].p).applyAxisAngle(north,t*speeds[i])
       body.velocity.crossVectors(north,body.p).multiplyScalar(speeds[i])
@@ -107,7 +108,7 @@ export function resolveContacts(p:V,v:V,world:number,time:number,system?:Orrery)
   if(world!==0)return
   const center=targets[1].p
   if(p.distanceToSquared(center)<3100)for(const m of moons)hit(moonPosition(m,time,moon,center),m.r)
-  if(p.y< -112&&p.y> -193){
+  if(p.y< -61&&p.y> -125){
     system?.moveRocks()
     for(let i=0;i<rocks.length;i++)hit(system?.rocks[i]??rocks[i].p,rocks[i].radius)
   }

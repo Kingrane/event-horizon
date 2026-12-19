@@ -108,7 +108,7 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   float ripples=detail(vec3(d*r*15.,fil*24.+knots*.3));
   float torn=r+1.5*(knots-.5)+.74*(ripples-.5);
   float edge=smoothstep(2.96,3.61,r)*(1.-smoothstep(5.15,7.77,torn));
-  edge+=(.021+.155*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.))*uDensity;
+  edge+=(.0095+.076*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.))*uDensity;
   float emission=exp2((strands-.48)*8.2+(eddy-.48)*4.7+ragged*((knots-.5)*8.+(ripples-.51)*8.));
   float doppler=pow(1.+vel*.68/sqrt(r),2.65);
   float heat=pow(3.3/r,2.18)*doppler*(1.-nearGas*.58);
@@ -206,7 +206,7 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
   vec3 paint=plasmaPalette(temp);
   float edge=smoothstep(2.96,3.61,r)*(1.-smoothstep(5.15,7.77,r+.85*(warpB-.5)+.5*(warpA-.5)));
-  edge+=(.021+.155*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.))*uDensity;
+  edge+=(.0095+.076*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.))*uDensity;
   float thickness=1.-altitude*altitude*.7;
   float alpha=clamp(edge*thickness*(.10+.28*min(emission,2.)+.24*fibers+.58*clump),0.,1.);
   vec3 radiance=paint*heat*min(emission,6.)*1.55;

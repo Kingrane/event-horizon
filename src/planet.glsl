@@ -53,6 +53,15 @@ void main(){
     float mountains=ridges(p*11.+f*1.45);
     float frost=fbm(p*37.+mountains*2.);
     color=mix(vec3(.045,.037,.036),vec3(.6,.52,.45),mountains*frost);
+    if(kind==4.){
+      float basalt=fbm(p*21.+mountains*1.6);
+      float scar=abs(dot(p,normalize(vec3(.39,.84,.04)))+.06*(basalt-.5));
+      float veins=exp(-abs(noise3(p*8.+mountains*.83)-.56)*59.);
+      color=mix(vec3(.014,.019,.027),vec3(.31,.28,.21),smoothstep(.19,.62,basalt*mountains));
+      color+=vec3(.29,.27,.25)*exp(-23.*scar)*frost;
+      emission=vec3(.23,.44,.54)*veins*exp(-10.*scar);
+      rim=mix(vec3(.045,.127,.22),vec3(1.,.75,.48),smoothstep(-.4,.28,mu))*pow(fres,4.);
+    }
     if(kind==3.){
       float crack=abs(fbm(p*6.+f)-.48);
       color=mix(vec3(.029,.095,.16),vec3(.84,.95,1.),smoothstep(.12,.69,frost+.54*(mountains-.6)));

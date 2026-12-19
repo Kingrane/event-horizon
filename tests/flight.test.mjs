@@ -10,6 +10,7 @@ function fly(f, seconds, ...buttons) {
 }
 test('long radial flight preserves local controls above the disk',()=>{
   const keys=new Set(['KeyW']), f=new Flight()
+  f.adjustSpeed(false)
   f.p.z=12*MASS
   const samples=[]
   for(let i=0;i<120*300&&!f.transit;i++){
@@ -19,6 +20,17 @@ test('long radial flight preserves local controls above the disk',()=>{
   assert.ok(f.clock>240&&f.clock<280)
   assert.ok(samples.every(v=>v>1.96&&v<2.01))
   assert.ok(Math.abs(f.p.length()-MASS)<.15)
+})
+test('wheel selects thrust without starting motion or changing gravity',()=>{
+  const f=new Flight(), g=f.gravity
+  assert.equal(f.throttle,2)
+  f.adjustSpeed(true);fly(f,3)
+  assert.equal(f.p.z,start)
+  assert.equal(f.gravity,g)
+  fly(f,8,'KeyW');assert.ok(f.v.length()>7.8&&f.v.length()<8.1)
+  for(let i=0;i<12;i++)f.adjustSpeed(false)
+  assert.equal(f.throttle,.25)
+  fly(f,8,'KeyW');assert.ok(f.v.length()<.51)
 })
 test('station keeping, acceleration and braking',()=>{
   const f=new Flight()
@@ -85,7 +97,7 @@ test('horizon opens free flight with a preserved trail and an exit open on every
 })
 test('signal navigation, scans and assisted exit',()=>{
   const f=new Flight()
-  for(let i=0;i<4;i++){
+  for(let i=0;i<5;i++){
     f.cycleSite()
     f.autopilot()
     fly(f,36)
@@ -93,7 +105,7 @@ test('signal navigation, scans and assisted exit',()=>{
     assert.equal(f.auto,false,f.target.name+' missed '+f.p.toArray())
     assert.equal(f.scan(),f.target.log)
   }
-  assert.equal(f.discoveries.size,4)
+  assert.equal(f.discoveries.size,5)
   f.world=1;f.p.setScalar(0);f.selected=0;f.escort=-1;f.v.setScalar(0)
   f.autopilot()
   fly(f,16)
@@ -125,6 +137,14 @@ test('manual thrust cancels guidance',()=>{
   fly(f,.4)
   fly(f,.1,'KeyA')
   assert.equal(f.auto,false)
+})
+test('the navigation marker follows the primary lensed image',()=>{
+  const f=new Flight(),l=new Lens()
+  l.update(f.p.length()/MASS)
+  const target=f.p.clone().set(90,0,-920)
+  const seen=l.apparent(f.p,target,MASS)
+  assert.ok(Math.abs(seen.length()-1)<1e-6)
+  assert.ok(seen.x>target.sub(f.p).normalize().x)
 })
 test('Schwarzschild shadow at infinity, photon sphere, and just outside horizon',()=>{
   const l=new Lens()

@@ -112,6 +112,7 @@ export class Objects {
   private debris:Debris
   private planets:T.Mesh[]=[]
   private stream:T.LineSegments
+  private sable:T.Mesh<T.SphereGeometry,T.ShaderMaterial>
   private satellites:T.Mesh[]=[]
   readonly relay=outpost()
   private refuge=outpost(true)
@@ -171,7 +172,8 @@ export class Objects {
       new T.LineBasicMaterial({color:new T.Color(.91,.182,.026),transparent:true,opacity:.066,depthWrite:false,blending:T.AdditiveBlending}))
     this.stream=stream
     this.planets=[gas,cracked]
-    this.primary.add(gas,cracked,stream,this.relay,...this.satellites)
+    this.sable=surface(sites[0][4].p,sites[0][4].radius,4)
+    this.primary.add(gas,this.sable,cracked,stream,this.relay,...this.satellites)
     this.beyond.add(surface(ice,2.23,3),this.refuge)
     this.debris=new Debris(grain)
     this.primary.add(this.debris.group)
@@ -188,6 +190,8 @@ export class Objects {
     if(world===0){
       this.debris.update(camera,time,system)
       this.stream.rotation.y=system.streamAngle
+      this.sable.position.copy(system.bodies[4].p)
+      this.sable.material.uniforms.sunDir.value.copy(this.sable.position).negate().normalize()
       this.relay.position.copy(system.bodies[0].p)
       this.planets.forEach((m,i)=>{
         m.position.copy(system.bodies[i+1].p)

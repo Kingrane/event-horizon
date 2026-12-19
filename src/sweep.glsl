@@ -43,6 +43,10 @@ void main(){
   offset.x+=spanShear*pose.x+path.y*.7;
   offset.y+=.21*cos(t*5.+lane*19.)+path.z*section.x*.12;
   vec3 p=axes*vec3(offset,axisPosition+2.35*cut.x+3.1*slice+pose.w);
+  // The passing observer parts the section locally. Keep a hollow around
+  // the aperture so a time slice cannot seal the route out of the volume.
+  vec3 toGate=p-vec3(6.,2.,-23.);
+  p+=toGate*max(0.,2.8/max(length(toGate),.018)-1.);
   vec3 local=p-cameraPosition;
   // The straight portions of each world tube first arrive on concentric
   // cylindrical sections of the throat. Release them into the time slice.
