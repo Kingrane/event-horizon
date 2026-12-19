@@ -1,6 +1,6 @@
 import { MathUtils as M, Quaternion, Vector3 as V } from 'three'
 
-import { sites, siteLog, exit, resolveContacts, Orrery } from './system.ts'
+import { sites, siteLog, exit, whiteExit, returnGate, WHITE_W, resolveContacts, Orrery } from './system.ts'
 import { t } from './i18n.ts'
 import { MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
@@ -34,6 +34,7 @@ export class Flight {
   private rest=new Quaternion()
   transit = 0
   world = 0
+  dest = -1
   sinceJump=100
   clock=0
   w=0
@@ -49,8 +50,16 @@ export class Flight {
   discoveries=new Set<string>()
   private pole = new V()
   get radiusUnit(){return this.world===0?MASS:1}
-  get gm(){return this.world===0?mu:this.world===2?4:0}
-  get gravity(){return this.gm/Math.max(.5,this.p.lengthSq())}
+  get gm(){return this.world===0?mu:this.world===2?4:this.world===3?-5.5:0}
+  get gravity(){
+    const d2=Math.max(.5,this.p.lengthSq())
+    if(this.world===3){
+      const d=Math.sqrt(d2)
+      // Causal white-hole repulsion steepens sharply near the past horizon (r = 1.5).
+      return (this.gm/d2)*(1+2.6/Math.max(.28,d-1.4))
+    }
+    return this.gm/d2
+  }
   get target(){return this.world===0?this.system.bodies[this.selected]:sites[this.world][this.selected]}
   get crossing(){return this.world===0?fallTime:arrivalTime}
   cycleSite(){
@@ -74,7 +83,7 @@ export class Flight {
     return siteLog(body)
   }
   toggleOrbit() {
-    if(this.transit||this.world===1) return
+    if(this.transit||this.world===1||this.world===3) return
     this.auto=false
     this.escort=-1
     this.orbit = !this.orbit
@@ -129,7 +138,7 @@ export class Flight {
     }
     if(this.tracking||this.auto){
       const look=forward.clone().applyQuaternion(this.rot)
-      const inward=this.auto?to.clone().normalize():this.world===1?exit.clone().sub(this.p).normalize():this.p.clone().normalize().negate()
+      const inward=this.auto?to.clone().normalize():this.world===1?(this.selected===2?whiteExit:exit).clone().sub(this.p).normalize():this.p.clone().normalize().negate()
       if(inward.lengthSq()===0)inward.copy(look)
       const aim=new Quaternion().setFromUnitVectors(look,inward).multiply(this.rot)
       this.rot.rotateTowards(aim,Math.min(1.7*dt,this.rot.angleTo(aim)*turn))
@@ -202,10 +211,15 @@ export class Flight {
       this.trail.push(this.p.clone())
       if(this.trail.length>8192) this.trail=this.trail.filter((_,i)=>!(i%2))
     }
-    if((!this.world&&this.p.length()<=MASS)||(this.world===1&&this.p.distanceTo(exit)<1.55)) {
+    const enterBH=!this.world&&this.p.length()<=MASS
+    const enterVesper=this.world===1&&this.p.distanceTo(exit)<1.55
+    const enterWhite=this.world===1&&this.w<=WHITE_W&&this.p.distanceTo(whiteExit)<1.85
+    const leaveWhite=this.world===3&&this.p.distanceTo(returnGate)<1.85
+    if(enterBH||enterVesper||enterWhite||leaveWhite) {
       this.tracking=false
       this.cruising=false;this.escort=-1
       this.entry.copy(this.rot)
+      this.dest=enterBH?1:enterVesper?2:enterWhite?3:0
       this.transit=.001
       this.orbit=false
       this.auto=false
@@ -216,14 +230,26 @@ export class Flight {
     }
   }
   private emerge() {
+    const next=this.dest>=0?this.dest:this.world+1
+    this.dest=-1
     this.transit=0
-    this.world++
+    this.world=next
     this.sinceJump=0
     this.w=0
-    this.selected=this.world===1?0:-1
-    this.p.set(0,0,this.world===1?0:24)
+    this.selected=this.world===1||this.world===3?0:-1
+    this.escort=-1
+    if(this.world===0){
+      this.p.set(0,0,start)
+      this.v.set(0,0,0)
+      this.tape=[{p:this.p.clone(),q:new Quaternion(),thrust:0,bank:0,t:this.clock}]
+    }else if(this.world===1){
+      this.p.set(0,0,0)
+      this.v.set(0,0,-.43)
+    }else{
+      this.p.set(0,0,24)
+      this.v.set(0,0,-.43)
+    }
     this.rot.identity()
-    this.v.set(0,0,-.43)
     this.boost=this.engine=this.roll=this.pitch=this.yaw=this.bank=0
     this.stabilised=true
   }

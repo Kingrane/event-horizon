@@ -4,7 +4,7 @@ import planet from './planet.glsl?raw'
 import { bendGeometry } from './projection.ts'
 import type { Lens } from './lens.ts'
 import { Debris } from './debris.ts'
-import { sites, giant, station, ember, ice, moonPosition, moons,type Orrery } from './system.ts'
+import { sites, giant, station, ember, ice, returnGate, relicShard, moonPosition, moons,type Orrery } from './system.ts'
 const V=T.Vector3
 const vertexShader=`
 varying vec3 localP;
@@ -109,6 +109,8 @@ export class Objects {
   camera=new T.PerspectiveCamera(49,1,.001,4800)
   private primary=new T.Group()
   private beyond=new T.Group()
+  private whiteGroup=new T.Group()
+  private whiteParts:T.Object3D[]=[]
   private debris:Debris
   private planets:T.Mesh[]=[]
   private stream:T.LineSegments
@@ -175,12 +177,55 @@ export class Objects {
     this.sable=surface(sites[0][4].p,sites[0][4].radius,4)
     this.primary.add(gas,this.sable,cracked,stream,this.relay,...this.satellites)
     this.beyond.add(surface(ice,2.23,3),this.refuge)
+    // White Hole landmarks: miniature dark horizon return fold and crystalline relic shard.
+    const foldGroup=new T.Group()
+    foldGroup.position.copy(returnGate)
+    const foldMat=new T.ShaderMaterial({
+      uniforms:{time:this.now},transparent:true,depthWrite:true,
+      vertexShader:`varying vec3 viewN;varying vec3 local;
+        void main(){local=position;viewN=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:noise+`varying vec3 viewN;varying vec3 local;uniform float time;
+        void main(){
+          float rim=1.-abs(normalize(viewN).z);
+          float n=noise3(local*4.2+vec3(0.,time*.28,time*.15));
+          float ring=pow(rim,4.2);
+          float halo=pow(rim,1.9)*.35;
+          vec3 col=mix(vec3(.004,.003,.003),vec3(1.,.74,.42),ring*(.75+.65*n)+halo*n);
+          col+=vec3(1.,.92,.78)*pow(rim,9.)*2.4;
+          gl_FragColor=vec4(col,clamp(.95+ring*.05,0.,1.));
+        }`
+    })
+    const foldCore=new T.Mesh(new T.SphereGeometry(1.08,48,32),foldMat)
+    const foldRingA=new T.Mesh(new T.TorusGeometry(1.75,.028,14,84),
+      new T.MeshBasicMaterial({color:new T.Color(1.9,1.35,.72)}))
+    const foldRingB=new T.Mesh(new T.TorusGeometry(2.15,.018,12,84),
+      new T.MeshBasicMaterial({color:new T.Color(1.1,1.32,1.65),transparent:true,opacity:.68}))
+    foldRingB.rotation.y=Math.PI*.4
+    foldGroup.add(foldCore,foldRingA,foldRingB)
+    const shardGroup=new T.Group()
+    shardGroup.position.copy(relicShard)
+    const shardMat=new T.MeshStandardMaterial({color:0xb8c2d0,metalness:.72,roughness:.30})
+    const shardTrim=new T.MeshStandardMaterial({color:0x424a58,metalness:.82,roughness:.24})
+    const shardEdge=new T.MeshBasicMaterial({color:new T.Color(1.65,1.3,.82)})
+    const hull=new T.Mesh(new T.CylinderGeometry(.24,.46,1.25,6),shardMat)
+    const cap=new T.Mesh(new T.CylinderGeometry(.08,.24,.42,6),shardTrim)
+    cap.position.y=.83
+    const base=new T.Mesh(new T.CylinderGeometry(.46,.14,.38,6),shardTrim)
+    base.position.y=-.81
+    const band=new T.Mesh(new T.CylinderGeometry(.41,.41,.09,6),shardEdge)
+    band.position.y=-.24
+    const collar=new T.Mesh(new T.TorusGeometry(1.22,.034,12,64),shardTrim)
+    const accent=new T.Mesh(new T.TorusGeometry(1.48,.015,10,64),shardEdge)
+    accent.rotation.x=Math.PI*.35
+    shardGroup.add(hull,cap,base,band,collar,accent)
+    this.whiteParts=[foldRingA,foldRingB,shardGroup]
+    this.whiteGroup.add(foldGroup,shardGroup)
     this.debris=new Debris(grain)
     this.primary.add(this.debris.group)
     this.edge=bendGeometry(this.primary,lens)
     this.occluder.renderOrder=-10
     this.scene.environment=environment;this.scene.environmentIntensity=.21
-    this.scene.add(this.primary,this.beyond,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
+    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number,system:Orrery){
     const camera=this.camera
@@ -200,7 +245,12 @@ export class Objects {
       const ring=this.planets[0].children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
       ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
     }
-    this.primary.visible=world===0;this.beyond.visible=world===2
+    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3
+    if(world===3){
+      this.whiteParts[0].rotation.set(time*.26,time*.19,0)
+      this.whiteParts[1].rotation.set(-time*.18,Math.PI*.4+time*.24,time*.12)
+      this.whiteParts[2].rotation.set(time*.09,time*.16,time*.06)
+    }
     this.relay.visible=eye.distanceToSquared(this.relay.position)<940**2
     this.refuge.visible=eye.distanceToSquared(this.refuge.position)<55**2
     this.relay.rotation.z=-.22+time*.018
@@ -208,9 +258,9 @@ export class Objects {
     this.satellites.forEach((mesh,i)=>moonPosition(moons[i],time,mesh.position,system.bodies[1].p))
     this.light.position.copy(eye).negate().normalize()
     this.relay.rotation.y=.27+Math.sin(time*.039)*.15
-    this.light.color.setHex(world===0?0xffdca9:0x98cfff)
-    this.occluder.scale.setScalar(world===2?.97:Math.min(eye.length()*.998,Math.sin(critical)*eye.length()))
-    this.occluder.visible=world===2
+    this.light.color.setHex(world===0?0xffdca9:world===3?0xfff5e4:0x98cfff)
+    this.occluder.scale.setScalar(world===2?.97:world===3?1.5:Math.min(eye.length()*.998,Math.sin(critical)*eye.length()))
+    this.occluder.visible=world===2||world===3
     this.edge.value=critical
     gpu.render(this.scene,camera)
   }

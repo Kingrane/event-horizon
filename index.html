@@ -13,6 +13,7 @@
       <div class="brand"><img src="/mark.svg" alt="" width="47">EVENT HORIZON</div>
       <nav>
         <button id="bhView" title="Вид чёрной дыры 1 / 2 (V)" data-title-ru="Вид чёрной дыры 1 / 2 (V)" data-title-en="Black hole view 1 / 2 (V)" aria-label="Переключить вид чёрной дыры" data-aria-ru="Переключить вид чёрной дыры" data-aria-en="Switch black hole view">Вид 1</button>
+        <button id="routes" title="Маршруты и измерения (U)" data-title-ru="Маршруты и измерения (U)" data-title-en="Routes and dimensions (U)" aria-label="Маршруты и измерения" data-aria-ru="Маршруты и измерения" data-aria-en="Routes and dimensions"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span data-ru="Маршруты" data-en="Routes">Маршруты</span></button>
         <button id="lang" title="Сменить язык" data-title-ru="Сменить язык" data-title-en="Switch language" aria-label="Сменить язык" data-aria-ru="Сменить язык" data-aria-en="Switch language">RU</button>
         <button id="sound" title="Звук (M)" data-title-ru="Звук (M)" data-title-en="Sound (M)" aria-label="Включить звук" data-aria-ru="Включить звук" data-aria-en="Enable sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="m16 10 5 5m0-5-5 5"/></svg></button>
         <button id="fullscreen" title="На весь экран (F)" data-title-ru="На весь экран (F)" data-title-en="Fullscreen (F)" aria-label="На весь экран" data-aria-ru="На весь экран" data-aria-en="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
@@ -59,6 +60,7 @@
     <div class="row"><span data-ru="Вид чёрной дыры 1 / 2" data-en="Black hole view 1 / 2">Вид чёрной дыры 1 / 2</span><span>V</span></div>
     <div class="row"><span data-ru="Сигналы · подлёт · сканирование" data-en="Signals · approach · scan">Сигналы · подлёт · сканирование</span><span>N &nbsp;·&nbsp; J &nbsp;·&nbsp; R</span></div>
     <div class="row"><span data-ru="Четвёртая ось − / +" data-en="Fourth axis − / +">Четвёртая ось − / +</span><span>Z / X</span></div>
+    <div class="row"><span data-ru="Маршруты и измерения" data-en="Routes & dimensions">Маршруты и измерения</span><span>U</span></div>
     <details id="log"><summary data-ru="Журнал экспедиции" data-en="Expedition log">Журнал экспедиции</summary><div id="entries"></div></details>
     <div class="row"><span data-ru="Диагностика" data-en="Diagnostics">Диагностика</span><span>G</span></div>
     <div class="row"><span data-ru="Отпустить мышь · пауза" data-en="Release mouse · pause">Отпустить мышь · пауза</span><span>Esc &nbsp;·&nbsp; P</span></div>
@@ -66,6 +68,29 @@
     <label><span data-ru="Графика" data-en="Rendering">Графика</span><select id="quality"><option data-ru="Адаптивное" data-en="Adaptive">Адаптивное</option><option data-ru="Производительность" data-en="Performance">Производительность</option><option data-ru="Сбалансированное" data-en="Balanced">Сбалансированное</option><option data-ru="Высокое" data-en="High">Высокое</option></select></label>
     <label><span data-ru="Меньше движения" data-en="Reduced motion">Меньше движения</span><input type="checkbox" id="reduced"></label>
     <div class="actions"><button id="reset" data-ru="Сбросить полёт" data-en="Reset flight">Сбросить полёт</button><button id="resume" data-ru="Продолжить" data-en="Resume">Продолжить</button></div>
+  </dialog>
+  <dialog id="guidePanel">
+    <div class="panelTop"><h1 data-ru="Маршруты и измерения" data-en="Routes & dimensions">Маршруты и измерения</h1><button id="guideClose" aria-label="Закрыть" data-aria-ru="Закрыть" data-aria-en="Close">×</button></div>
+    <div id="routeNow" class="routeNow"></div>
+    <div class="routeList">
+      <div class="routeCard">
+        <h3><b class="dot bh"></b><span data-ru="1. Чёрная дыра (старт)" data-en="1. Black hole (start)">1. Чёрная дыра (старт)</span></h3>
+        <p data-ru="Удерживай B (~9 с) или W (колесо меняет тягу), чтобы пройти диск и падающие потоки прямо до горизонта r ≤ 1.0 Rₛ. Пять сигналов собираются через N → J → R." data-en="Hold B (~9 s) or W (wheel sets thrust) to cross the disk and plunging streams down to r ≤ 1.0 Rₛ. Collect five signals via N → J → R.">Удерживай B (~9 с) или W (колесо меняет тягу), чтобы пройти диск и падающие потоки прямо до горизонта r ≤ 1.0 Rₛ. Пять сигналов собираются через N → J → R.</p>
+      </div>
+      <div class="routeCard">
+        <h3><b class="dot time"></b><span data-ru="2. Континуум (ось времени W)" data-en="2. Continuum (time axis W)">2. Континуум (ось времени W)</span></h3>
+        <p data-ru="Открывается сразу после пересечения горизонта. Z отматывает полёт назад (W уменьшается), X движет вперёд. Выходы свободны без таймера." data-en="Opens after crossing the horizon. Z rewinds your flight (W decreases), X moves forward. Exits stay open with no timer.">Открывается сразу после пересечения горизонта. Z отматывает полёт назад (W уменьшается), X движет вперёд. Выходы свободны без таймера.</p>
+      </div>
+      <div class="routeCard">
+        <h3><b class="dot vesper"></b><span data-ru="3. Пульсар Веспер" data-en="3. Vesper pulsar">3. Пульсар Веспер</span></h3>
+        <p data-ru="Из континуума: выбери «Апертура · Выход» клавишей N и пролети в неё (или нажми J) при любом значении W." data-en="From the continuum: select “Aperture · Exit” with N and fly through (or press J) at any W.">Из континуума: выбери «Апертура · Выход» клавишей N и пролети в неё (или нажми J) при любом значении W.</p>
+      </div>
+      <div class="routeCard highlight">
+        <h3><b class="dot white"></b><span data-ru="4. Белая дыра · Выворот" data-en="4. White hole · Inversion">4. Белая дыра · Выворот</span></h3>
+        <p data-ru="Из континуума: удерживай Z, пока координата времени не станет W ≤ −0.50 — раскроется жемчужная апертура. Выбери «Выворот · Белая дыра» (N) и влети внутрь (или нажми J). Вернуться к чёрной дыре можно через «Обратный разлом»." data-en="From the continuum: hold Z until W ≤ −0.50 — the pearl aperture blooms open. Select “Inversion · White hole” (N) and fly inside (or press J). Return to the black hole via “Return fold”.">Из континуума: удерживай Z, пока координата времени не станет W ≤ −0.50 — раскроется жемчужная апертура. Выбери «Выворот · Белая дыра» (N) и влети внутрь (или нажми J). Вернуться к чёрной дыре можно через «Обратный разлом».</p>
+      </div>
+    </div>
+    <div class="actions"><span class="guideHint" data-ru="Открыть в любой момент: кнопка «Маршруты» или U" data-en="Open anytime: Routes button or U">Открыть в любой момент: кнопка «Маршруты» или U</span><button id="guideResume" autofocus data-ru="Понятно" data-en="Got it">Понятно</button></div>
   </dialog>
   <div id="loading"><img src="/mark.svg" width="68" alt=""><span data-ru="Инициализация полёта" data-en="Initializing flight">Инициализация полёта</span></div>
   <div id="rotate" role="status">

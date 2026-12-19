@@ -283,7 +283,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     skyMat.uniforms.sky.value=stars.texture
     const t=f.transit
     const progress=t/f.crossing
-    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1
+    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingWhite=!!t&&f.world===3
+    const toWhite=leaving&&f.dest===3
     const interlace=entering?M.smoothstep(progress,.46,.985):leaving?1-M.smoothstep(progress,.025,.97):+(f.world===1)
     if(f.world===1||entering)playback(f)
     rig.update(f,dt,keys)
@@ -296,7 +297,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
-    const phase=leaving?2:f.world
+    const phase=leaving?(toWhite?3:2):leavingWhite?0:f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -308,7 +309,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     scene.environmentIntensity=(.24+Math.min(.8,5/unit))*VIEWS[bhView]!.reflect
     scene.environmentRotation.y=time*.056
     scene.environmentRotation.z=tilt.z-phase*.63
-    sun.color.setHex(phase?0x9fe5ff:0xffd5a5)
+    sun.color.setHex(phase===3?0xfff4e2:phase?0x9fe5ff:0xffd5a5)
     u.frame.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(cam.quaternion))
     const tan=Math.tan(cam.fov*Math.PI/360)
     u.plane.value.set(tan*cam.aspect,tan)
@@ -345,6 +346,12 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       bounce.intensity=lava?Math.min(5.,29/(hot*hot)):Math.min(2.,720/(cold*cold))
       const eclipse=Math.max(0,bounce.position.normalize().dot(dir))
       sun.intensity*=1-.88*M.smoothstep(eclipse,.88,1.)*M.clamp(bounce.intensity,0,1)
+    }else if(phase===3){
+      scene.environmentIntensity=.82
+      sun.color.setHex(0xfff6e8)
+      rim.color.setHex(0xa8d8ff)
+      sun.intensity=3.4+.22*Math.sin(time*2.4)
+      rim.intensity=1.9
     }else{
       rim.color.setHex(0x89bbff)
       sun.intensity*=1+.22*Math.sin(time*6.)
@@ -360,17 +367,30 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       const open=M.smoothstep(progress,.02,1)
       sun.position.lerpVectors(new V(-11,14,-4),new V(0,8,-21),open)
       rim.position.lerpVectors(new V(6,8,2),new V(9,-17,-22),open)
-      sun.intensity=M.lerp(3.1+Math.sin(time*2.8),2.74*(1+.22*Math.sin(time*6)),open)
-      rim.intensity=M.lerp(1.6,1.45,open)
-      sun.color.setHex(0xffdaac).lerp(new T.Color(0x9fe5ff),open)
-      scene.environmentIntensity=M.lerp(.69,.45,open)
+      sun.intensity=M.lerp(3.1+Math.sin(time*2.8),toWhite?3.4:2.74*(1+.22*Math.sin(time*6)),open)
+      rim.intensity=M.lerp(1.6,toWhite?1.9:1.45,open)
+      sun.color.setHex(0xffdaac).lerp(new T.Color(toWhite?0xfff6e8:0x9fe5ff),open)
+      scene.environmentIntensity=M.lerp(.69,toWhite?.82:.45,open)
       scene.environmentRotation.z=tilt.z-.63*(1+open)
     }
     sun.intensity*=1-.96*dark
     rim.intensity*=1-.97*dark
     ambient.intensity*=1-.81*dark
     scene.environmentIntensity*=1-.96*dark
-    if(!phase&&!entering){
+    if(leavingWhite){
+      const open=M.smoothstep(progress,.05,1)
+      sun.color.setHex(0xfff6e8).lerp(new T.Color(0xffd5a5),open)
+      rim.color.setHex(0xa8d8ff).lerp(new T.Color(0xffcb91),open)
+      scene.environmentIntensity=M.lerp(.82,.38,open)
+      gpu.setRenderTarget(bodies)
+      gpu.setClearColor(0,0)
+      gpu.clear()
+      eye.set(0,0,9.5+4*(1-progress)**2)
+      lens.update(eye.length())
+      u.critical.value=lens.angle
+      u.warp.value=rig.reduced?0:(1-progress)*.65
+    }
+    if(!phase&&!entering&&!leavingWhite){
       gpu.setRenderTarget(bodies)
       gpu.setClearColor(0,0)
       gpu.clear()
@@ -385,7 +405,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       draw(main,skyMat)
       gpu.clearDepth()
     }
-    if(phase===2){
+    if(phase===2||phase===3){
       geodesicScale.value=1
       objects.draw(gpu,cam,eye,phase,f.clock,lens.angle,f.system)
       gpu.clearDepth()

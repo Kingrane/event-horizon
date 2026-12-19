@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight, mu, start, forward} from '../src/flight.ts'
 import {MASS} from '../src/scale.ts'
-import {rocks, resolveContacts, giant, moons, moonPosition} from '../src/system.ts'
+import {rocks, resolveContacts, giant, moons, moonPosition, whiteExit, returnGate, WHITE_W} from '../src/system.ts'
 import {Lens, criticalImpact} from '../src/lens.ts'
 function fly(f, seconds, ...buttons) {
   const keys=new Set(buttons)
@@ -155,4 +155,31 @@ test('Schwarzschild shadow at infinity, photon sphere, and just outside horizon'
     assert.ok(l.data.every(Number.isFinite))
   }
   assert.ok(l.angle>Math.PI/2)
+})
+test('white hole aperture unlocks at negative W, repels ships, and returns to world 0',()=>{
+  const f=new Flight()
+  f.world=1;f.selected=2;f.w=0;f.p.copy(whiteExit);f.v.setScalar(0)
+  fly(f,1)
+  assert.equal(f.world,1)
+  assert.equal(f.transit,0)
+  fly(f,2,'KeyZ')
+  assert.ok(f.w<=WHITE_W)
+  fly(f,.2)
+  assert.ok(f.transit>0 && f.dest===3)
+  fly(f,6.2)
+  assert.equal(f.world,3)
+  f.discoveries.add('relic')
+  f.toggleOrbit()
+  assert.equal(f.orbit,false)
+  f.stabilised=false;f.v.setScalar(0)
+  const before=f.p.length()
+  fly(f,3)
+  assert.ok(f.p.length()>before)
+  f.p.copy(returnGate);f.v.setScalar(0)
+  fly(f,.2)
+  assert.ok(f.transit>0 && f.dest===0)
+  fly(f,6.2)
+  assert.equal(f.world,0)
+  assert.equal(f.p.z,start)
+  assert.ok(f.discoveries.has('relic'))
 })

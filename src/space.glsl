@@ -107,12 +107,13 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   strands=mix(strands,.5,.5*smoothstep(.03,.24,grainSize));
   float ripples=detail(vec3(d*r*15.,fil*24.+knots*.3));
   float torn=r+1.5*(knots-.5)+.74*(ripples-.5);
-  float edge=smoothstep(2.96,3.61,r)*(1.-smoothstep(5.15,7.77,torn));
+  float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.15,7.77,torn));
   edge+=(.0095+.076*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.))*uDensity;
   float emission=exp2((strands-.48)*8.2+(eddy-.48)*4.7+ragged*((knots-.5)*8.+(ripples-.51)*8.));
-  float doppler=pow(1.+vel*.68/sqrt(r),2.65);
-  float heat=pow(3.3/r,2.18)*doppler*(1.-nearGas*.58);
-  heat*=.86+.25*smoothstep(3.,4.7,r);
+  float rHeat=max(r,2.68);
+  float doppler=pow(1.+vel*.68/sqrt(rHeat),2.65);
+  float heat=pow(3.3/rHeat,2.18)*doppler*(1.-nearGas*.58);
+  heat*=.86+.25*smoothstep(2.8,4.7,r);
   float temp=clamp(sqrt(heat)*1.04+.48*(strands-.5)-.18*ragged,0.,1.);
   temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
   vec3 tint=plasmaPalette(temp);
@@ -183,13 +184,13 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   // Dark smoky clumps dominate the outer disk and the front of the flow.
   float cval=cloud+.18*(eddy-.5)+.08*(warpB-.5);
   float clump=smoothstep(.36,.56,cval);
-  clump*=smoothstep(3.15,4.2,r)*(1.-.30*smoothstep(10.5,15.,r))*(.66+.34*smoothstep(-.4,.6,altitude));
+  clump*=smoothstep(2.85,4.05,r)*(1.-.30*smoothstep(10.5,15.,r))*(.66+.34*smoothstep(-.4,.6,altitude));
   clump=min(clump,.96)*uDensity;
   float dense=1.-.90*clump;
   // Broad luminous halo from the inner plasma wraps the upper and lower arcs,
   // like the reference's soft, billowing glow instead of an isolated wire ring.
   float arcWidth=.55+.55*eddy+.35*warpA;
-  float arcGlow=exp(-max(0.,r-2.95)/max(.35,arcWidth))*(.55+.45*smoothstep(.15,.5,eddy));
+  float arcGlow=exp(-max(0.,r-2.48)/max(.35,arcWidth))*(.55+.45*smoothstep(.15,.5,eddy));
   arcGlow*=1.+.55*(noise3(vec3(d*3.,fil*3.+tt*.03))-.5);
   float emission=exp2((strands-.5)*7.8+(eddy-.5)*3.2+ragged*(warpB-.5)*3.2)*dense+arcGlow*.45;
   if(nearGas>.01){
@@ -198,14 +199,15 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
     emission*=1.+nearGas*.3*(g-.5);
   }
   strands=mix(strands,.5,.45*smoothstep(.03,.24,grainSize));
-  float doppler=pow(1.+vel*.44/sqrt(r),2.1);
-  float heat=pow(3.3/r,2.15)*doppler*(1.-nearGas*.4);
-  heat*=.86+.25*smoothstep(3.,4.7,r);
-  float baseT=pow(clamp(3.3/r,0.,1.),1.0);
+  float rHeat=max(r,2.68);
+  float doppler=pow(1.+vel*.44/sqrt(rHeat),2.1);
+  float heat=pow(3.3/rHeat,2.15)*doppler*(1.-nearGas*.4);
+  heat*=.86+.25*smoothstep(2.8,4.7,r);
+  float baseT=pow(clamp(3.3/rHeat,0.,1.),1.0);
   float temp=clamp(baseT*1.22+.38*(strands-.5)+.18*(eddy-.5)-.46*clump+.12*(f0-.2),0.,1.);
   temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
   vec3 paint=plasmaPalette(temp);
-  float edge=smoothstep(2.96,3.61,r)*(1.-smoothstep(5.15,7.77,r+.85*(warpB-.5)+.5*(warpA-.5)));
+  float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.15,7.77,r+.85*(warpB-.5)+.5*(warpA-.5)));
   edge+=(.0095+.076*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.))*uDensity;
   float thickness=1.-altitude*altitude*.7;
   float alpha=clamp(edge*thickness*(.10+.28*min(emission,2.)+.24*fibers+.58*clump),0.,1.);
@@ -232,6 +234,31 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   alpha=max(alpha,edge*thickness*(.25*clump+.67));
   return vec4(radiance,alpha);
 }
+// Spiraling plunging-region streamers tearing off the inner disk edge down
+// toward the event horizon so the dive from 3 -> 1 Rs stays dense and kinetic.
+vec4 plungingStream(vec3 pos,float r,float altitude){
+  if(r>3.28||r<1.02)return vec4(0.);
+  float tt=time*uSpeed;
+  vec3 v=pos/r;
+  float ang=atan(v.z,v.x);
+  float vel=dot(normalize(cross(pole,v)),normalize(eye-pos+vec3(1e-8)));
+  float spin=tt*(.055+.16/max(r,1.1));
+  float spiral=ang-spin-log(max(r,1.02))*3.6;
+  vec2 sdir=vec2(cos(spiral),sin(spiral));
+  float shear=noise3(vec3(sdir*4.2,r*5.1-tt*.34));
+  float fine=detail(vec3(sdir*14.5+vec2(shear*1.9,0.),r*16.2-tt*.62+altitude*.25));
+  float lanes=pow(max(0.,1.-abs(sin(spiral*6.+shear*3.1))),5.4);
+  float wisps=smoothstep(.46,.82,fine+.26*shear);
+  float band=smoothstep(1.03,1.38,r)*(1.-smoothstep(2.38,3.22,r));
+  float thin=1.-altitude*altitude*.72;
+  float density=band*thin*(lanes*.88+.12)*wisps;
+  float doppler=pow(1.+vel*.56/sqrt(max(r,1.35)),1.95);
+  float glow=density*doppler*(.52+1.4*smoothstep(2.4,1.12,r))*uGlow;
+  vec3 col=mix(vec3(.42,.17,.06),vec3(1.,.82,.56),clamp(wisps*.72+.42*lanes,0.,1.));
+  col*=glow*uBright/(1.+.22*glow);
+  float alpha=clamp(density*.44,0.,.76);
+  return vec4(col,alpha);
+}
 #include <beyond>
 void main(){
   vec2 screen=2.*uv0-1.;
@@ -240,6 +267,7 @@ void main(){
   uv*=1.-warp*.05*radius*radius;
   vec3 ray=frame*normalize(vec3(uv,-1.));
   if(jump>0.){gl_FragColor=vec4(passage(uv,jump),1.);return;}
+  if(phase==3.){gl_FragColor=vec4(whiteHole(ray),1.);return;}
   if(phase==2.){gl_FragColor=vec4(vesper(ray),1.);return;}
   if(phase==1.){
     float skyHaze=.4+.6*fbm(ray*4.);
@@ -297,7 +325,7 @@ void main(){
   // extra radial samples nearly coincide. Retain the two disk faces.
   float local=1.-smoothstep(6.7,10.,length(eye));
   int layers=length(eye)<12. ? 3 : int(quality);
-  if(local>.5 && abs(h0)<.09 && length(eye)>3.) {
+  if(local>.5 && abs(h0)<.09 && length(eye)>1.22) {
     // At low altitude the first intersection can lie inside the photosphere.
     // Resolve nearby gas in physical space rather than stepping past the eye.
     float slope=dot(ray,pole);
@@ -305,10 +333,13 @@ void main(){
     vec3 at=eye+ray*depth;
     float density=1.-smoothstep(.002,.021,abs(dot(at,pole))/length(eye));
     float opacity=local*density*(1.-smoothstep(1.7,3.,depth))*smoothstep(.00002,.002,depth);
-    if(opacity>.01&&length(at)>2.94&&atan(length(cross(at,origin)),dot(at,origin))+depth*.0001<until){
+    if(opacity>.01&&length(at)>1.15&&atan(length(cross(at,origin)),dot(at,origin))+depth*.0001<until){
       vec4 front=plasma(at,length(at),0.,px*depth);
-      float a=front.a*opacity*.83;
-      light=front.rgb*a;
+      vec4 plunge=plungingStream(at,length(at),0.);
+      float fa=clamp(front.a+plunge.a*(1.-front.a),0.,1.);
+      vec3 fc=front.rgb*front.a+plunge.rgb*plunge.a*(1.-front.a);
+      float a=fa*opacity*.83;
+      light=fa>.001?fc*(a/fa):vec3(0.);
       transmission=1.-a;
     }
   }
@@ -322,11 +353,17 @@ void main(){
       float phi=mid+halfHeight*z*(.26+.74*smoothstep(8.,22.,length(eye)));
       if(phi<=0.||phi>=min(theta,8.32)) continue;
       float inv=inverseR(i,fx,phi);
-      if(inv<.0666||inv>.343) continue;
+      if(inv<.0666||inv>.95) continue;
       float r=1./inv;
       vec3 pos=(origin*cos(phi)+side*sin(phi))*r;
       if(phi+distance(pos,eye)*.0001>=until)break;
-      vec4 layer=plasma(pos,r,z,px*distance(pos,eye));
+      vec4 layer=r>2.34?plasma(pos,r,z,px*distance(pos,eye)):vec4(0.);
+      if(r<3.28){
+        vec4 plunge=plungingStream(pos,r,z);
+        float outA=layer.a+plunge.a*(1.-layer.a);
+        vec3 outC=layer.rgb*layer.a+plunge.rgb*plunge.a*(1.-layer.a);
+        layer=vec4(outA>.0005?outC/outA:vec3(0.),outA);
+      }
       float a=1.-pow(max(.0001,1.-layer.a),2.3/float(count));
       light+=layer.rgb*(transmission*a);
       transmission*=1.-a;
@@ -337,7 +374,7 @@ void main(){
   float ring=exp(-gap/max(.00049,aa*.5))*min(1.,.00164/aa);
   ring+=.10*exp(-fine/max(.00022,aa*.43))*smoothstep(.13,.41,critical);
   float halo=exp(-gap/(critical*.062));
-  float visible=1.-smoothstep(1.55,2.9,length(eye));
+  float visible=1.-smoothstep(1.06,1.72,length(eye));
   vec3 milk=vec3(1.,.95,.84);
   float core=smoothstep(0.,.42,ratio);
   c*=mix(1.,1.-.55*uBlack,core);

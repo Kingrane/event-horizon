@@ -13,6 +13,8 @@ export const siteName=(s:Site)=>getLang()==='en'?s.nameEn:s.name
 export const siteLog=(s:Site)=>getLang()==='en'?s.logEn:s.log
 export const giant=new V(-655,126,-795), ember=new V(558,-111,-82), station=new V(241,91,633)
 export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
+export const whiteExit=new V(-11,-1.5,-18), returnGate=new V(-9.5,2.2,-12), relicShard=new V(11,2.8,9)
+export const WHITE_W=-0.5
 export const sites:Site[][]=[
  [
   site('relay','Kestrel  ·  Тихая станция','Kestrel  ·  Silent station',station,.53,1.48,
@@ -37,7 +39,10 @@ export const sites:Site[][]=[
     'A hole in the lattice. The signal reaches every time slice. Fly through the opening at any W.',1),
   site('memory','Orpheus  ·  Эхо','Orpheus  ·  Echo',new V(-5,1,-9),0,2.4,
     '«Мы шли не за маяком. Мы шли за тобой». Отметка времени — завтра.',
-    '“We were not following a beacon. We were following you.” The timestamp is tomorrow.',-.45)
+    '“We were not following a beacon. We were following you.” The timestamp is tomorrow.',-.45),
+  site('whiteGate','Выворот  ·  Белая дыра','Inversion  ·  White hole',whiteExit,0,0,
+    'Проход открывается только в прошлом. Удерживай Z до W ≤ −0.50, затем влетай внутрь.',
+    'Opens only in the past. Hold Z until W ≤ −0.50, then fly inside.',-.65)
  ],
  [
   site('ice','Nix  ·  Ледяная луна','Nix  ·  Ice moon',ice,2.23,6,
@@ -49,6 +54,17 @@ export const sites:Site[][]=[
   site('star','Vesper  ·  Пульсар','Vesper  ·  Pulsar',new V(),.97,4.7,
     'Маяк заимствует ритм у этого пульсара. Сообщение прошло обе системы за один удар.',
     'The beacon borrows its cadence from this pulsar. The message has crossed both systems in a single beat.')
+ ],
+ [
+  site('returnFold','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',returnGate,0,0,
+    'Петля обратно к горизонту событий. Пролети внутрь, чтобы вернуться в первую систему.',
+    'A fold back to the event horizon. Fly inside to return to the primary system.'),
+  site('whiteCore','Белый горизонт  ·  Выброс','White horizon  ·  Outflow',new V(),1.5,6.2,
+    'Время здесь течёт наружу. Антигравитация отталкивает материю — ничего не способно упасть внутрь.',
+    'Time flows outward here. Repulsive curvature pushes matter away — nothing can fall inside.'),
+  site('relic','Осколок  ·  След инверсии','Relic shard  ·  Inverted trace',relicShard,.8,2.6,
+    'Обломок корпуса без даты. Пломбы целы, но металл помнит нагрев из будущего.',
+    'A hull fragment without a timestamp. The seals are intact, yet the alloy remembers heat from tomorrow.')
  ]
 ]
 export function random(seed:number){

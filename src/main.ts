@@ -1,6 +1,6 @@
 ﻿import './style.css'
 import { MathUtils as M, Vector3 } from 'three'
-import { sites, siteName, siteLog } from './system.ts'
+import { sites, siteName, siteLog, WHITE_W } from './system.ts'
 import { Flight, forward, modes } from './flight.ts'
 import { createRenderer } from './renderer.ts'
 import { Sound } from './audio.ts'
@@ -8,7 +8,7 @@ import { MASS,LIGHT_SPEED,BOOST } from './scale.ts'
 import { t, getLang, toggleLang, onLang } from './i18n.ts'
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
-const canvas=el<HTMLCanvasElement>('flight'), panel=el<HTMLDialogElement>('panel')
+const canvas=el<HTMLCanvasElement>('flight'), panel=el<HTMLDialogElement>('panel'), guidePanel=el<HTMLDialogElement>('guidePanel')
 const loading=el('loading')
 const keys=new Set<string>(), empty=new Set<string>()
 const cameraNamesRu=['Погоня','Орбитальная','Пролёт','Масштаб','Свободная']
@@ -48,7 +48,7 @@ async function start(){
   const coarse=matchMedia('(pointer: coarse)').matches||matchMedia('(hover: none)').matches
   const stick={x:0,y:0,id:null as number|null}
   const touchAction=(code:string)=>{
-    if(panel.open||flight.transit)return
+    if(panel.open||guidePanel.open||flight.transit)return
     if(!sound.context&&!muted)toggleSound()
     if(code==='KeyN'){sound.event('signal');flight.cycleSite();recordUntil=0;if(!flight.target)tell(t('Навигация отключена','Navigation off'))}
     if(code==='KeyR'){
@@ -117,7 +117,7 @@ async function start(){
       e.preventDefault()
       if(btn.setPointerCapture)btn.setPointerCapture(e.pointerId)
       if(code==='KeyN'||code==='KeyR'||code==='KeyJ'||code==='KeyC'){touchAction(code);return}
-      if(flight.transit||panel.open)return
+      if(flight.transit||panel.open||guidePanel.open)return
       if(!sound.context&&!muted)toggleSound()
       keys.add(code)
       btn.classList.add('held')
@@ -144,19 +144,43 @@ async function start(){
     const entries=sites.flat().filter(s=>flight.discoveries.has(s.id))
     el('entries').textContent=entries.map(s=>siteName(s)+'\n'+siteLog(s)).join('\n\n')||t('Записей нет. Выберите сигнал клавишей N и подлетите с J. Нажмите R для сканирования ближайших объектов.','No recordings. Select a signal with N and approach with J. Press R to scan nearby objects.')
   }
+  function updateRouteStatus(){
+    const f=flight
+    const worldLabel=f.world===0
+      ?t('Чёрная дыра  ·  '+((f.p.length()/f.radiusUnit).toFixed(2))+' Rₛ','Black hole  ·  '+((f.p.length()/f.radiusUnit).toFixed(2))+' Rₛ')
+      :f.world===1
+      ?t('Континуум  ·  W = '+(f.w>=0?'+':'')+f.w.toFixed(2)+(f.w<=WHITE_W?'  ·  Выворот открыт':'  ·  до Выворота: Z → −0.50'),
+         'Continuum  ·  W = '+(f.w>=0?'+':'')+f.w.toFixed(2)+(f.w<=WHITE_W?'  ·  Inversion open':'  ·  for Inversion: Z → −0.50'))
+      :f.world===2
+      ?t('Пульсар Веспер  ·  '+(f.p.length().toFixed(2)),'Vesper pulsar  ·  '+(f.p.length().toFixed(2)))
+      :t('Белая дыра  ·  '+(f.p.length().toFixed(2)),'White hole  ·  '+(f.p.length().toFixed(2)))
+    el('routeNow').textContent=t('Сейчас: ','Now: ')+worldLabel
+  }
   onLang(()=>{
     langBtn.textContent=getLang().toUpperCase()
     bhBtn.textContent=t('Вид '+bhView,'View '+bhView)
     el('sound').setAttribute('aria-label',muted?t('Включить звук','Enable sound'):t('Выключить звук','Mute sound'))
     if(panel.open)renderEntries()
+    if(guidePanel.open)updateRouteStatus()
   })
   function pause(){
     keys.clear()
+    if(guidePanel.open)guidePanel.close()
     if(panel.open)panel.close()
     else {
       document.exitPointerLock?.()
       renderEntries()
       panel.showModal()
+    }
+  }
+  function toggleGuide(){
+    keys.clear()
+    if(panel.open)panel.close()
+    if(guidePanel.open)guidePanel.close()
+    else {
+      document.exitPointerLock?.()
+      updateRouteStatus()
+      guidePanel.showModal()
     }
   }
   function reset(){
@@ -165,12 +189,14 @@ async function start(){
     lastWorld=0;recordUntil=0;notice=0
     hud=true;time=0
     if(panel.open)panel.close()
+    if(guidePanel.open)guidePanel.close()
   }
   function fullscreen(){
     if(document.fullscreenElement)void document.exitFullscreen()
     else void document.documentElement.requestFullscreen().catch(()=>tell(t('Полноэкранный режим недоступен','Fullscreen unavailable')))
   }
   el('controls').onclick=pause;el('close').onclick=pause;el('resume').onclick=pause
+  el('routes').onclick=toggleGuide;el('guideClose').onclick=toggleGuide;el('guideResume').onclick=toggleGuide
   el('sound').onclick=toggleSound;el('fullscreen').onclick=fullscreen
   el('reset').onclick=reset
   const reduced=el<HTMLInputElement>('reduced')
@@ -180,7 +206,8 @@ async function start(){
   quality.onchange=()=>view.setQuality(quality.selectedIndex)
   window.addEventListener('keydown',e=>{
     if(e.code==='KeyP'&&!e.repeat){pause();return}
-    if(panel.open||e.altKey||e.metaKey)return
+    if(e.code==='KeyU'&&!e.repeat){toggleGuide();return}
+    if(panel.open||guidePanel.open||e.altKey||e.metaKey)return
     if(['Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(e.code))e.preventDefault()
     if(e.ctrlKey&&['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE'].includes(e.code))e.preventDefault()
     if(e.repeat)return
@@ -231,7 +258,7 @@ async function start(){
       tell(flight.tracking?t('Слежение за чёрной дырой','Tracking black hole'):t('Ручное управление','Manual steering'))
     }
     if(e.code==='KeyO'){
-      if(flight.world===1){tell(t('Здесь нет орбитального центра','No orbital center'));return}
+      if(flight.world===1||flight.world===3){tell(t(flight.world===3?'Антигравитация: орбита невозможна':'Здесь нет орбитального центра',flight.world===3?'Repulsive core: orbit unavailable':'No orbital center'));return}
       flight.selected=-1
       flight.toggleOrbit()
       sound.event(flight.orbit?'orbit':'toggle')
@@ -254,12 +281,12 @@ async function start(){
   }
   window.addEventListener('mouseup',e=>{if(e.button===2)rig.drag=false})
   window.addEventListener('mousemove',e=>{
-    if(stick.id===null&&!panel.open&&!flight.transit&&(document.pointerLockElement===canvas||rig.drag||e.buttons===1))
+    if(stick.id===null&&!panel.open&&!guidePanel.open&&!flight.transit&&(document.pointerLockElement===canvas||rig.drag||e.buttons===1))
       rig.mouse(e.movementX,e.movementY,flight)
   })
   let wheel=0
   canvas.onwheel=e=>{
-    if(flight.transit||panel.open)return
+    if(flight.transit||panel.open||guidePanel.open)return
     e.preventDefault()
     const delta=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?200:1)
     if(rig.drag||e.buttons===2||rig.mode===1||rig.mode===4||flight.world){
@@ -277,14 +304,16 @@ async function start(){
     notice-=dt
     if(lastWorld!==f.world){
       lastWorld=f.world
-      if(f.world===1)report(t('Z прокручивает полёт назад. X движет вперёд во времени. Пролети через апертуру или нажми J, чтобы выйти.','Z rewinds your flight. X moves forward in time. Fly through the aperture or press J to leave.'))
+      if(f.world===1)report(t('Z — назад (при W ≤ −0.50 откроется Белая дыра). X — вперёд. Выход к Весперу открыт всегда. Справка: U.','Z rewinds (at W ≤ −0.50 the White Hole opens). X moves forward. Vesper exit is always open. Guide: U.'))
       if(f.world===2)report(t('Система Vesper. Спасательный маяк повторяет сигнал Orpheus. Клавиша N выбирает сигналы.','Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.'))
+      if(f.world===3)report(t('Белая дыра · Выворот. Гравитация отталкивает. Выбери «Обратный разлом» (N → J), чтобы вернуться.','White hole · Inversion. Gravity repels here. Select “Return fold” (N → J) to go back.'))
     }
     const body=f.target
     const dist=body?f.p.distanceTo(body.p):0
     const ready=body&&dist<=Math.max(3,body.stop*1.5)
-    const axis=f.world===1?t('T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'с   Z / X   ·   ','T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'s   Z / X   ·   '):''
-    const hint=f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
+    const wLocked=f.world===1&&f.selected===2&&f.w>WHITE_W
+    const axis=f.world===1?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'s   Z / X   ·   '):''
+    const hint=wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
     el('navReadout').textContent=body?siteName(body)+'  /  '+(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1?'':' Rₛ')+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
     el('interface').classList.toggle('hidden',!hud||!!f.transit)
@@ -292,11 +321,11 @@ async function start(){
     el('speed').textContent=(f.v.length()/LIGHT_SPEED).toFixed(3)
     el('range').textContent=(f.world===1?dist:f.p.length()/f.radiusUnit).toFixed(2)
     if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1?'hidden':'visible'
-    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':''
+    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':''
     el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
     el('throttle').style.width=2+Math.min(1,f.v.length()/BOOST)*98+'%'
-    el('pull').style.width=2+Math.min(1,Math.sqrt(f.gravity)*.5)*98+'%'
-    el('assist').textContent=f.world===1?t('Континуум','Continuum'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
+    el('pull').style.width=2+Math.min(1,Math.sqrt(Math.abs(f.gravity))*.5)*98+'%'
+    el('assist').textContent=f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')
@@ -342,13 +371,13 @@ async function start(){
   function loop(now:number){
     if(stopped)return
     const delta=(now-last)/1000;last=now
-    const dt=panel.open||document.hidden?0:Math.min(.1,delta)
+    const dt=panel.open||guidePanel.open||document.hidden?0:Math.min(.1,delta)
     if(dt>0){
       time+=dt;acc+=dt
       while(acc>=1/120){
         const prev=flight.transit
         const steerKeys=rig.mode===4?empty:keys
-        if(stick.id!==null&&!panel.open&&!flight.transit){
+        if(stick.id!==null&&!panel.open&&!guidePanel.open&&!flight.transit){
           const dead=.12
           const curve=(v:number)=>{
             const a=Math.abs(v)
