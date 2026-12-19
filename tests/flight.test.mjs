@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight, mu, start, forward} from '../src/flight.ts'
+import {MASS} from '../src/scale.ts'
 import {rocks, resolveContacts, giant, moons, moonPosition} from '../src/system.ts'
 import {Lens, criticalImpact} from '../src/lens.ts'
 function fly(f, seconds, ...buttons) {
@@ -33,7 +34,7 @@ test('strafe, roll and vertical thrust; boost escapes the gravity well',()=>{
   const f=new Flight()
   fly(f,1,'Space','KeyD','KeyE')
   assert.ok(f.p.x>0&&f.p.y>0&&f.rot.z<0)
-  f.p.set(0,0,3);f.v.setScalar(0)
+  f.p.set(0,0,2*MASS);f.v.setScalar(0)
   f.stabilised=false
   f.rot.set(0,1,0,0)
   fly(f,4,'ShiftLeft')

@@ -236,7 +236,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     u.frame.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(cam.quaternion))
     const tan=Math.tan(cam.fov*Math.PI/360)
     u.plane.value.set(tan*cam.aspect,tan)
-    u.time.value=time;u.warp.value=rig.reduced?0:f.boost;u.critical.value=lens.angle
+    const near=1-M.smoothstep(unit,1.8,4.2)
+    u.time.value=time;u.warp.value=rig.reduced?0:Math.min(1.3,f.boost*1.2+near*.35);u.critical.value=lens.angle
     u.jump.value=t
     u.reduced.value=+rig.reduced
     u.fold.value=!phase?(1-M.smoothstep(unit,1.01,2.32))*.83:0
