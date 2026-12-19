@@ -155,13 +155,13 @@ async function start(){
     notice-=dt
     if(lastWorld!==f.world){
       lastWorld=f.world
-      if(f.world===1)report('Z / X shift the time slice. Explore freely. Fly through the aperture or press J to leave.')
+      if(f.world===1)report('Z rewinds your flight. X moves forward in time. Fly through the aperture or press J to leave.')
       if(f.world===2)report('Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.')
     }
     const body=f.target
     const dist=body?f.p.distanceTo(body.p):0
-    const ready=body&&dist<=Math.max(3,body.stop*1.5)&&Math.abs(f.w-body.w)<=.36
-    const axis=f.world===1?'W '+f.w.toFixed(2)+'   Z / X   ·   ':''
+    const ready=body&&dist<=Math.max(3,body.stop*1.5)
+    const axis=f.world===1?'T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'s   Z / X   ·   ':''
     const hint=f.auto?'Approaching':ready?'R scan':'J approach'
     el('navReadout').textContent=body?body.name+'  /  '+(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1?'':' Rₛ')+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))

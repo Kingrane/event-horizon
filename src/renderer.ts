@@ -7,6 +7,7 @@ import { StarField,makeWorld } from './world.ts'
 import { Lens } from './lens.ts'
 import { makeShip } from './engine.ts'
 import { geodesicScale } from './projection.ts'
+import { Orrery } from './system.ts'
 import { MASS,SHIP_UNIT } from './scale.ts'
 import { Flight, normal, forward, right, up } from './flight.ts'
 import noise from './noise.glsl?raw'
@@ -145,7 +146,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   scene.add(sun,rim,ambient,bounce)
   const lens=new Lens()
   const objects=new Objects(grain,environment,lens)
-  const continuum=new Continuum(grain,ship)
+  const archive=rt(640,360)
+  const continuum=new Continuum(grain,ship,objects.relay,archive.texture)
   const main=rt(1,1,true), bloom=Array.from({length:6},()=>rt())
   const bodies=rt(1,1,true)
   bodies.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType)
@@ -202,7 +204,35 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const handleResize=()=>resize()
   window.addEventListener('resize',handleResize)
   let elapsed=0,frames=0
-  const worldEye=new V()
+  const worldEye=new V(), playbackCamera=cam.clone(), pastSystem=new Orrery()
+  let previousRecording:Flight['tape']|undefined, previousSlice=-10
+  // Reconstruct an optical frame at the selected instant. The actual
+  // ray, orbital positions, orientation and plasma time follow the tape.
+  function playback(f:Flight){
+    if(previousRecording===f.tape&&Math.abs(previousSlice-f.w)<.003)return
+    previousRecording=f.tape;previousSlice=f.w
+    const frames=f.tape
+    const time=(.5+.5*f.w)*frames.at(-1)!.t
+    let j=0
+    while(j<frames.length-2&&frames[j+1].t<time)j++
+    const a=frames[j],b=frames[j+1]??a
+    const u=skyMat.uniforms,k=(time-a.t)/Math.max(.00001,b.t-a.t)
+    const p=new V().lerpVectors(a.p,b.p,k)
+    playbackCamera.quaternion.slerpQuaternions(a.q,b.q,k)
+    playbackCamera.fov=49;playbackCamera.aspect=16/9
+    pastSystem.at(time)
+    u.eye.value.copy(p).divideScalar(MASS)
+    u.pole.value.copy(normal)
+    lens.update(u.eye.value.length())
+    u.critical.value=lens.angle
+    u.frame.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(playbackCamera.quaternion))
+    u.plane.value.set(.456*16/9,.456)
+    u.time.value=time;u.warp.value=0;u.phase.value=0;u.jump.value=0;u.fold.value=0
+    gpu.setRenderTarget(bodies);gpu.setClearColor(0,0);gpu.clear()
+    geodesicScale.value=MASS
+    objects.draw(gpu,playbackCamera,p,0,time,lens.angle,pastSystem)
+    draw(archive,skyMat)
+  }
   function render(f:Flight,time:number,dt:number,keys:Set<string>){
     gpu.info.reset()
     diagnostics.begin()
@@ -210,6 +240,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     stars.advance(rt=>draw(rt,background))
     skyMat.uniforms.sky.value=stars.texture
     const t=f.transit
+    if(f.world===1)playback(f)
     rig.update(f,dt,keys)
     ship.quaternion.copy(f.rot).multiply(new Q().setFromAxisAngle(forward,-f.bank))
     animate(time,f.engine,f.boost)
@@ -242,8 +273,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     u.reduced.value=+rig.reduced
     u.fold.value=!phase?(1-M.smoothstep(unit,1.01,2.32))*.83:0
     u.phase.value=phase
-    const peak=t ? Math.exp(-((t-f.crossing)**2)*9) : Math.exp(-(f.sinceJump**2)*9)
-    finalMat.uniforms.flash.value=peak*(rig.reduced?.12:2.6)
+    finalMat.uniforms.flash.value=0
     bounce.intensity=0
     if(phase===1||t){
       sun.position.set(-11,14,-4)
@@ -320,7 +350,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
     })
     for(const res of resources)res.dispose()
-    for(const res of [quad.geometry,main,bodies,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
+    for(const res of [quad.geometry,main,bodies,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
       background,skyMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {rig,render,dispose,diagnostics,bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}

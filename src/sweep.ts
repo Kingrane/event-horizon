@@ -49,8 +49,8 @@ function profile(model:T.Object3D,side:boolean,count:number){
 
 export function buildSweep(ship:T.Group,station?:T.Group){
   const model=(ship.children.find(c=>c instanceof T.LOD) as T.LOD).levels[1].object
-  const bow=profile(model,false,68),side=profile(model,true,61)
-  const profiles=station?[bow,side,profile(station,false,81),profile(station,true,59)]:[bow,side,bow,side]
+  const bow=profile(model,false,98),side=profile(model,true,85)
+  const profiles=station?[bow,side,profile(station,false,89),profile(station,true,91)]:[bow,side,bow,side]
   const randomUnit=random(9725)
   const layout:number[]=[],section:number[]=[],finish:number[]=[]
   // axis, offset perpendicular to the strand, elevation, width, cross section, rotation
@@ -64,27 +64,44 @@ export function buildSweep(ship:T.Group,station?:T.Group){
     [1,-2.9,4.3,2.5,0,.24],[1,4.4,5.63,3.5,1,.15],
     [0,2.78,-6.71,2.48,1,1.6],[0,-4.25,-3.1,4.9,2,1.55],
     [0,-5.64,4.25,4.5,0,.02],[0,3.71,3.8,3.9,3,1.42],
-    [0,6.3,-1.6,5.21,2,-.18],[0,-3.45,7.23,1.84,1,1.62]
+    [0,6.3,-1.6,5.21,2,-.18],[0,-3.45,7.23,1.84,1,1.62],
+    [1,2.1,-12,2.2,0,.03],[1,-3.7,-13.1,3.8,1,.03],
+    [0,2.4,-12.,4.6,1,1.55],[0,-2.36,-11.2,2.9,0,1.55],
+    [0,-5.7,-17.5,6.6,2,1.37],[1,-1.4,-17.7,1.6,3,-.08],
+    [1,6.6,-19.,4.9,1,1.65],[0,1.,-21.1,2.5,3,1.55],
+    [1,1.1,10.5,3.5,3,1.35],[0,-1.83,13.,4.3,1,-.07],
+    [0,4.,16.8,2.2,2,1.62],[1,4.4,18.3,4.8,0,.03]
   ]
   for(let index=0;index<lanes.length;index++){
     const [axis,h,k,width,shape,angle]=lanes[index]
     const bins=profiles[shape]
     for(let i=0;i<bins.length;i++){
       const b=bins[i],seed=randomUnit()
-      const pad=(.026+seed*.12)*(i%9===1?2.:1.)
-      const y=(b.hi+b.lo)*width*.36
-      const thickness=Math.max(.035,(b.hi-b.lo)*width*.4)+pad
+      const pad=(.018+seed*.18)*(i%9===1?1.55:1.)
+      const y=(b.hi+b.lo)*width*.37
+      const thickness=Math.max(.035,(b.hi-b.lo)*width*.58)+pad
       layout.push(axis,h,k,angle)
       section.push(((i+.5)/bins.length-.5)*width,y,width/bins.length*(.86+.13*seed),thickness)
       finish.push(.32*b.color.r+.5*b.color.g+.18*b.color.b,seed,index/lanes.length,shape)
     }
   }
-  // Sweep a rectangular cross section along a continuous, sampled worldline.
-  // Shared topology keeps all strands in one draw.
-  const source=new T.BoxGeometry(1,1,1,1,1,30)
+  // A continuous swept contour with folded shoulders and a recessed channel.
+  // Vertices on opposite sides have different time offsets in the slice.
+  const contour=[[-.47,-.42],[-.35,-.52],[.33,-.52],[.49,-.41],[.49,.33],[.38,.47],[.16,.5],[-.15,.42],[-.39,.51],[-.49,.37]]
+  const positions:number[]=[],normals:number[]=[],indices:number[]=[]
+  const n=contour.length
+  for(let i=0;i<=24;i++)for(let j=0;j<n;j++){
+    const [x,y]=contour[j], [x1,y1]=contour[(j+1)%n], [x0,y0]=contour[(j+n-1)%n]
+    positions.push(x,y,i/24-.5)
+    normals.push(y1-y0,x0-x1,0)
+    if(i===24)continue
+    const a=i*n+j,b=i*n+(j+1)%n
+    indices.push(a,b,a+n,b,b+n,a+n)
+  }
   const geo=new T.InstancedBufferGeometry()
-  geo.index=source.index
-  geo.attributes=source.attributes
+  geo.setIndex(indices)
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
   for(const [name,values] of Object.entries({layout4:layout,section,finish})){
     geo.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(values),4))
   }

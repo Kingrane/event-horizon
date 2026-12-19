@@ -192,7 +192,7 @@ void main(){
   if(phase==2.){gl_FragColor=vec4(vesper(ray),1.);return;}
   if(phase==1.){
     float skyHaze=.4+.6*fbm(ray*4.);
-    gl_FragColor=vec4(skyColor(ray)*.48+mix(vec3(.145,.14,.127),vec3(1.05,.72,.44),pow(max(0.,dot(ray,normalize(vec3(.27,.1,-1.)))),13.))*skyHaze*skyHaze,1.);
+    gl_FragColor=vec4(skyColor(ray)*.48+mix(vec3(.016,.017,.021),vec3(.25,.197,.133),pow(max(0.,dot(ray,normalize(vec3(.27,.1,-1.)))),13.))*skyHaze*skyHaze,1.);
     return;
   }
   vec3 origin=normalize(eye);
@@ -291,6 +291,6 @@ void main(){
     float core=smoothstep(0.,.6,ratio);
     c*=1.-uBlack*(1.-core)*.85;
   }
-  if(fold>0.)c=mix(c,passage(uv,0.),fold);
+
   gl_FragColor=vec4(c,1.);
 }

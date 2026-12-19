@@ -1,0 +1,48 @@
+import {chromium} from 'playwright-core'
+import {mkdir} from 'node:fs/promises'
+import {MASS} from '../src/scale.ts'
+const browser=await chromium.launch({channel:'chrome',headless:true})
+const page=await browser.newPage({viewport:{width:1480,height:860}})
+const failures=[]
+page.on('pageerror',err=>failures.push(err.message))
+page.on('console',e=>{if(e.type()==='error')failures.push(e.text().slice(0,1200))})
+try {
+  await mkdir('.tests',{recursive:true})
+  await page.goto('http://127.0.0.1:5173/')
+  await page.waitForFunction(()=>window.sim!==undefined,null,{timeout:16000})
+  await page.waitForTimeout(500)
+  for(const name of process.argv.slice(2)){
+    await page.evaluate(({name,r})=>{
+      const {view,reset}=sim
+      reset()
+      const f=sim.flight,v=view.rig
+      const scalar=Number(name.replace(/[^0-9.]/g,''))||0
+      view.setView(name.startsWith('alt')?2:1)
+      if(/^(ref|alt|dive)/.test(name))f.p.set(0,0,r*scalar)
+      if(name.startsWith('skim')||name.startsWith('under')||name.startsWith('above')){
+        const h=name.startsWith('above')?2.45:name.startsWith('under')?-.31:.095
+        f.p.set(0,(h-scalar*.042)*r,scalar*r)
+        f.rot.setFromAxisAngle(f.v.clone().set(1,0,0),-.043-(h>1?.32:0))
+      }
+      if(/^(w|tunnel|out|new)/.test(name)){
+        const key=new Set(['KeyB'])
+        for(let i=0;i<4000&&!f.transit;i++)f.step(1/120,key)
+        if(name.startsWith('tunnel'))f.transit=scalar
+        else{
+          f.transit=f.crossing;f.step(1/120,new Set())
+          f.w=scalar-1
+          if(name.startsWith('out')){
+            f.p.copy(f.target.p);f.step(1/120,new Set());f.transit=scalar
+          }
+          if(name==='new'){f.world=2;f.p.set(0,0,24);f.selected=-1}
+        }
+      }
+      f.v.setScalar(0)
+      v.follow.copy(f.rot)
+    },{name,r:MASS})
+    await page.keyboard.press('h')
+    await page.waitForTimeout(540)
+    await page.screenshot({path:'.tests/'+name+'.jpg',quality:94})
+    if(failures.length)throw Error(failures[0])
+  }
+}finally{await browser.close();if(failures.length)console.log(failures[0])}

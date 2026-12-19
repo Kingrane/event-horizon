@@ -2,6 +2,7 @@ varying vec3 surfacePoint,facet;
 varying vec4 alloy;
 varying vec3 trace;
 varying vec2 uvRail;
+uniform sampler2D archive;
 uniform float elapsed,slice,weave;
 float line(float d,float w){return 1.-smoothstep(w,w+fwidth(d),abs(d));}
 void main(){
@@ -11,10 +12,10 @@ void main(){
   if(d<.15)discard;
   vec3 view=eye/d;
   float seed=alloy.y;
-  vec3 n=normalize(facet);
+  vec3 n=normalize(mix(normalize(facet),normalize(cross(dFdx(p),dFdy(p))),.64));
   float scan=uvRail.x*.83+trace.y*6.+seed*5.;
   float y=uvRail.y;
-  float edge=smoothstep(.372,.5,abs(y));
+  float edge=smoothstep(.288,.49,abs(y));
   vec3 flange=normalize(cross(n,abs(n.y)<.8?vec3(0,1,0):vec3(1,0,0)));
   n=normalize(n+flange*(edge*y*.37+seed*.042));
   vec3 reflected=reflect(-view,n);
@@ -25,12 +26,12 @@ void main(){
   float seam=line(band-.5,.002);
   float gutter=line(abs(y)-.38,.035);
   float heat=trace.x;
-  vec3 graphite=mix(vec3(.021,.024,.029),vec3(.195,.204,.21),clamp(alloy.x*.92,0.,1.));
-  vec3 metal=mix(graphite,vec3(.245,.127,.046),smoothstep(.42,.91,seed));
+  vec3 graphite=mix(vec3(.021,.024,.029),vec3(.265,.286,.28),clamp(alloy.x*.92,0.,1.));
+  vec3 metal=mix(graphite,vec3(.221,.137,.073),smoothstep(.42,.91,seed));
   metal*=.58+.35*streak+.16*brush+.18*step(.48,band);
   vec3 key=normalize(vec3(-.69,.55,-.25));
   float lightMask=.13+.87*smoothstep(-.55,.61,sin(.67*p.x+.71*p.y-.37*p.z+slice*.9)+.43*sin(p.y*2.+p.z*1.5));
-  float keyLight=.11+1.6*max(0.,dot(n,key))*lightMask;
+  float keyLight=.074+1.74*max(0.,dot(n,key))*lightMask;
   vec3 color=metal*keyLight;
   float fres=pow(max(0.,1.-abs(dot(n,view))),4.);
   vec3 env=vec3(.51,.68,.85)*smoothstep(.67,1.,reflected.y)*.45;
@@ -41,12 +42,27 @@ void main(){
   color*=1.-.72*max(seam,gutter);
   float wire=line(abs(y)-.451,.013);
   float lit=step(.93,seed)*(.19+.51*heat)+step(.88,alloy.x)*.04;
-  color+=vec3(1.,.51,.18)*(wire*.14+lit*(.34+wire)*(.31+1.62*a));
+  color+=vec3(1.,.51,.18)*(wire*.14+lit*(.19+wire)*(.31+1.62*a));
   color+=vec3(.72,.86,1.)*pow(max(0.,dot(reflected,normalize(vec3(.42,-.18,.87)))),90.)*edge;
-  float fade=smoothstep(12.,29.,d);
+  // Material windows: selected historic light travels along successive
+  // slits of the same volume, rather than a separate replay on the HUD.
+  vec2 chart=alloy.z<.244?p.zy:alloy.z<.44?p.zx:p.xy;
+  vec2 sampleAt=fract(chart*vec2(.127,.224)+vec2(.52,.46+slice*.082));
+  vec2 mask=smoothstep(vec2(0.),vec2(.065),min(sampleAt,1.-sampleAt));
+  float window=mask.x*mask.y*(.048+.42*smoothstep(.56,.91,alloy.x));
+  vec3 memory=texture2D(archive,sampleAt+vec2(.002*seed,.0015*brush)).rgb;
+  vec3 skySpec=texture2D(archive,fract(reflected.xy*.44+.5)).rgb;
+  color+=min(memory,vec3(2.4))*window*(.33+.67*streak);
+  color+=min(skySpec,vec3(1.7))*(.026+.176*fres+.035*edge);
+  float lightWell=pow(max(0.,dot(view,normalize(vec3(.39,.14,1.)))),12.);
+  float occlusion=.27+.57*smoothstep(-.2,.9,sin(dot(p,vec3(.75,.08,.51))+slice)*.74+cos(p.y*.82+p.z*.12)*.42);
+  color*=mix(.31,1.,smoothstep(.06,.68,brush))*occlusion;
+  color=pow(max(color,vec3(0.)),vec3(1.17));
+  color+=vec3(.45,.55,.72)*edge*lightWell*pow(streak,6.);
+  float fade=smoothstep(13.,29.,d);
   float light=pow(max(0.,dot(-view,normalize(vec3(-.19,.08,-1.)))),12.);
-  vec3 air=vec3(.044,.045,.053)+light*vec3(.36,.265,.17);
-  float mist=(1.-exp(-d*.022))*.49;
+  vec3 air=vec3(.008,.009,.012)+light*vec3(.061,.053,.043);
+  float mist=(1.-exp(-d*.018))*.36;
   color=mix(color,air,clamp(fade+mist,0.,1.));
   gl_FragColor=vec4(color,1.);
 }

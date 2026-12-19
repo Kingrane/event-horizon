@@ -142,7 +142,7 @@ export class Flight {
     const accel=radial.clone().multiplyScalar(-this.gravity)
     if(this.world===1){
       const shift=key('KeyX')-key('KeyZ')
-      this.w=clamp(this.w+shift*dt*.61,-1,1)
+      this.w=clamp(this.w+shift*dt*.31,-1,1)
     }
     if(this.auto){
       const remaining=distance-this.target.stop

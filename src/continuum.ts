@@ -15,8 +15,8 @@ export class Continuum {
   private clock={value:0}
   private gate=new T.Group()
   private strands:T.Mesh
-  constructor(grain:T.Texture,ship:T.Group,station?:T.Group){
-    const uniforms={grain:{value:grain},slice:this.slice,weave:this.weave,
+  constructor(grain:T.Texture,ship:T.Group,station:T.Group,archive:T.Texture){
+    const uniforms={archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
       elapsed:this.clock,historyMap:{value:this.history.texture}}
     const metalShader=new T.ShaderMaterial({vertexShader:sweep,fragmentShader:noise+metal,uniforms})
     const strands=this.strands=new T.Mesh(buildSweep(ship,station),metalShader)
@@ -36,6 +36,41 @@ export class Continuum {
           vec3 gas=mix(vec3(.046,.15,.23),vec3(.28,.65,.96),caustic);
           gl_FragColor=vec4(gas*(.28+arc*4.),.48+.38*arc);
         }`})
+    // A continuous vertical slit scan of the selected moment. Offset each
+    // profile along the direction recorded at that instant, including thrust.
+    const filmGeometry=new T.PlaneGeometry(1,1,1,32)
+    const exposure=new T.InstancedMesh(filmGeometry,new T.ShaderMaterial({
+      uniforms,side:T.DoubleSide,transparent:true,depthWrite:false,
+      vertexShader:`
+        uniform sampler2D historyMap;
+        uniform float slice,weave;
+        varying vec2 scan;
+        varying float lip,glint;
+        void main(){
+          float strip=float(gl_InstanceID);
+          float x=(strip+uv.x)/240.;
+          float y=uv.y;
+          float index=clamp(.5+.5*slice+.13*(x-.5),0.,1.)*510.;
+          vec4 state=mix(texelFetch(historyMap,ivec2(int(index),0),0),texelFetch(historyMap,ivec2(int(index)+1,0),0),fract(index));
+          vec3 pos=vec3((x-.5)*8.,(y-.5)*4.5,-8.25);
+          float curve=(x-.5)*(x-.5);
+          pos.z+=curve*6.+state.z*.88+.045*sin(strip*8.);
+          pos.xy+=state.xy+vec2(.12*slice, .1+.22*state.w);
+          scan=vec2(x,y);lip=uv.x;glint=state.w;
+          gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+        }`,
+      fragmentShader:`
+        uniform sampler2D archive;uniform float weave;
+        varying vec2 scan; varying float lip,glint;
+        void main(){
+          vec3 col=texture2D(archive,scan).rgb;
+          float coverage=smoothstep(.04,.31,min(scan.y,1.-scan.y))*smoothstep(.0,.17,min(scan.x,1.-scan.x));
+          float edge=pow(lip,8.);
+          gl_FragColor=vec4(col*(.73+.16*glint)+vec3(.11,.076,.044)*edge,coverage*(.58+.22*edge)*weave);
+        }`
+    }),240)
+    exposure.frustumCulled=false
+    this.scene.add(exposure)
     this.gate.add(new T.Mesh(new T.SphereGeometry(1.55,48,30),film))
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,f:Flight,time:number,reduced:boolean,unfold=1){
@@ -46,7 +81,7 @@ export class Continuum {
     this.slice.value=f.w
     this.weave.value=unfold
     this.gate.visible=unfold>.97
-    this.strands.rotation.set(.019,.052,.085)
+    this.strands.rotation.set(.044,-.086,.027)
     gpu.render(this.scene,this.camera)
   }
   dispose(){this.history.texture.dispose()}
