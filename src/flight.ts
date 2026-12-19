@@ -1,16 +1,16 @@
 import { MathUtils as M, Quaternion, Vector3 as V } from 'three'
 
 import { sites, exit, resolveContacts, Orrery } from './system.ts'
-import { MASS } from './scale.ts'
+import { MASS,GRAVITY,BOOST,CRUISE,TRANSFER,fallTime,arrivalTime } from './scale.ts'
 
 export const normal = new V(-.117,1,.042).normalize()
-export const mu = 4*MASS
-export const start = 32
+export const mu = GRAVITY
+export const start = 9.5*MASS
 export const modes = ['Chase','Orbital','Flyby','Scale','Free']
 export const forward = new V(0,0,-1), up = new V(0,1,0), right = new V(1,0,0)
 const clamp = M.clamp
-const well={p:new V(),radius:4}
-const pilotKeys=['KeyW','KeyS','KeyA','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ','KeyX']
+const well={p:new V(),radius:2.4*MASS}
+const pilotKeys=['KeyW','KeyS','KeyA','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ','KeyX','KeyB']
 export class Flight {
   system=new Orrery()
   p = new V(0,0,start)
@@ -38,11 +38,15 @@ export class Flight {
   w=0
   selected=-1
   auto=false
+  cruising=false
+  escort=-1
   discoveries=new Set<string>()
   private pole = new V()
-  get gravity(){return this.world===1?0:mu/Math.max(.5,this.p.lengthSq())}
+  get radiusUnit(){return this.world===0?MASS:1}
+  get gm(){return this.world===0?mu:this.world===2?4:0}
+  get gravity(){return this.gm/Math.max(.5,this.p.lengthSq())}
   get target(){return this.world===0?this.system.bodies[this.selected]:sites[this.world][this.selected]}
-  get crossing(){return this.world===0?7:3.6}
+  get crossing(){return this.world===0?fallTime:arrivalTime}
   cycleSite(){
     if(this.transit)return
     this.auto=false
@@ -51,13 +55,14 @@ export class Flight {
   autopilot(){
     if(this.transit)return
     if(!this.target)this.selected=0
+    this.escort=-1
     this.auto=!this.auto
     this.tracking=this.orbit=false
   }
   scan(){
     const body=this.target
     if(!body)return 'Select a signal with N'
-    if(this.p.distanceTo(body.p)>Math.max(3,body.stop*1.5)||Math.abs(body.w-this.w)>.36)
+    if(this.p.distanceTo(body.p)>Math.max(3,body.stop*1.5))
       return 'Out of range  ·  J to approach'
     this.discoveries.add(body.id)
     return body.log
@@ -65,6 +70,7 @@ export class Flight {
   toggleOrbit() {
     if(this.transit||this.world===1) return
     this.auto=false
+    this.escort=-1
     this.orbit = !this.orbit
     this.tracking = this.orbit
     if(!this.orbit) return
@@ -124,53 +130,55 @@ export class Flight {
     }
     this.yaw*=1-turn; this.pitch*=1-turn
     const brake=key('KeyS')
-    const fast=+(keys.has('ShiftLeft')||keys.has('ShiftRight'))*(1-brake)
+    this.cruising=!this.world&&keys.has('KeyB')&&!brake
+    const fast=+(this.cruising||keys.has('ShiftLeft')||keys.has('ShiftRight'))*(1-brake)
     const thrust=new V(key('KeyD')-key('KeyA'),key('Space')-Math.max(key('ControlLeft'),key('ControlRight')),-Math.max(key('KeyW'),fast)).applyQuaternion(this.rot)
-    if(thrust.lengthSq() || brake) {this.orbit=false;this.tracking=false}
+    if(thrust.lengthSq() || brake) {this.orbit=false;this.tracking=false;this.escort=-1}
     const r=Math.max(.001,this.p.length()), radial=this.p.clone().normalize()
     this.boost=M.damp(this.boost,fast,fast?3:2,dt)
     this.engine=M.damp(this.engine,Math.min(1,thrust.length()+brake*.3+Number(this.orbit)*.22),6,dt)
     const spatial=this.world===0
-    const capture=(d:number)=>1-M.smoothstep(d/MASS,1.3,spatial?3.12:5)
+    const capture=(d:number)=>1-M.smoothstep(d/this.radiusUnit,1.15,spatial?2.36:5)
     const accel=radial.clone().multiplyScalar(-this.gravity)
     if(this.world===1){
-      const shift=this.auto?clamp((this.target.w-this.w)*3,-1,1):key('KeyX')-key('KeyZ')
+      const shift=key('KeyX')-key('KeyZ')
       this.w=clamp(this.w+shift*dt*.61,-1,1)
     }
     if(this.auto){
       const remaining=distance-this.target.stop
-      const speed=clamp(remaining*1.35,0,Math.min(spatial?15.6:6.7,Math.sqrt((spatial?22:9)*Math.max(0,remaining))))
+      const speed=clamp(remaining*1.35,0,Math.min(spatial?TRANSFER:6.7,Math.sqrt((spatial?112:9)*Math.max(0,remaining))))
       const target=to.normalize().multiplyScalar(speed)
-      if(spatial)target.add(this.system.bodies[this.selected].velocity)
-      accel.copy(target.sub(this.v).multiplyScalar(5).clampLength(0,spatial?19:9))
+      const drift=spatial?this.system.bodies[this.selected].velocity:null
+      if(drift)target.add(drift)
+      accel.copy(target.sub(this.v).multiplyScalar(5).clampLength(0,spatial?96:9))
       this.engine=M.damp(this.engine,clamp(speed,0,1),10,dt)
-      if(remaining<.06&&this.v.length()<.1&&Math.abs(this.target.w-this.w)<.06){
+      if(remaining<.06&&(drift?this.v.distanceTo(drift):this.v.length())<.1){
+        if(spatial)this.escort=this.selected
         this.auto=false
         this.stabilised=true
       }
+    } else if(this.escort>=0&&spatial&&this.stabilised){
+      accel.copy(this.system.bodies[this.escort].velocity).sub(this.v).multiplyScalar(5)
     } else if(this.orbit){
       const tangent=this.pole.clone().cross(radial).normalize()
-      const target=tangent.multiplyScalar(Math.sqrt(mu/r))
+      const target=tangent.multiplyScalar(Math.sqrt(this.gm/r))
       accel.add(target.sub(this.v).multiplyScalar(5).clampLength(0,12))
     } else {
       if(this.stabilised) {
         // Station keeping loses authority deep in the potential well.
         accel.multiplyScalar(capture(r))
-        // Low-speed inspection and interplanetary boost share the same inertial state.
-        const damping=fast?.7:1.04
+        // Same control law at every radius. A large object takes longer
+        // to cross because of its dimensions, never because of local drag.
+        const damping=this.cruising?1.38:fast?.94:1.04
         this.v.multiplyScalar(Math.exp(-dt*damping))
       }
-      accel.addScaledVector(thrust.normalize(),fast?6.6:2.05)
+      const drive=this.cruising?CRUISE*1.38:fast?BOOST*.94:2.05
+      accel.addScaledVector(thrust.normalize(),drive)
       if(brake) this.v.multiplyScalar(Math.exp(-dt*3.8))
     }
     // Velocity Verlet, including a second gravity evaluation at the end of the step.
-    const gravityAt=(d:number)=>this.world===1||this.auto?0:mu/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
-    this.v.addScaledVector(accel,dt*.5).clampLength(0,spatial?15.8:12)
-    if(this.stabilised&&spatial&&!this.auto&&!fast&&r<8*MASS){
-      // Keep a gentle observer time near the horizon, but never fight an intentional boost dive.
-      const excess=-this.v.dot(radial)-MASS*(.24+1.55*(r/MASS-1))
-      if(excess>0)this.v.addScaledVector(radial,excess)
-    }
+    const gravityAt=(d:number)=>this.world===1||this.auto?0:this.gm/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
+    this.v.addScaledVector(accel,dt*.5).clampLength(0,spatial?TRANSFER+5:12)
     this.p.addScaledVector(this.v,dt)
     this.v.addScaledVector(accel,dt*.5).addScaledVector(radial,gravityAt(r)*dt*.5)
       .addScaledVector(this.p,-gravityAt(this.p.length())*dt*.5/Math.max(.001,this.p.length()))
@@ -188,6 +196,7 @@ export class Flight {
     }
     if((!this.world&&this.p.length()<=MASS)||(this.world===1&&this.p.distanceTo(exit)<1.55)) {
       this.tracking=false
+      this.cruising=false;this.escort=-1
       this.entry.copy(this.rot)
       this.transit=.001
       this.orbit=false

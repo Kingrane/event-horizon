@@ -4,7 +4,7 @@ import { sites } from './system.ts'
 import { Flight, forward, modes } from './flight.ts'
 import { createRenderer } from './renderer.ts'
 import { Sound } from './audio.ts'
-import { MASS } from './scale.ts'
+import { MASS,LIGHT_SPEED,BOOST } from './scale.ts'
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
 const canvas=el<HTMLCanvasElement>('flight'), panel=el<HTMLDialogElement>('panel')
@@ -83,7 +83,7 @@ async function start(){
     if(e.ctrlKey&&['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE'].includes(e.code))e.preventDefault()
     if(e.repeat)return
     keys.add(e.code)
-    if(!muted&&!sound.context&&['KeyW','ShiftLeft','ShiftRight','KeyA','KeyD','KeyN','KeyJ','KeyR'].includes(e.code))toggleSound()
+    if(!muted&&!sound.context&&['KeyB','KeyW','ShiftLeft','ShiftRight','KeyA','KeyD','KeyN','KeyJ','KeyR'].includes(e.code))toggleSound()
     if(e.code==='KeyG')view.diagnostics.toggle()
     if(e.code==='F9'){e.preventDefault();view.diagnostics.toggleQuick()}
     if(e.code==='KeyV')setView(bhView===1?2:1)
@@ -163,18 +163,18 @@ async function start(){
     const ready=body&&dist<=Math.max(3,body.stop*1.5)&&Math.abs(f.w-body.w)<=.36
     const axis=f.world===1?'W '+f.w.toFixed(2)+'   Z / X   ·   ':''
     const hint=f.auto?'Approaching':ready?'R scan':'J approach'
-    el('navReadout').textContent=body?body.name+'  /  '+dist.toFixed(2)+(f.world===1?'':' Rₛ')+'\n'+axis+hint:axis
+    el('navReadout').textContent=body?body.name+'  /  '+(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1?'':' Rₛ')+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
     el('interface').classList.toggle('hidden',!hud||!!f.transit)
     el('notice').style.opacity=String(M.clamp(notice*2,0,1))
-    el('speed').textContent=(f.v.length()/16).toFixed(3)
-    el('range').textContent=(f.world===1?dist:f.p.length()).toFixed(2)
+    el('speed').textContent=(f.v.length()/LIGHT_SPEED).toFixed(3)
+    el('range').textContent=(f.world===1?dist:f.p.length()/f.radiusUnit).toFixed(2)
     if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1?'hidden':'visible'
     el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':''
-    el('gravity').textContent=f.gravity.toFixed(3)
-    el('throttle').style.width=2+f.v.length()/12*98+'%'
+    el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
+    el('throttle').style.width=2+Math.min(1,f.v.length()/BOOST)*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(f.gravity)*.5)*98+'%'
-    el('assist').textContent=f.world===1?'Continuum':f.auto?'Approach':!f.world&&f.p.length()<3.5*MASS?'Critical':rig.mode===4?'Free camera':f.orbit?'Orbit assist':f.boost>.45?'Boost':f.stabilised?'Stabilized':'Inertial'
+    el('assist').textContent=f.world===1?'Continuum':f.auto?'Approach':f.cruising?'Cruise':!f.world&&f.p.length()<3.5*MASS?'Critical':rig.mode===4?'Free camera':f.orbit?'Orbit assist':f.boost>.45?'Boost':f.stabilised?'Stabilized':'Inertial'
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')

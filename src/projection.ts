@@ -19,12 +19,12 @@ vec4 projectBody(vec3 p){
   vec3 cam=cameraPosition/scale;
   vec3 ps=p/scale;
   float r=length(ps);
-  vec3 axis=normalize(cam), to=ps-cam;
+  vec3 axis=normalize(cam), to=(p-cameraPosition)/scale;
   float range=length(to);
   vec3 transverse=to-axis*dot(to,axis);
   float span=length(transverse);
   float phi=atan(span,dot(ps,axis));
-  pathDepth=phi+range*scale*.0001;
+  pathDepth=phi+range*.0001;
   vec3 ray=to/max(range,1.e-7);
   float q=atan(span,-dot(to,axis));
   float row=phi*15.27887454;

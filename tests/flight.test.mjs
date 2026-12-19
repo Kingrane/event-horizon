@@ -8,6 +8,18 @@ function fly(f, seconds, ...buttons) {
   const keys=new Set(buttons)
   for(let i=0;i<120*seconds;i++) f.step(1/120,keys)
 }
+test('long radial flight preserves local controls above the disk',()=>{
+  const keys=new Set(['KeyW']), f=new Flight()
+  f.p.z=12*MASS
+  const samples=[]
+  for(let i=0;i<120*300&&!f.transit;i++){
+    f.step(1/120,keys)
+    if(i===1200||i===120*180)samples.push(f.v.length())
+  }
+  assert.ok(f.clock>240&&f.clock<280)
+  assert.ok(samples.every(v=>v>1.96&&v<2.01))
+  assert.ok(Math.abs(f.p.length()-MASS)<.15)
+})
 test('station keeping, acceleration and braking',()=>{
   const f=new Flight()
   fly(f,30)
@@ -19,11 +31,11 @@ test('station keeping, acceleration and braking',()=>{
 })
 test('assist holds an orbit and inertial integration preserves its radius',()=>{
   const f=new Flight()
-  f.p.set(0,0,7)
+  f.p.set(0,0,7*MASS)
   f.toggleOrbit()
   fly(f,20)
   const r=f.p.length()
-  assert.ok(Math.abs(r-7)<.05)
+  assert.ok(Math.abs(r-7*MASS)<.05)
   assert.ok(Math.abs(f.v.length()-Math.sqrt(mu/r))<.001)
   f.toggleOrbit()
   f.stabilised=false
@@ -38,7 +50,7 @@ test('strafe, roll and vertical thrust; boost escapes the gravity well',()=>{
   f.stabilised=false
   f.rot.set(0,1,0,0)
   fly(f,4,'ShiftLeft')
-  assert.ok(f.p.z>20)
+  assert.ok(f.p.z>2*MASS+15)
   const r=f.p.z
   fly(f,4)
   assert.ok(f.p.z>r)
@@ -52,11 +64,11 @@ test('target tracking recenters the hole and releases on steering',()=>{
   f.steer(30,0)
   assert.ok(!f.tracking)
 })
-test('horizon opens free flight with a preserved trail and a W-dependent exit',()=>{
+test('horizon opens free flight with a preserved trail and an exit open on every slice',()=>{
   const f=new Flight()
-  fly(f,5,'ShiftLeft')
+  fly(f,10,'KeyB')
   assert.ok(f.transit>0&&f.trail.length>150)
-  fly(f,8)
+  fly(f,15)
   assert.equal(f.world,1)
   assert.equal(f.transit,0)
   assert.ok(f.trail.length>150)
@@ -64,10 +76,8 @@ test('horizon opens free flight with a preserved trail and a W-dependent exit',(
   assert.equal(f.world,1)
   f.p.copy(f.target.p)
   fly(f,.4)
-  assert.equal(f.transit,0)
-  fly(f,2,'KeyX')
   assert.ok(f.transit)
-  fly(f,4)
+  fly(f,6)
   assert.equal(f.world,2)
   fly(f,7,'ShiftLeft')
   assert.equal(f.world,2)
@@ -78,15 +88,15 @@ test('signal navigation, scans and assisted exit',()=>{
   for(let i=0;i<4;i++){
     f.cycleSite()
     f.autopilot()
-    fly(f,24)
+    fly(f,36)
     assert.equal(f.world,0)
     assert.equal(f.auto,false,f.target.name+' missed '+f.p.toArray())
     assert.equal(f.scan(),f.target.log)
   }
   assert.equal(f.discoveries.size,4)
-  f.world=1;f.p.setScalar(0);f.selected=0
+  f.world=1;f.p.setScalar(0);f.selected=0;f.escort=-1;f.v.setScalar(0)
   f.autopilot()
-  fly(f,12)
+  fly(f,16)
   assert.equal(f.world,2)
   for(let i=0;i<3;i++){
     f.cycleSite()
@@ -96,7 +106,7 @@ test('signal navigation, scans and assisted exit',()=>{
   }
 })
 test('swept collisions stop boost tunnelling through small rocks',()=>{
-  const rock=rocks.find(o=>o.radius<.022&&o.p.x<0)
+  const rock=rocks.find(o=>o.radius<.034&&o.p.x<0)
   const f=new Flight()
   f.p.copy(rock.p);f.p.z-=.051
   f.v.set(0,0,-12)

@@ -7,7 +7,7 @@ import { StarField,makeWorld } from './world.ts'
 import { Lens } from './lens.ts'
 import { makeShip } from './engine.ts'
 import { geodesicScale } from './projection.ts'
-import { MASS } from './scale.ts'
+import { MASS,SHIP_UNIT } from './scale.ts'
 import { Flight, normal, forward, right, up } from './flight.ts'
 import noise from './noise.glsl?raw'
 import sky from './sky.glsl?raw'
@@ -100,7 +100,7 @@ export class Rig {
     cam.up.copy(up).applyQuaternion(rot)
     cam.lookAt(0,0,0)
     const framed=this.mode===0 && !this.drag ? .21 : this.mode===3?.09:0
-    this.framing=M.damp(this.framing,framed+(this.mode===0&&!this.drag?.041*(1-M.smoothstep(f.p.length(),8*MASS,25*MASS)):0),10,dt)
+    this.framing=M.damp(this.framing,framed+(this.mode===0&&!this.drag?.041*(1-M.smoothstep(f.p.length()/f.radiusUnit,8,25)):0),10,dt)
     const lift=this.framing*(1-.65*Math.sin(Math.PI*t/f.crossing))
     cam.rotateX(Math.atan(2*lift*Math.tan(cam.fov*Math.PI/360)))
     cam.rotateZ(f.bank*.25*move)
@@ -215,10 +215,10 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     animate(time,f.engine,f.boost)
     const u=skyMat.uniforms
     const eye=u.eye.value as T.Vector3
-    worldEye.copy(f.p).addScaledVector(cam.position,f.world?.00018:.0000036)
+    worldEye.copy(f.p).addScaledVector(cam.position,f.world?.00018:SHIP_UNIT)
     eye.copy(worldEye).multiplyScalar(f.world===0?1/MASS:1)
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
-    const unit=f.p.length()/MASS
+    const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
     const phase=f.world
     const disk=u.pole.value as T.Vector3

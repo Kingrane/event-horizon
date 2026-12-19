@@ -129,7 +129,7 @@ export class Objects {
       mesh.position.copy(p);mesh.scale.setScalar(r)
       return mesh
     }
-    const gas=surface(giant,12,0)
+    const gas=surface(giant,sites[0][1].radius,0)
     const ring=new T.Mesh(new T.RingGeometry(1.22,2.27,224).rotateX(-Math.PI/2)
       .applyQuaternion(new T.Quaternion().setFromUnitVectors(new V(0,1,0),axis)),
       new T.ShaderMaterial({vertexShader,fragmentShader:noise+rings,transparent:true,side:T.DoubleSide,
@@ -143,7 +143,7 @@ export class Objects {
     this.relay.add(light)
     const rescueLight=new T.PointLight(0x99ceff,.5,2.4)
     rescueLight.position.set(.3,.5,.5);this.refuge.add(rescueLight)
-    const cracked=surface(ember,1.23,1)
+    const cracked=surface(ember,sites[0][2].radius,1)
     // Stretch the disrupted hemisphere into the stream of stripped debris.
     const facing=ember.clone().normalize().negate()
     const vertices=cracked.geometry.attributes.position
@@ -159,8 +159,8 @@ export class Objects {
     for(let k=0;k<44;k++){
       for(let j=0;j<=96;j++){
         const t=j/96, a=k*1.93+t*(k%5+1)*1.3
-        const point=ember.clone().multiplyScalar(.989-t*.6)
-        point.x-=3.7*Math.sin(t*3.1)+Math.cos(a)*(.34+t*.58)
+        const point=ember.clone().multiplyScalar(.999-t*.22)
+        point.x-=17.*Math.sin(t*3.1)+Math.cos(a)*(.34+t*.58)
         point.z+=4.7*t*t+Math.sin(k*33.4)*.26
         point.y+=Math.sin(a)*(.22+.39*t)
         if(j>0)filaments.push(point)
@@ -197,7 +197,7 @@ export class Objects {
       ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
     }
     this.primary.visible=world===0&&critical<Math.PI/2;this.beyond.visible=world===2
-    this.relay.visible=eye.distanceToSquared(this.relay.position)<480**2
+    this.relay.visible=eye.distanceToSquared(this.relay.position)<940**2
     this.refuge.visible=eye.distanceToSquared(this.refuge.position)<55**2
     this.relay.rotation.z=-.22+time*.018
     this.now.value=time
