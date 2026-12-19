@@ -19,7 +19,7 @@ void main(){
   vec3 cameraLocal=transpose(axes)*cameraPosition;
   vec2 span=vec2(35.,48.);
   vec2 base=layout4.yz+floor((cameraLocal.xy-layout4.yz)/span+.5)*span;
-  float axisPosition=position.z*60.+floor(cameraLocal.z/2.5+.5)*2.5;
+  float axisPosition=position.z*60.+floor(cameraLocal.z/4.+.5)*4.;
   // A tilted 3D slice through the stored position/attitude/time volume.
   // Adjacent stations along one strip sample adjacent instants.
   float hinge=.46*sin(11.*lane+slice*1.41);

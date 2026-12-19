@@ -160,6 +160,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const lens=new Lens()
   const objects=new Objects(grain,environment,lens)
   const archive=rt(640,360),layer=rt(1,1,true)
+  const archiveBodies=rt(640,360,true)
+  archiveBodies.depthTexture=new T.DepthTexture(640,360,T.UnsignedIntType)
   const continuum=new Continuum(grain,ship,objects.relay,archive.texture)
   const main=rt(1,1,true), bloom=Array.from({length:6},()=>rt())
   const bodies=rt(1,1,true)
@@ -228,7 +230,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     cam.updateProjectionMatrix()
     main.setSize(rw,rh)
     bodies.setSize(rw,rh)
-    layer.setSize(rw,rh)
+    // The time surface has its own sampling budget, independent of the ship and HUD.
+    layer.setSize(Math.ceil(rw*.75),Math.ceil(rh*.75))
     bloom.forEach((v,i)=>v.setSize(Math.max(1,rw>>(i+1)),Math.max(1,rh>>(i+1))))
     finalMat.uniforms.pixel.value.set(1/rw,1/rh)
     skyMat.uniforms.pixels.value=rw
@@ -262,11 +265,15 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     u.frame.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(playbackCamera.quaternion))
     u.plane.value.set(.456*16/9,.456)
     u.time.value=time;u.warp.value=0;u.phase.value=0;u.jump.value=0;u.fold.value=0
-    gpu.setRenderTarget(bodies);gpu.setClearColor(0,0);gpu.clear()
+    gpu.setRenderTarget(archiveBodies);gpu.setClearColor(0,0);gpu.clear()
+    u.matter.value=archiveBodies.texture;u.pathZ.value=archiveBodies.depthTexture
+    u.pixels.value=640;u.quality.value=3
     geodesicScale.value=MASS
     objects.draw(gpu,playbackCamera,p,0,time,lens.angle,pastSystem)
     u.archive.value=null
     draw(archive,skyMat)
+    u.matter.value=bodies.texture;u.pathZ.value=bodies.depthTexture
+    u.pixels.value=main.width;u.quality.value=scale>.88?6:scale>.68?4:3
   }
   function render(f:Flight,time:number,dt:number,keys:Set<string>){
     gpu.info.reset()
@@ -374,16 +381,17 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       eye.set(0,0,24+17*(1-progress)**2)
       u.warp.value=0
     }
-    draw(main,skyMat)
-    gpu.clearDepth()
+    if(phase!==1){
+      draw(main,skyMat)
+      gpu.clearDepth()
+    }
     if(phase===2){
       geodesicScale.value=1
       objects.draw(gpu,cam,eye,phase,f.clock,lens.angle,f.system)
       gpu.clearDepth()
     }
     if(interlace>0){
-      const bridge=entering||leaving
-      if(bridge){
+      {
         u.phase.value=1;u.jump.value=0;u.warp.value=0
         draw(layer,skyMat)
         gpu.clearDepth()
@@ -391,7 +399,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       const pathEye=entering?new V(0,0,8*(1-progress)**1.45):worldEye.clone()
       if(leaving)pathEye.addScaledVector(f.v,Math.min(t,1.5))
       continuum.draw(gpu,cam,pathEye,f,time,rig.reduced,entering?M.smoothstep(progress,.45,.97):interlace)
-      if(bridge){
+      {
         reveal.uniforms.amount.value=interlace
         reveal.uniforms.leaving.value=+leaving
         reveal.uniforms.motion.value=rig.reduced?.12:1
@@ -409,7 +417,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
     draw(null,finalMat)
     const bpp=half===T.HalfFloatType?8:4
-    const targetBytes=(main.width*main.height*(bpp*7/3+8)+(layer.width*layer.height+640*360)*(bpp+4)+4096*2048*bpp*4/3+1024*1024*8)
+    const targetBytes=(main.width*main.height*(bpp*7/3+8)+(layer.width*layer.height+640*360*2)*(bpp+4)+4096*2048*bpp*4/3+1024*1024*8)
     diagnostics.end(gpu,dt,main.width,main.height,quality,stars.complete,targetBytes)
     if(!quality && !document.hidden && dt>0 && dt<.2) {
       elapsed+=dt;frames++
@@ -431,7 +439,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
     })
     for(const res of resources)res.dispose()
-    for(const res of [quad.geometry,main,bodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
+    for(const res of [quad.geometry,main,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
       background,skyMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}

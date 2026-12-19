@@ -8,7 +8,7 @@ import type { Flight } from './flight.ts'
 
 export class Continuum {
   scene=new T.Scene()
-  camera=new T.PerspectiveCamera(49,1,.008,98)
+  camera=new T.PerspectiveCamera(49,1,.115,98)
   private history=new History()
   private slice={value:0}
   private weave={value:1}

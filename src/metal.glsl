@@ -9,7 +9,7 @@ void main(){
   vec3 p=surfacePoint;
   vec3 eye=cameraPosition-p;
   float d=length(eye);
-  if(d<.15)discard;
+  // Near clipping is performed by the camera so occluded fragments can fail early depth tests.
   vec3 view=eye/d;
   float seed=alloy.y;
   vec3 n=normalize(mix(normalize(facet),normalize(cross(dFdx(p),dFdy(p))),.64));

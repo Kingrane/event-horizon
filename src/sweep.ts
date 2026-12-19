@@ -87,14 +87,15 @@ export function buildSweep(ship:T.Group,station?:T.Group){
   }
   // A continuous swept contour with folded shoulders and a recessed channel.
   // Vertices on opposite sides have different time offsets in the slice.
-  const contour=[[-.47,-.42],[-.35,-.52],[.33,-.52],[.49,-.41],[.49,.33],[.38,.47],[.16,.5],[-.15,.42],[-.39,.51],[-.49,.37]]
+  const contour=[[-.47,-.46],[.39,-.52],[.49,.36],[.21,.50],[-.15,.42],[-.49,.49]]
   const positions:number[]=[],normals:number[]=[],indices:number[]=[]
   const n=contour.length
-  for(let i=0;i<=24;i++)for(let j=0;j<n;j++){
+  const divisions=15
+  for(let i=0;i<=divisions;i++)for(let j=0;j<n;j++){
     const [x,y]=contour[j], [x1,y1]=contour[(j+1)%n], [x0,y0]=contour[(j+n-1)%n]
-    positions.push(x,y,i/24-.5)
+    positions.push(x,y,i/divisions-.5)
     normals.push(y1-y0,x0-x1,0)
-    if(i===24)continue
+    if(i===divisions)continue
     const a=i*n+j,b=i*n+(j+1)%n
     indices.push(a,b,a+n,b,b+n,a+n)
   }
