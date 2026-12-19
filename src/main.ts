@@ -1,5 +1,6 @@
 import './style.css'
 import { MathUtils as M, Vector3 } from 'three'
+import { sites } from './system.ts'
 import { Flight, forward, modes } from './flight.ts'
 import { createRenderer } from './renderer.ts'
 import { Sound } from './audio.ts'
@@ -19,6 +20,11 @@ async function start(){
     tick.style.left=i*60+720+'px'
     ticks.append(tick)
   }
+  let lastWorld=0,recordUntil=0
+  function report(message:string){
+    el('record').textContent=message
+    recordUntil=flight.clock+7
+  }
   let hud=true, notice=0,time=0,muted=false
   const tell=(text:string)=>{
     el('notice').textContent=text
@@ -34,12 +40,15 @@ async function start(){
     if(panel.open)panel.close()
     else {
       document.exitPointerLock?.()
+      const entries=sites.flat().filter(s=>flight.discoveries.has(s.id))
+      el('entries').textContent=entries.map(s=>s.name+'\n'+s.log).join('\n\n')||'No recordings. Select a signal with N and approach with J. Press R to scan nearby objects.'
       panel.showModal()
     }
   }
   function reset(){
     flight=new Flight()
     rig.change(0);rig.follow.identity()
+    lastWorld=0;recordUntil=0;notice=0
     hud=true;time=0
     if(panel.open)panel.close()
   }
@@ -67,24 +76,39 @@ async function start(){
     if(e.code==='KeyF')fullscreen()
     if(e.code==='KeyH')hud=!hud
     if(flight.transit)return
+    if(e.code==='KeyN'){
+      flight.cycleSite()
+      recordUntil=0
+      if(!flight.target)tell('Navigation off')
+    }
+    if(e.code==='KeyR')report(flight.scan())
+    if(e.code==='KeyJ'){
+      flight.autopilot()
+      if(flight.auto){rig.change(0);recordUntil=0}
+    }
     if(e.code==='KeyC'){
       rig.change((rig.mode+1)%modes.length)
       tell(modes[rig.mode]+' camera')
     }
     if(e.code==='KeyI'){
-      flight.stabilised=!flight.stabilised;flight.orbit=false;flight.tracking=false
+      flight.auto=false;flight.stabilised=!flight.stabilised;flight.orbit=false;flight.tracking=false
       tell(flight.stabilised?'Stabilizer on':'Inertial flight')
     }
     if(e.code==='KeyT'){
+      flight.auto=false
+      if(flight.world===1){flight.selected=0}
+      else flight.selected=-1
       flight.tracking=!flight.tracking
       if(flight.tracking)rig.change(0)
       tell(flight.tracking?'Tracking black hole':'Manual steering')
     }
     if(e.code==='KeyO'){
+      if(flight.world===1){tell('No orbital center');return}
+      flight.selected=-1
       flight.toggleOrbit()
       tell(flight.orbit?'Orbit assist engaged':'Orbit assist off')
     }
-    if(!muted&&!sound.context&&['KeyW','ShiftLeft','KeyA','KeyD'].includes(e.code))toggleSound()
+    if(!muted&&!sound.context&&['KeyW','ShiftLeft','ShiftRight','KeyA','KeyD','KeyN','KeyJ','KeyR'].includes(e.code))toggleSound()
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
   window.addEventListener('blur',()=>{keys.clear();rig.drag=false})
@@ -105,15 +129,28 @@ async function start(){
   function updateHud(dt:number){
     const f=flight
     notice-=dt
+    if(lastWorld!==f.world){
+      lastWorld=f.world
+      if(f.world===1)report('Use X to reach W +1.00. Fly through the blue aperture or press J for guidance.')
+      if(f.world===2)report('Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.')
+    }
+    const body=f.target
+    const dist=body?f.p.distanceTo(body.p):0
+    const ready=body&&dist<=Math.max(3,body.stop*1.5)&&Math.abs(f.w-body.w)<=.36
+    const axis=f.world===1?'W '+f.w.toFixed(2)+'   Z / X   ·   ':''
+    const hint=f.auto?'Approaching':ready?'R scan':'J approach'
+    el('navReadout').textContent=body?body.name+'  /  '+dist.toFixed(2)+(f.world===1?'':' Rₛ')+'\n'+axis+hint:axis
+    el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
     el('interface').classList.toggle('hidden',!hud||!!f.transit)
     el('notice').style.opacity=String(M.clamp(notice*2,0,1))
     el('speed').textContent=(f.v.length()/16).toFixed(3)
-    el('range').textContent=f.p.length().toFixed(2)
-    el('range').style.color=f.p.length()<3.5?'#ff9b6b':''
+    el('range').textContent=(f.world===1?dist:f.p.length()).toFixed(2)
+    if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1?'hidden':'visible'
+    el('range').style.color=!f.world&&f.p.length()<3.5?'#ff9b6b':''
     el('gravity').textContent=f.gravity.toFixed(3)
     el('throttle').style.width=2+f.v.length()/12*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(f.gravity)*.5)*98+'%'
-    el('assist').textContent=f.p.length()<3.5?'Critical':rig.mode===4?'Free camera':f.orbit?'Orbit assist':f.boost>.45?'Boost':f.stabilised?'Stabilized':'Inertial'
+    el('assist').textContent=f.world===1?'Continuum':f.auto?'Approach':!f.world&&f.p.length()<3.5?'Critical':rig.mode===4?'Free camera':f.orbit?'Orbit assist':f.boost>.45?'Boost':f.stabilised?'Stabilized':'Inertial'
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')
@@ -129,11 +166,16 @@ async function start(){
     const heading=dir.applyQuaternion(invView).applyMatrix4(rig.camera.projectionMatrix)
     aim.style.left=(1+heading.x)*50+'%'
     aim.style.top=(1-heading.y)*50+'%'
-    const inward=f.p.clone().negate().normalize().applyQuaternion(invView)
+    const inward=(body?body.p.clone().sub(f.p):f.p.clone().negate()).normalize().applyQuaternion(invView)
     const projected=inward.clone().applyMatrix4(rig.camera.projectionMatrix)
     const offscreen=inward.z>=0||Math.max(Math.abs(projected.x),Math.abs(projected.y))>1.08
     const bearing=el('bearing')
-    bearing.style.display=offscreen&&!rig.mode&&!rig.drag?'block':'none'
+    const lock=el('lock')
+    lock.style.display=body&&!offscreen&&!rig.mode&&!rig.drag?'block':'none'
+    lock.style.left=50*(1+projected.x)+'%'
+    lock.style.top=50*(1-projected.y)+'%'
+    bearing.style.display=offscreen&&!rig.mode&&!rig.drag&&(body||f.world!==1)?'block':'none'
+    bearing.querySelector('kbd')!.textContent=body?'J':'T'
     if(offscreen) {
       const angle=Math.atan2(-inward.y,inward.x||1e-8)
       const x=Math.cos(angle),y=Math.sin(angle)
@@ -161,7 +203,7 @@ async function start(){
         const prev=flight.transit
         flight.step(1/120,rig.mode===4?empty:keys)
         if(!prev&&flight.transit){rig.change(0);keys.clear()}
-        if(prev<7.95&&flight.transit>=7.95)rig.follow.identity()
+        if(prev&&!flight.transit){rig.follow.identity();keys.clear();rig.change(0)}
         acc-=1/120
       }
       view.render(flight,time,dt,keys)

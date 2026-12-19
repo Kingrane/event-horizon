@@ -1,0 +1,193 @@
+import * as T from 'three'
+import noise from './noise.glsl?raw'
+import planet from './planet.glsl?raw'
+import { Debris } from './debris.ts'
+import { sites, giant, station, ember, ice, moonPosition, moons } from './system.ts'
+const V=T.Vector3
+const vertexShader=`
+varying vec3 localP;
+void main(){
+  localP=position;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+}`
+const rings=`
+varying vec3 localP;
+uniform vec3 sunDir;
+void main(){
+  float r=length(localP);
+  float bands=noise3(vec3(r*34.,2.,3.))*.4+noise3(vec3(r*93.,1.,1.))*.26+noise3(vec3(r*280.,3.,5.))*.34;
+  float a=smoothstep(.15,.55,bands)*smoothstep(1.22,1.57,r)*(1.-smoothstep(1.91,2.25,r));
+  a*=smoothstep(.018,.022,abs(r-1.84))*smoothstep(.003,.008,abs(r-1.99));
+  vec3 c=mix(vec3(.18,.16,.145),vec3(.85,.706,.48),bands);
+  float facing=dot(localP,sunDir);
+  if(facing<0.)c*=.09+.91*smoothstep(.96,1.03,length(localP-facing*sunDir));
+  gl_FragColor=vec4(c*.62,.81*a);
+}`
+const axis=new V(-.25,1,-.32).normalize()
+
+// One draw per material for the truss, pressurised modules and broken solar wings.
+function outpost(beacon=false){
+  const root=new T.Group()
+  const finish=[
+    new T.MeshStandardMaterial({color:0xb8b3a5,metalness:.43,roughness:.48}),
+    new T.MeshStandardMaterial({color:0x48515e,metalness:.7,roughness:.31}),
+    new T.MeshStandardMaterial({color:0x314263,metalness:.57,roughness:.25}),
+    new T.MeshStandardMaterial({color:0xb16c2e,metalness:.6,roughness:.36}),
+    new T.MeshBasicMaterial({color:new T.Color(.7,1.5,2.4)}),
+    new T.MeshBasicMaterial({color:new T.Color(3,.32,.01)})
+  ]
+  const sections=finish.map(()=>[] as T.Matrix4[])
+  const cube=new T.BoxGeometry()
+  const o=new T.Object3D()
+  function panel(mat:number,x:number,y:number,z:number,w:number,h:number,l:number,roll=0){
+    o.position.set(x,y,z);o.rotation.set(0,0,roll);o.scale.set(w,h,l)
+    o.updateMatrix();sections[mat].push(o.matrix.clone())
+  }
+  const cylinder=new T.CylinderGeometry(1,1,1,24)
+  function drum(mat:number,z:number,r:number,d:number){
+    const c=new T.Mesh(cylinder,finish[mat])
+    c.position.z=z;c.rotation.x=Math.PI*.5;c.scale.set(r,d,r);root.add(c)
+  }
+  drum(1,0,.056,.68)
+  for(let i=0;i<6;i++){
+    const z=-.3+i*.126
+    drum(i%2?0:1,z,.082,.107)
+    drum(i===2?3:1,z+.037,.09,.019)
+    for(let s=-1;s<2;s+=2){
+      panel(1,s*.069,0,z,.037,.084,.085)
+      panel(4,s*.09,.014,z,.006,.009,.05)
+    }
+  }
+  drum(1,.389,.072,.054);drum(3,.423,.064,.016);drum(1,.434,.05,.01)
+  if(!beacon){
+    for(let k=0;k<52;k++){
+      const a=k*Math.PI/26,x=Math.cos(a),y=Math.sin(a)
+      if(k>38&&k<43)continue
+      panel(k%5===1?3:k%2,.36*x,.36*y,-.086,.072,.042,.087,a)
+      for(const z of [-.134,-.036]){
+        panel(1,.37*x,.37*y,z,.017,.05,.021,a)
+        panel(k%7===0?5:4,.333*x,.333*y,z,.004,.023,.009,a)
+      }
+      if(k%4===0){
+        panel(1,.198*x,.198*y,-.085,.316,.016,.034,a)
+        for(let i=0;i<6;i++){
+          const r=.092+.041*i
+          panel(0,r*x,r*y,-.06,.029,.022,.007,a)
+        }
+      }
+    }
+  }
+  for(const s of [-1,1]){
+    panel(1,s*.35,0,.211,.61,.025,.02)
+    for(const dy of [-1,1]){
+      const length=dy===-1&&s===1?5:11
+      for(let j=0;j<length;j++){
+        const x=s*(.159+j*.044)
+        panel(2,x,dy*.095,.208,.042,.145,.009)
+        panel(3,x+s*.021,dy*.095,.213,.002,.148,.003)
+        for(let d=0;d<7;d++)panel(1,x,dy*(.035+d*.02),.214,.042,.0014,.003)
+      }
+    }
+    panel(5,s*.66,0,.21,.014,.014,.014)
+    panel(1,.035*s,s*.22,.111,.008,.37,.012)
+    panel(4,.035*s,s*.41,.111,.014,.019,.016)
+  }
+  sections.forEach((list,i)=>{
+    const inst=new T.InstancedMesh(cube,finish[i],list.length)
+    list.forEach((m,index)=>inst.setMatrixAt(index,m))
+    root.add(inst)
+  })
+  root.rotation.set(-.34,.42,-.22)
+  root.scale.setScalar(beacon?.46:1)
+  return root
+}
+export class Objects {
+  scene=new T.Scene()
+  camera=new T.PerspectiveCamera(49,1,.001,560)
+  private primary=new T.Group()
+  private beyond=new T.Group()
+  private debris:Debris
+  private satellites:T.Mesh[]=[]
+  private relay=outpost()
+  private refuge=outpost(true)
+  private now={value:0}
+  private light=new T.DirectionalLight(0xffdfbe,3.8)
+  private occluder=new T.Mesh(new T.SphereGeometry(1,48,32),new T.MeshBasicMaterial({colorWrite:false}))
+  constructor(grain:T.Texture,environment:T.Texture){
+    const surface=(p:T.Vector3,r:number,kind:number)=>{
+      const sunDir=p.clone().negate().normalize()
+      const m=new T.ShaderMaterial({vertexShader,fragmentShader:'uniform mat4 modelMatrix;\n'+noise+planet,
+        uniforms:{grain:{value:grain},kind:{value:kind},time:this.now,axis:{value:axis},sunDir:{value:sunDir}}})
+      const g=new T.SphereGeometry(1,kind===2?40:112,kind===2?28:72)
+      const mesh=new T.Mesh(g,m)
+      mesh.position.copy(p);mesh.scale.setScalar(r)
+      return mesh
+    }
+    const gas=surface(giant,3.8,0)
+    const ring=new T.Mesh(new T.RingGeometry(1.22,2.27,224).rotateX(-Math.PI/2)
+      .applyQuaternion(new T.Quaternion().setFromUnitVectors(new V(0,1,0),axis)),
+      new T.ShaderMaterial({vertexShader,fragmentShader:noise+rings,transparent:true,side:T.DoubleSide,
+        depthWrite:false,uniforms:{grain:{value:grain},sunDir:{value:giant.clone().negate().normalize()}}}))
+    gas.add(ring)
+    this.satellites=moons.map(m=>surface(giant,m.r,2))
+    this.relay.position.copy(station)
+    this.refuge.position.copy(sites[2][1].p)
+    const light=new T.PointLight(0xffe6c1,.44,3.8,2)
+    light.position.set(.4,.42,.76)
+    this.relay.add(light)
+    const rescueLight=new T.PointLight(0x99ceff,.5,2.4)
+    rescueLight.position.set(.3,.5,.5);this.refuge.add(rescueLight)
+    const cracked=surface(ember,1.23,1)
+    // Stretch the disrupted hemisphere into the stream of stripped debris.
+    const facing=ember.clone().normalize().negate()
+    const vertices=cracked.geometry.attributes.position
+    const vertex=new V()
+    for(let i=0;i<vertices.count;i++){
+      vertex.fromBufferAttribute(vertices,i)
+      const stress=Math.max(0,vertex.dot(facing))
+      const fracture=.5+.5*Math.sin(22*vertex.y+11*vertex.x)*Math.cos(14*vertex.z-6*vertex.x)
+      vertex.addScaledVector(facing,Math.pow(stress,9)*(.14+.27*fracture))
+      vertices.setXYZ(i,vertex.x,vertex.y,vertex.z)
+    }
+    const filaments:T.Vector3[]=[]
+    for(let k=0;k<44;k++){
+      for(let j=0;j<=96;j++){
+        const t=j/96, a=k*1.93+t*(k%5+1)*1.3
+        const point=ember.clone().multiplyScalar(.966-t*.51)
+        point.x-=1.7*Math.sin(t*3.1)+Math.cos(a)*(.34+t*.58)
+        point.z+=4.7*t*t+Math.sin(k*33.4)*.26
+        point.y+=Math.sin(a)*(.22+.39*t)
+        if(j>0)filaments.push(point)
+        if(j<96)filaments.push(point)
+      }
+    }
+    const stream=new T.LineSegments(new T.BufferGeometry().setFromPoints(filaments),
+      new T.LineBasicMaterial({color:new T.Color(.91,.182,.026),transparent:true,opacity:.066,depthWrite:false,blending:T.AdditiveBlending}))
+    this.primary.add(gas,cracked,stream,this.relay,...this.satellites)
+    this.beyond.add(surface(ice,2.23,3),this.refuge)
+    this.debris=new Debris(grain)
+    this.primary.add(this.debris.group)
+    this.occluder.renderOrder=-10
+    this.scene.environment=environment;this.scene.environmentIntensity=.21
+    this.scene.add(this.primary,this.beyond,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
+  }
+  draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number){
+    const camera=this.camera
+    camera.position.copy(eye);camera.quaternion.copy(cam.quaternion)
+    camera.aspect=cam.aspect;camera.fov=cam.fov;camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    if(world===0)this.debris.update(camera,time)
+    this.primary.visible=world===0&&critical<Math.PI/2;this.beyond.visible=world===2
+    this.relay.visible=eye.distanceToSquared(station)<55**2
+    this.refuge.visible=eye.distanceToSquared(this.refuge.position)<55**2
+    this.relay.rotation.z=-.22+time*.018
+    this.now.value=time
+    this.satellites.forEach((mesh,i)=>moonPosition(moons[i],time,mesh.position))
+    this.light.position.copy(eye).negate().normalize()
+    this.relay.rotation.y=.27+Math.sin(time*.039)*.15
+    this.light.color.setHex(world===0?0xffdca9:0x98cfff)
+    this.occluder.scale.setScalar(world===2?.97:Math.min(eye.length()*.998,Math.sin(critical)*eye.length()))
+    this.occluder.visible=world===2||critical<Math.PI/2
+    gpu.render(this.scene,camera)
+  }
+}

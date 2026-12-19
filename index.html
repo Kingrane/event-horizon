@@ -21,6 +21,7 @@
     <div id="target"></div>
     <div id="bearing"><svg viewBox="0 0 20 20"><path d="M5 5l7 5-7 5"/></svg><kbd>T</kbd></div>
     <div id="notice"></div>
+    <div id="navReadout"></div><div id="lock"></div><div id="record"></div>
     <footer>
       <section>
         <div class="label"><svg viewBox="0 0 18 18"><path d="m3 13 5-9m-1 9 5-9m-1 9 5-9"/></svg>Velocity</div>
@@ -30,7 +31,7 @@
       </section>
       <div class="central">
         <div id="compass"><div id="ticks"></div><strong></strong></div>
-        <div id="guide"><span><kbd>W</kbd> Thrust</span><span><kbd>Shift</kbd> Boost</span><span><kbd>C</kbd> Camera</span><span><kbd>H</kbd> HUD</span></div>
+        <div id="guide"><span><kbd>W</kbd> Thrust</span><span><kbd>Shift</kbd> Boost</span><span><kbd>C</kbd> Camera</span><span><kbd>N</kbd> Signals</span><span><kbd>H</kbd> HUD</span></div>
       </div>
       <section class="end">
         <div class="label">Distance<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5"/><ellipse cx="10" cy="10" rx="9" ry="2" transform="rotate(-32 10 10)"/></svg></div>
@@ -52,6 +53,9 @@
     <div class="row"><span>Stabilizer · orbit assist</span><span>I &nbsp;·&nbsp; O</span></div>
     <div class="row"><span>Face black hole</span><span>T</span></div>
     <div class="row"><span>HUD · sound · fullscreen</span><span>H &nbsp;·&nbsp; M &nbsp;·&nbsp; F</span></div>
+    <div class="row"><span>Signals · approach · scan</span><span>N &nbsp;·&nbsp; J &nbsp;·&nbsp; R</span></div>
+    <div class="row"><span>Fourth axis − / +</span><span>Z / X</span></div>
+    <details id="log"><summary>Expedition log</summary><div id="entries"></div></details>
     <div class="row"><span>Diagnostics</span><span>G</span></div>
     <div class="row"><span>Release mouse · pause</span><span>Esc &nbsp;·&nbsp; P</span></div>
     <hr>

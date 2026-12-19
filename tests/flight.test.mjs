@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight, mu, start, forward} from '../src/flight.ts'
+import {rocks, resolveContacts, giant, moons, moonPosition} from '../src/system.ts'
 import {Lens, criticalImpact} from '../src/lens.ts'
 function fly(f, seconds, ...buttons) {
   const keys=new Set(buttons)
@@ -50,16 +51,69 @@ test('target tracking recenters the hole and releases on steering',()=>{
   f.steer(30,0)
   assert.ok(!f.tracking)
 })
-test('horizon triggers one ten second passage with history',()=>{
+test('horizon opens free flight with a preserved trail and a W-dependent exit',()=>{
   const f=new Flight()
   fly(f,5,'ShiftLeft')
   assert.ok(f.transit>0&&f.trail.length>150)
-  while(f.transit<7.95)f.step(1/120,new Set())
-  assert.equal(f.p.z,22)
-  fly(f,2.1)
-  assert.equal(f.transit,0)
+  fly(f,8)
   assert.equal(f.world,1)
-  assert.ok(f.trail.length<5)
+  assert.equal(f.transit,0)
+  assert.ok(f.trail.length>150)
+  fly(f,12)
+  assert.equal(f.world,1)
+  f.p.copy(f.target.p)
+  fly(f,.4)
+  assert.equal(f.transit,0)
+  fly(f,2,'KeyX')
+  assert.ok(f.transit)
+  fly(f,4)
+  assert.equal(f.world,2)
+  fly(f,7,'ShiftLeft')
+  assert.equal(f.world,2)
+  assert.ok(f.p.length()>=.97)
+})
+test('signal navigation, scans and assisted exit',()=>{
+  const f=new Flight()
+  for(let i=0;i<4;i++){
+    f.cycleSite()
+    f.autopilot()
+    fly(f,24)
+    assert.equal(f.world,0)
+    assert.equal(f.auto,false,f.target.name+' missed '+f.p.toArray())
+    assert.equal(f.scan(),f.target.log)
+  }
+  assert.equal(f.discoveries.size,4)
+  f.world=1;f.p.setScalar(0);f.selected=0
+  f.autopilot()
+  fly(f,12)
+  assert.equal(f.world,2)
+  for(let i=0;i<3;i++){
+    f.cycleSite()
+    f.autopilot()
+    fly(f,12)
+    assert.equal(f.scan(),f.target.log)
+  }
+})
+test('swept collisions stop boost tunnelling through small rocks',()=>{
+  const rock=rocks.find(o=>o.radius<.022&&o.p.x<0)
+  const f=new Flight()
+  f.p.copy(rock.p);f.p.z-=.051
+  f.v.set(0,0,-12)
+  resolveContacts(f.p,f.v,0,0)
+  assert.ok(f.p.z>rock.p.z&&f.v.z>0)
+  for(const p of [giant,moonPosition(moons[0],14,f.p.clone())]){
+    f.p.copy(p)
+    f.v.set(1,0,0)
+    resolveContacts(f.p,f.v,0,14)
+    assert.ok(f.p.distanceTo(p)>.4)
+  }
+})
+test('manual thrust cancels guidance',()=>{
+  const f=new Flight()
+  f.autopilot()
+  fly(f,.4)
+  fly(f,.1,'KeyA')
+  assert.equal(f.auto,false)
 })
 test('Schwarzschild shadow at infinity, photon sphere, and just outside horizon',()=>{
   const l=new Lens()

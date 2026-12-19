@@ -1,4 +1,8 @@
 import * as T from 'three'
+import { giant, ember } from './system.ts'
+import { Continuum } from './continuum.ts'
+import { Objects } from './objects.ts'
+import beyond from './beyond.glsl?raw'
 import { Diagnostics } from './diagnostics.ts'
 import { StarField,makeWorld } from './world.ts'
 import { Lens } from './lens.ts'
@@ -88,15 +92,15 @@ export class Rig {
     if(this.mode===0)offset.z*=this.arm/36
     offset.applyAxisAngle(right,-this.altitude).applyAxisAngle(up,this.azimuth)
     if(t) {
-      let mix=M.smoothstep(t,1.2,3.8)*(1-M.smoothstep(t,7.4,9.7))
-      offset.lerp(new V(48*Math.sin(t*.55*move),21,54*Math.cos(t*.55*move)),mix)
+      const curve=Math.sin(Math.PI*t/f.crossing)*move
+      offset.lerp(new V(10*Math.sin(t*1.08),6,46),curve)
     }
     cam.position.copy(offset).multiplyScalar(this.zoom).applyQuaternion(rot)
     cam.up.copy(up).applyQuaternion(rot)
     cam.lookAt(0,0,0)
     const framed=this.mode===0 && !this.drag ? .21 : this.mode===3?.09:0
     this.framing=M.damp(this.framing,framed+(this.mode===0&&!this.drag?.041*(1-M.smoothstep(f.p.length(),8,25)):0),10,dt)
-    const lift=this.framing*(1-M.smoothstep(t,0,2)+M.smoothstep(t,8,10))
+    const lift=this.framing*(1-.65*Math.sin(Math.PI*t/f.crossing))
     cam.rotateX(Math.atan(2*lift*Math.tan(cam.fov*Math.PI/360)))
     cam.rotateZ(f.bank*.25*move)
   }
@@ -123,7 +127,10 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.018;sun.shadow.bias=-.00014
   const rim=new T.DirectionalLight(0xffecd4,2.1)
   const ambient=new T.HemisphereLight(0xd6e3ff,0x55567c,.86)
-  scene.add(sun,rim,ambient)
+  const bounce=new T.DirectionalLight()
+  scene.add(sun,rim,ambient,bounce)
+  const objects=new Objects(grain,environment)
+  const continuum=new Continuum(grain,ship)
   const lens=new Lens()
   const main=rt(1,1,true), bloom=Array.from({length:6},()=>rt())
   const stars=new StarField(rt)
@@ -135,7 +142,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     quad.material=material;gpu.setRenderTarget(target);gpu.render(quad,flat)
   }
   draw(stars.low,background)
-  const skyMat=pass(noise+space,{frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
+  const skyMat=pass(noise+space.replace('#include <beyond>',beyond),{jump:0,reduced:0,frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
     paths:lens.map,sky:stars.texture,time:0,critical:0,warp:0,fold:0,phase:0,quality:4,pixels:1,grain})
   const blurMat=pass(blur,{source:null,stepSize:new T.Vector2()})
   const finalMat=pass(post,{hdr:main.texture,pixel:new T.Vector2(),flash:0,
@@ -158,36 +165,6 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   resize(Math.min(1,Math.sqrt(2100000/(innerWidth*innerHeight*devicePixelRatio**2))))
   const handleResize=()=>resize()
   window.addEventListener('resize',handleResize)
-  let history:T.Group|undefined
-  function sculpt(f:Flight){
-    const group=new T.Group()
-    const box=new T.Box3().setFromPoints(f.trail), center=box.getCenter(new V())
-    const size=72/Math.max(.5,box.getSize(new V()).length())
-    const pts=f.trail.map(point=>point.clone().sub(center).multiplyScalar(size))
-    const path=new T.CatmullRomCurve3(pts)
-    const curve=new T.TubeGeometry(path,Math.min(1500,pts.length*2),.089,6,false)
-    group.add(new T.Mesh(curve,new T.MeshBasicMaterial({color:new T.Color(4,2,.63)})))
-    const crystal=new T.OctahedronGeometry(.46)
-    const wire=new T.MeshBasicMaterial({color:new T.Color(.7,1.7,3),wireframe:true})
-    const lights=new T.InstancedMesh(crystal,wire,37)
-    const rails:T.Vector3[]=[]
-    const transform=new T.Object3D()
-    for(let i=0;i<=36;i++){
-      transform.position.copy(path.getPoint(i/36))
-      transform.quaternion.setFromUnitVectors(new V(0,0,1),path.getTangent(i/36))
-      transform.updateMatrix()
-      lights.setMatrixAt(i,transform.matrix)
-      const points=Array.from({length:6},(_,j)=>{
-        const angle=j*Math.PI/3+i*.14
-        return new V(Math.cos(angle),Math.sin(angle),0).multiplyScalar(5+11*Math.sin(i/36*Math.PI)).applyMatrix4(transform.matrix)
-      })
-      for(let j=0;j<6;j++)rails.push(points[j],points[(j+1)%6])
-    }
-    group.add(lights,new T.LineSegments(new T.BufferGeometry().setFromPoints(rails),
-      new T.LineBasicMaterial({color:0x97dfff,transparent:true,opacity:.23,blending:T.AdditiveBlending})))
-    scene.add(group)
-    return group
-  }
   let elapsed=0,frames=0
   function render(f:Flight,time:number,dt:number,keys:Set<string>){
     gpu.info.reset()
@@ -195,27 +172,15 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     stars.advance(rt=>draw(rt,background))
     skyMat.uniforms.sky.value=stars.texture
     const t=f.transit
-    if(t && !history)history=sculpt(f)
-    if(history){
-      const size=M.smoothstep(t,1.55,3.5)*(1-M.smoothstep(t,7.6,8.9))
-      history.visible=size>.01
-      history.scale.setScalar(size)
-      history.rotation.set(.5,t*(rig.reduced?.05:.28),.38)
-      if(!t){
-        scene.remove(history)
-        history.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose();if(o instanceof T.Mesh||o instanceof T.Line){o.geometry.dispose();o.material.dispose()}})
-        history=undefined
-      }
-    }
     rig.update(f,dt,keys)
     ship.quaternion.copy(f.rot).multiply(new Q().setFromAxisAngle(forward,-f.bank))
     animate(time,f.engine,f.boost)
     const u=skyMat.uniforms
     const eye=u.eye.value as T.Vector3
     eye.copy(f.p).addScaledVector(cam.position,.00018)
-    lens.update(eye.length())
+    if(!f.world&&!t)lens.update(eye.length())
     const descent=1-M.smoothstep(f.p.length(),1.1,10)
-    const phase=f.world+(t>=7.95?1:0)
+    const phase=f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -224,7 +189,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     rim.position.copy(dir).addScaledVector(disk,-.82).addScaledVector(right,.6).multiplyScalar(22)
     rim.intensity=1.45+descent*3
     ship.visible=cam.position.length()<3500
-    scene.environmentIntensity=.26+Math.min(.66,6/f.p.length())
+    scene.environmentIntensity=.24+Math.min(.8,5/f.p.length())
     scene.environmentRotation.y=time*.056
     scene.environmentRotation.z=tilt.z-phase*.63
     sun.color.setHex(phase?0x9fe5ff:0xffd5a5)
@@ -232,13 +197,48 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     const tan=Math.tan(cam.fov*Math.PI/360)
     u.plane.value.set(tan*cam.aspect,tan)
     u.time.value=time;u.warp.value=rig.reduced?0:f.boost;u.critical.value=lens.angle
-    const approach=(1-M.smoothstep(f.p.length(),1.01,3.8))*.44
-    u.fold.value=t ? (.44+.56*M.smoothstep(t,0,2.25))*(1-M.smoothstep(t,8,10)) : approach
-    u.phase.value=phase*1.82
-    const peak=Math.exp(-((t-1.6)**2)*7)+Math.exp(-((t-8)**2)*6)
-    finalMat.uniforms.flash.value=peak*(rig.reduced?.08:1.55)
+    u.jump.value=t
+    u.reduced.value=+rig.reduced
+    u.fold.value=!phase?(1-M.smoothstep(f.p.length(),1.01,2.32))*.83:0
+    u.phase.value=phase
+    const peak=t ? Math.exp(-((t-f.crossing)**2)*9) : Math.exp(-(f.sinceJump**2)*9)
+    finalMat.uniforms.flash.value=peak*(rig.reduced?.12:2.6)
+    bounce.intensity=0
+    if(phase===1||t){
+      sun.position.set(-11,14,-4)
+      rim.position.set(6,8,2)
+      rim.color.setHex(0x9dc8ff)
+      sun.color.setHex(0xffdaac)
+      sun.intensity=3.1+Math.sin(time*2.8)
+      rim.intensity=1.6
+    }else if(!phase){
+      const diskHeight=disk.dot(f.p)
+      const proximity=(1-M.smoothstep(Math.abs(diskHeight),.05,1.4))*(1-M.smoothstep(f.p.length(),6,11))
+      sun.position.copy(dir).addScaledVector(disk,.59*(1.-proximity)-Math.tanh(diskHeight*5)*proximity).normalize().multiplyScalar(23)
+      sun.intensity+=proximity*(.7+.36*Math.sin(time*3.1))
+      rim.color.setHex(0xffcb91)
+      scene.environmentIntensity+=proximity*.45
+      const hot=f.p.distanceTo(ember),cold=f.p.distanceTo(giant)
+      const lava=hot<cold*.5
+      bounce.position.copy(lava?ember:giant).sub(f.p)
+      bounce.color.setHex(lava?0xff5423:0x9fcfff)
+      bounce.intensity=lava?Math.min(5.,29/(hot*hot)):Math.min(2.,86/(cold*cold))
+      const eclipse=Math.max(0,bounce.position.normalize().dot(dir))
+      sun.intensity*=1-.88*M.smoothstep(eclipse,.88,1.)*M.clamp(bounce.intensity,0,1)
+    }else{
+      rim.color.setHex(0x89bbff)
+      sun.intensity*=1+.22*Math.sin(time*6.)
+    }
     draw(main,skyMat)
     gpu.clearDepth()
+    if(!t&&phase===1){
+      continuum.draw(gpu,cam,eye,f,time,rig.reduced)
+      gpu.clearDepth()
+    }
+    if(!t&&phase!==1){
+      objects.draw(gpu,cam,eye,phase,f.clock,lens.angle)
+      gpu.clearDepth()
+    }
     gpu.render(scene,cam)
     let prev=main
     for(const level of bloom){
@@ -264,8 +264,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   function dispose(){
     window.removeEventListener('resize',handleResize)
     const resources=new Set<{dispose:()=>void}>()
-    scene.traverse(obj=>{
-      if(obj instanceof T.Mesh||obj instanceof T.Line){
+    for(const root of [scene,objects.scene,continuum.scene])root.traverse(obj=>{
+      if(obj instanceof T.Mesh||obj instanceof T.Line||obj instanceof T.Points){
         resources.add(obj.geometry);resources.add(obj.material)
         if(obj instanceof T.InstancedMesh)resources.add(obj)
       }

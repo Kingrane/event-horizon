@@ -27,12 +27,18 @@ void main() {
   float extinction=smoothstep(.22,.62,dust*.7+nebula*.3);
   float gas=pow(max(0.,clouds+.45*(nebula-.5)+.2*(clumps-.5)),3.)*extinction;
   vec3 tint=mix(vec3(.33,.47,.74),vec3(.94,.58,.32),smoothstep(.4,.68,dust+.09*dir.x));
+  float veil=fbm(p*34.+nebula*3.);
+  float dustLane=exp(-abs(lane+.062*(veil-.5))*25.);
   vec3 c=vec3(.0023,.0032,.0053)+tint*(.001+gas*(.021+band*.104));
-  vec2 coord=uv0*vec2(3072.,1536.);
+  c+=vec3(.55,.65,.82)*band*.11*pow(veil,4.)*(.25+nebula);
+  c*=1.-dustLane*(1.-extinction)*.65;
+  vec2 coord=uv0*vec2(4096.,2048.);
   float field=.2+.8*band;
   c+=stars(coord/5.,.71,1.3)*(.57+field*.49);
   c+=stars(coord/10.,.37,1.94)*(.61+.55*field);
   c+=stars(coord/23.,.1,3.1)*.52;
-  c+=stars(coord/46.,.052,3.1);
+  c+=stars(coord/46.,.058,4.);
+  c+=stars(coord/83.,.037,8.5)*.8;
+  c+=stars(coord/4.,.66,.56)*band*(.22+gas);
   gl_FragColor=vec4(c,1.);
 }

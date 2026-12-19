@@ -3,6 +3,7 @@ uniform mat3 frame;
 uniform vec2 plane;
 uniform vec3 eye, pole;
 uniform sampler2D paths, sky;
+uniform float reduced, jump;
 uniform float time, critical, warp, fold, phase, quality, pixels;
 vec2 pairAt(int i,int j) {
   return vec2(texelFetch(paths,ivec2(i,j),0).r,texelFetch(paths,ivec2(i+1,j),0).r);
@@ -31,18 +32,29 @@ float detail(vec3 p) {
 vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   vec3 v=normalize(pos);
   float vel=dot(normalize(cross(pole,v)),normalize(eye-pos+vec3(1e-8)));
-  float spin=time*.58/pow(r,1.5);
+  // Advect short-lived structures at their local orbital velocity. The
+  // differential term is periodic to avoid stretching into lines after minutes.
+  float spin=time*.065+sin(time*.24)*(.97*pow(4./r,1.5)-.92);
+  float nearGas=1.-smoothstep(.2,4.2,distance(pos,eye));
   float a=atan(v.z,v.x)-spin;
   vec2 d=vec2(cos(a),sin(a));
   vec3 p=vec3(d*r,r*2.4+altitude*.16);
   float eddy=fbm(p*1.45+vec3(0.,0.,time*.1));
   float ragged=smoothstep(3.35,6.8,r);
   float knots=detail(vec3(d*r*5.7,r*9.+eddy*3.+altitude*.22));
-  float fil=r+(.13+.63*ragged)*(eddy-.5)+ragged*.24*(knots-.5);
+  float curl=detail(vec3(d*r*2.7+vec2(knots,eddy)*1.8,r*3.4+time*.22));
+  float fil=r+.22*(curl-.5)*(.37+ragged+nearGas)+(.13+.63*ragged)*(eddy-.5)+ragged*.24*(knots-.5);
   float swirl=noise3(vec3(d*4.,fil*9.));
   float hot=fbm(vec3(d*r*.99,fil*14.+swirl*.78));
   float wisps=noise3(vec3(d*23.,fil*53.+hot*2.));
-  float strands=hot*.57+swirl*.28+wisps*.15;
+  float strands=hot*.51+swirl*.23+wisps*.14+curl*.12;
+  if(nearGas>.01){
+    vec3 surface=vec3(d*r,fil*2.);
+    float bubbles=fbm(surface*11.+vec3(curl,eddy,knots)*4.+time*.13);
+    float arcs=detail(surface*59.+bubbles*6.+curl*2.);
+    float ridge=exp(-19.*abs(bubbles+.21*arcs-.64));
+    strands+=nearGas*(.29*ridge+.36*(arcs-.58)+.59*(bubbles-.55));
+  }
   strands=mix(strands,.5,.5*smoothstep(.03,.24,grainSize));
   float ripples=detail(vec3(d*r*15.,fil*24.+knots*.3));
   float torn=r+1.5*(knots-.5)+.74*(ripples-.5);
@@ -50,20 +62,31 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   edge+=(.021+.155*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.));
   float emission=exp2((strands-.48)*8.2+(eddy-.48)*4.7+ragged*((knots-.5)*8.+(ripples-.51)*8.));
   float doppler=pow(1.+vel*.68/sqrt(r),2.65);
-  float heat=pow(3.3/r,2.18)*doppler;
+  float heat=pow(3.3/r,2.18)*doppler*(1.-nearGas*.45);
+  heat*=.86+.25*smoothstep(3.,4.7,r);
   float temp=clamp(sqrt(heat)*1.14+.24*(strands-.5)-.16*ragged,0.,1.);
   vec3 tint=mix(vec3(1.,.135,.018),vec3(1.,.49,.21),smoothstep(.12,.56,temp));
   tint=mix(tint,vec3(1.,.84,.69),smoothstep(.53,1.,temp));
   float alpha=clamp(edge*(.24+min(emission,2.)*.71)*(1.-altitude*altitude*.7),0.,1.);
   vec3 embers=vec3(1.,.275,.032)*ragged*pow(max(0.,1.-abs(ripples-.57)*8.),3.);
-  return vec4(tint*heat*min(emission,6.)*1.22+embers,alpha);
+  vec3 radiance=tint*heat*min(emission,6.)*1.22+embers;
+  radiance+=vec3(.89,.39,.09)*max(0.,curl-.45)*edge*1.2;
+  return vec4(radiance,alpha);
 }
+#include <beyond>
 void main(){
   vec2 screen=2.*uv0-1.;
   vec2 uv=screen*plane;
   float radius=length(uv);
   uv*=1.-warp*.05*radius*radius;
   vec3 ray=frame*normalize(vec3(uv,-1.));
+  if(jump>0.){gl_FragColor=vec4(passage(uv,jump),1.);return;}
+  if(phase==2.){gl_FragColor=vec4(vesper(ray),1.);return;}
+  if(phase==1.){
+    float skyHaze=.4+.6*fbm(ray*4.);
+    gl_FragColor=vec4(skyColor(ray)*.48+mix(vec3(.145,.14,.127),vec3(1.05,.72,.44),pow(max(0.,dot(ray,normalize(vec3(.27,.1,-1.)))),13.))*skyHaze*skyHaze,1.);
+    return;
+  }
   vec3 origin=normalize(eye);
   float cosine=clamp(-dot(origin,ray),-1.,1.);
   vec3 side=ray+origin*cosine;
@@ -77,6 +100,7 @@ void main(){
   vec2 t=pairAt(i,129);
   float exitPhi=mix(t.x,t.y,fx);
   float theta=abs(exitPhi);
+  if(t.x*t.y<0.) theta=max(abs(t.x),abs(t.y));
   vec3 skyRay=origin*cos(theta)+side*sin(theta);
   vec3 c=skyColor(skyRay);
   if(warp>.005) {
@@ -99,7 +123,23 @@ void main(){
   vec3 light=vec3(0.);
   // Near the observer the layer separation is small enough that the
   // extra radial samples nearly coincide. Retain the two disk faces.
-  int layers=length(eye)<12. ? min(3,int(quality)) : int(quality);
+  float local=1.-smoothstep(6.7,10.,length(eye));
+  int layers=length(eye)<12. ? 3 : int(quality);
+  if(local>.5 && abs(h0)<.09 && length(eye)>3.) {
+    // At low altitude the first intersection can lie inside the photosphere.
+    // Resolve nearby gas in physical space rather than stepping past the eye.
+    float slope=dot(ray,pole);
+    float depth=clamp(-dot(eye,pole)/(abs(slope)<.00001?.00001:slope),0.,3.);
+    vec3 at=eye+ray*depth;
+    float density=1.-smoothstep(.002,.021,abs(dot(at,pole))/length(eye));
+    float opacity=local*density*(1.-smoothstep(1.7,3.,depth));
+    if(opacity>.01&&length(at)>2.94){
+      vec4 front=plasma(at,length(at),0.,px*depth);
+      float a=front.a*opacity*.83;
+      light=front.rgb*a;
+      transmission=1.-a;
+    }
+  }
   for(int order=-1;order<3;order++){
     float mid=crossPhi+PI*float(order);
     if(mid+halfHeight<0. || mid-halfHeight>theta || mid>8.32 || transmission<.025) continue;
@@ -120,22 +160,14 @@ void main(){
     }
   }
   // The unresolved higher-order images concentrate at the critical impact parameter.
-  float ring=exp(-gap/max(.00056,aa*.5))*min(1.,.00165/aa);
+  float fine=abs(q-critical*(1.+.0017));
+  float ring=exp(-gap/max(.00049,aa*.5))*min(1.,.00164/aa);
+  ring+=.24*exp(-fine/max(.00022,aa*.43))*smoothstep(.13,.41,critical);
   float halo=exp(-gap/(critical*.056));
   float visible=1.-smoothstep(1.55,2.9,length(eye));
   c=c*transmission+light+vec3(1.,.726,.46)*(ring*3.1+halo*.056)*(transmission)*(1.-visible);
-  c+=vec3(.65,.26,.095)*exp(-gap/(.56*critical))*.004;
-  if(phase>0.) c=mix(c,c.bgr,.45+.37*sin(phase));
-  if(fold>0.){
-    float angle=atan(uv.y,uv.x);
-    vec3 n=vec3(cos(angle),sin(angle),log(radius+.001)+time*.3);
-    float lattice=abs(sin(11.*n.z+fbm(n*4.)*2.+3.*angle));
-    vec3 vortex=skyColor(normalize(n+vec3(0.,0.,sin(n.z*5.))))*3.;
-    vortex+=mix(vec3(.09,.24,.43),vec3(1.,.58,.22),noise3(n*1.9))*.007/(lattice+.015);
-    float pulse=1.-smoothstep(.42,.99,fold);
-    float wave=abs(radius-(.96-fold*1.35+.026*noise3(n*8.)));
-    vortex+=vec3(.88,.52,.24)*pulse*.012/(wave+.003);
-    c=mix(c,vortex,fold);
-  }
+  c+=vec3(.65,.26,.095)*exp(-gap/(.33*critical))*.002;
+  c+=vec3(.95,.55,.3)*.035*exp(-gap/(.145*critical))*transmission;
+  if(fold>0.)c=mix(c,passage(uv,0.),fold);
   gl_FragColor=vec4(c,1.);
 }
