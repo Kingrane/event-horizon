@@ -177,64 +177,109 @@ export class Objects {
     this.sable=surface(sites[0][4].p,sites[0][4].radius,4)
     this.primary.add(gas,this.sable,cracked,stream,this.relay,...this.satellites)
     this.beyond.add(surface(ice,2.23,3),this.refuge)
-    // White Hole landmarks: miniature raytraced black-hole return fold and relic shard.
+    // White Hole landmarks: miniature real 3D Schwarzschild geodesic black hole
+    // sharing the primary black hole's champagne/bronze palette and double-arch optics.
     const foldGroup=new T.Group()
     foldGroup.position.copy(returnGate)
     const foldMat=new T.ShaderMaterial({
-      uniforms:{time:this.now},transparent:true,depthWrite:false,side:T.DoubleSide,
+      uniforms:{time:this.now},transparent:true,depthWrite:false,depthTest:true,side:T.DoubleSide,
       vertexShader:`varying vec2 uv0;
         void main(){
           uv0=uv*2.-1.;
-          // Camera-facing billboard so the lensed mini black hole works from every angle.
           vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.);
           mv.xy+=position.xy;
           gl_Position=projectionMatrix*mv;
         }`,
       fragmentShader:noise+`varying vec2 uv0;uniform float time;
+        vec3 miniPalette(float t){
+          t=clamp(t,0.,1.);
+          vec3 c=mix(vec3(.020,.013,.009),vec3(.086,.046,.029),smoothstep(0.,.14,t));
+          c=mix(c,vec3(.215,.118,.070),smoothstep(.11,.32,t));
+          c=mix(c,vec3(.42,.255,.150),smoothstep(.30,.52,t));
+          c=mix(c,vec3(.70,.44,.27),smoothstep(.50,.70,t));
+          c=mix(c,vec3(.88,.66,.44),smoothstep(.68,.86,t));
+          c=mix(c,vec3(.97,.81,.61),smoothstep(.84,.96,t));
+          c=mix(c,vec3(1.,.94,.86),smoothstep(.95,1.,t));
+          return c;
+        }
+        vec4 miniDisk(vec3 pos,float r,vec3 axis,vec3 eyeDir){
+          float rs=.115;
+          float ang=atan(pos.z,pos.x)-time*.95;
+          vec2 d=vec2(cos(ang),sin(ang));
+          float pr=r/rs;
+          float eddy=fbm(vec3(d*pr*.65,pr*1.6+time*.18));
+          float fil=noise3(vec3(d*4.5,pr*7.5+eddy*2.2-time*.35));
+          float fine=noise3(vec3(d*11.+eddy,pr*17.+fil*1.4));
+          float strands=clamp(eddy*.5+fil*.32+fine*.18,0.,1.);
+          float edge=smoothstep(1.95,2.85,pr)*(1.-smoothstep(4.5,7.9,pr+(eddy-.5)*1.4));
+          float spiral=atan(pos.z,pos.x)-time*1.3-log(max(1.02,pr))*3.2;
+          float plunge=smoothstep(1.04,1.35,pr)*(1.-smoothstep(1.95,2.85,pr))*pow(max(0.,1.-abs(sin(spiral*5.+eddy*2.4))),4.8)*smoothstep(.35,.78,fil);
+          float vel=dot(normalize(cross(axis,normalize(pos))),eyeDir);
+          float doppler=pow(1.+vel*.55/sqrt(max(pr,1.8)),2.3);
+          float heat=pow(3.1/max(pr,2.25),1.95)*doppler;
+          float temp=clamp(sqrt(heat)*.95+.42*(strands-.5),0.,1.);
+          vec3 col=miniPalette(temp)*heat*(.45+pow(strands,1.6)*2.1);
+          col+=vec3(1.,.76,.46)*plunge*doppler*1.4;
+          float a=clamp((edge*(.22+.78*pow(strands,1.2))+plunge*.55),0.,1.);
+          return vec4(col/(1.+.22*col.r),a);
+        }
         void main(){
-          float r=length(uv0);
-          if(r>1.)discard;
-          // Slight tilt matching Event Horizon's primary disk silhouette.
-          vec2 p=mat2(.985,.174,-.174,.985)*uv0;
-          float ang=atan(p.y,p.x);
-          float rs=.26;
-          // Main warped disk plane crossing (tilted ellipse)
-          vec2 dUv=vec2(p.x,p.y*3.9);
-          float dr=length(dUv);
-          float dAng=atan(dUv.y,dUv.x);
-          float swirl=dAng-time*.95-log(max(.08,dr))*3.6;
-          float n1=fbm(vec3(cos(swirl)*3.2,sin(swirl)*3.2,dr*9.-time*.5));
-          float n2=noise3(vec3(cos(swirl)*8.,sin(swirl)*8.,dr*20.+n1*2.));
-          float fil=pow(max(0.,1.-abs(sin(swirl*5.+n1*2.8))),2.6);
-          float diskEnv=smoothstep(rs*.96,rs*1.32,dr)*(1.-smoothstep(.48,.96,dr));
-          float disk=diskEnv*(.38+.62*fil)*(.55+.65*n1+.35*n2);
-          // Doppler asymmetry: left side bright champagne, right side deep amber-bronze.
-          float doppler=mix(.55,1.55,smoothstep(-.55,.55,-p.x));
-          // Secondary gravitationally lensed upper & lower arches hugging the shadow!
-          float archR=abs(r-rs*1.12-.022*sin(ang*3.+time*.6));
-          float archBand=exp(-pow(archR/.068,2.))*smoothstep(.04,.45,abs(p.y));
-          float archFil=fbm(vec3(cos(ang)*5.,sin(ang)*5.,r*18.-time*.8));
-          float arch=archBand*(.55+.85*archFil)*mix(.65,1.3,smoothstep(-.4,.4,-p.x));
-          // Razor-sharp photon ring right around the dark shadow core.
-          float ring=exp(-pow((r-rs)/.014,2.))*2.2+exp(-pow((r-rs)/.048,2.))*.65;
-          // Crisp dark event horizon shadow (occludes the far half of the disk, NOT the front!)
-          float frontDisk=disk*smoothstep(-.04,.06,-p.y);
-          float backDisk=disk*(1.-smoothstep(-.04,.06,-p.y));
-          float shadow=1.-smoothstep(rs-.015,rs+.012,r);
-          float outerFade=1.-smoothstep(.76,.99,r);
-          // Subtle warm-bronze gravitational lensing halo.
-          float halo=exp(-max(0.,r-rs)*6.5)*.22*outerFade;
-          vec3 hotCol=mix(vec3(.65,.28,.09),vec3(1.,.86,.62),clamp(fil*.7+n2*.35,0.,1.));
-          vec3 coreCol=mix(vec3(.88,.54,.24),vec3(1.,.95,.84),clamp(ring*.45+arch*.4,0.,1.));
-          vec3 col=vec3(.004,.003,.002)*shadow;
-          col+=hotCol*backDisk*doppler*(1.-shadow)*1.35;
-          col+=coreCol*(arch*1.15+ring+halo)*(1.-shadow*.92);
-          col+=hotCol*frontDisk*doppler*1.45;
-          float alpha=clamp(max(shadow*.98,max(disk*1.25,max(arch*1.1,ring*.9+halo)))*outerFade,0.,1.);
-          gl_FragColor=vec4(col,alpha);
+          float uvR=length(uv0);
+          if(uvR>1.)discard;
+          float rs=.115;
+          vec3 eye=vec3(0.,0.,1.25);
+          vec3 fwd=normalize(-eye);
+          vec3 p=eye;
+          vec3 dir=normalize(fwd+vec3(uv0*.82,0.));
+          vec3 axis=normalize(vec3(-.16,1.,.18));
+          vec3 L=cross(p,dir);
+          float h2=dot(L,L);
+          float b=length(L);
+          float crit=sqrt(27.)*.5*rs;
+          vec3 light=vec3(0.);
+          float trans=1.;
+          float prevH=dot(p,axis);
+          bool hit=false;
+          for(int i=0;i<44;i++){
+            float r=length(p);
+            if(r<=rs*1.01){hit=true;break;}
+            if(r>1.7&&dot(p,dir)>0.)break;
+            if(trans<.025)break;
+            float dt=clamp((r-rs*.84)*.18,.009,.13);
+            float invR5=1./max(1e-6,r*r*r*r*r);
+            vec3 acc=-1.5*rs*h2*p*invR5;
+            vec3 pMid=p+dir*(dt*.5);
+            vec3 dMid=dir+acc*(dt*.5);
+            float rM=length(pMid);
+            vec3 accM=-1.5*rs*h2*pMid/max(1e-6,rM*rM*rM*rM*rM);
+            vec3 nextP=p+dMid*dt;
+            vec3 nextD=dir+accM*dt;
+            float currH=dot(nextP,axis);
+            if(prevH*currH<=0.){
+              float k=abs(prevH)/max(1e-5,abs(prevH-currH));
+              vec3 cp=mix(p,nextP,k);
+              float cr=length(cp);
+              if(cr>rs*1.04&&cr<rs*8.4){
+                vec4 s=miniDisk(cp,cr,axis,-normalize(dir));
+                light+=s.rgb*(trans*s.a);
+                trans*=1.-s.a;
+              }
+            }
+            p=nextP;dir=nextD;prevH=currH;
+          }
+          // Razor-sharp photon ring aligned 1:1 with the true Schwarzschild shadow boundary!
+          float gap=abs(b-crit);
+          float ring=exp(-gap/.0028)*1.45+exp(-gap/.012)*.24;
+          float halo=exp(-gap/.05)*.11;
+          float outerFade=1.-smoothstep(.64,.98,uvR);
+          vec3 col=light;
+          float shadowAlpha=hit?1.:0.;
+          col+=mix(vec3(1.,.94,.82),vec3(.96,.72,.44),clamp(gap*22.,0.,1.))*(ring+halo)*(1.-shadowAlpha*.85);
+          float alpha=clamp(max(shadowAlpha,max(1.-trans,ring*.85+halo))*outerFade,0.,1.);
+          gl_FragColor=vec4(col*outerFade,alpha);
         }`
     })
-    const foldCore=new T.Mesh(new T.PlaneGeometry(5.6,5.6),foldMat)
+    const foldCore=new T.Mesh(new T.PlaneGeometry(6.8,6.8),foldMat)
     foldCore.renderOrder=4
     foldGroup.add(foldCore)
     const shardGroup=new T.Group()
@@ -292,7 +337,11 @@ export class Objects {
     this.light.position.copy(eye).negate().normalize()
     this.relay.rotation.y=.27+Math.sin(time*.039)*.15
     this.light.color.setHex(world===0?0xffdca9:world===3?0xfff5e4:0x98cfff)
-    this.occluder.scale.setScalar(world===2?.97:world===3?1.5:Math.min(eye.length()*.998,Math.sin(critical)*eye.length()))
+    // Match the White Hole's apparent optical shadow radius (sqrt(27)/2 * rs = 3.897)
+    // so objects behind its glowing horizon are properly occluded instead of showing through.
+    const whiteDist=eye.length()
+    const whiteOcc=Math.min(whiteDist*.99,1.5*Math.sqrt(27)/2*Math.sqrt(Math.max(.01,1-1.5/Math.max(1.51,whiteDist))))
+    this.occluder.scale.setScalar(world===2?.97:world===3?whiteOcc:Math.min(whiteDist*.998,Math.sin(critical)*whiteDist))
     this.occluder.visible=world===2||world===3
     this.edge.value=critical
     gpu.render(this.scene,camera)
