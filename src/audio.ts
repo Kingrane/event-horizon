@@ -260,7 +260,8 @@ export class Sound {
   /** One-shot sound for interface and flight events. */
   event(name:string){
     const a=this.context
-    if(!a||!this.active||SYNTH===0)return
+    const cue=name==='scan'||name==='deny'||name==='signal'
+    if(!a||!this.active||(SYNTH===0&&!cue))return
     const t=a.currentTime
     const env=(gain:AudioParam,peak:number,attack:number,dur:number,start:number)=>{
       gain.setValueAtTime(0,start)
