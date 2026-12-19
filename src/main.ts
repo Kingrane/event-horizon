@@ -1,0 +1,180 @@
+import './style.css'
+import { MathUtils as M, Vector3 } from 'three'
+import { Flight, forward, modes } from './flight.ts'
+import { createRenderer } from './renderer.ts'
+import { Sound } from './audio.ts'
+
+const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
+const canvas=el<HTMLCanvasElement>('flight'), panel=el<HTMLDialogElement>('panel')
+const loading=el('loading')
+const keys=new Set<string>(), empty=new Set<string>()
+let flight=new Flight()
+async function start(){
+  const view=await createRenderer(canvas)
+  const {rig}=view, sound=new Sound()
+  const ticks=el('ticks')
+  for(let i=-12;i<=12;i++){
+    const tick=document.createElement('i')
+    tick.textContent=String((i*30+360)%360).padStart(3,'0')
+    tick.style.left=i*60+720+'px'
+    ticks.append(tick)
+  }
+  let hud=true, notice=0,time=0,muted=false
+  const tell=(text:string)=>{
+    el('notice').textContent=text
+    notice=2.2
+  }
+  function toggleSound(){
+    sound.toggle();muted=!sound.active
+    el('sound').setAttribute('aria-label',muted?'Enable sound':'Mute sound')
+    document.getElementById('waves')!.setAttribute('d',sound.active?'M16 9q3 3 0 6m3-9q6 6 0 12':'m16 10 5 5m0-5-5 5')
+  }
+  function pause(){
+    keys.clear()
+    if(panel.open)panel.close()
+    else {
+      document.exitPointerLock?.()
+      panel.showModal()
+    }
+  }
+  function reset(){
+    flight=new Flight()
+    rig.change(0);rig.follow.identity()
+    hud=true;time=0
+    if(panel.open)panel.close()
+  }
+  function fullscreen(){
+    if(document.fullscreenElement)void document.exitFullscreen()
+    else void document.documentElement.requestFullscreen().catch(()=>tell('Fullscreen unavailable'))
+  }
+  el('controls').onclick=pause;el('close').onclick=pause;el('resume').onclick=pause
+  el('sound').onclick=toggleSound;el('fullscreen').onclick=fullscreen
+  el('reset').onclick=reset
+  const reduced=el<HTMLInputElement>('reduced')
+  reduced.checked=rig.reduced
+  reduced.onchange=()=>rig.reduced=reduced.checked
+  const quality=el<HTMLSelectElement>('quality')
+  quality.onchange=()=>view.setQuality(quality.selectedIndex)
+  window.addEventListener('keydown',e=>{
+    if(e.code==='KeyP'&&!e.repeat){pause();return}
+    if(panel.open||e.altKey||e.metaKey)return
+    if(['Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(e.code))e.preventDefault()
+    if(e.ctrlKey&&['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE'].includes(e.code))e.preventDefault()
+    if(e.repeat)return
+    keys.add(e.code)
+    if(e.code==='KeyG')view.diagnostics.toggle()
+    if(e.code==='KeyM')toggleSound()
+    if(e.code==='KeyF')fullscreen()
+    if(e.code==='KeyH')hud=!hud
+    if(flight.transit)return
+    if(e.code==='KeyC'){
+      rig.change((rig.mode+1)%modes.length)
+      tell(modes[rig.mode]+' camera')
+    }
+    if(e.code==='KeyI'){
+      flight.stabilised=!flight.stabilised;flight.orbit=false;flight.tracking=false
+      tell(flight.stabilised?'Stabilizer on':'Inertial flight')
+    }
+    if(e.code==='KeyT'){
+      flight.tracking=!flight.tracking
+      if(flight.tracking)rig.change(0)
+      tell(flight.tracking?'Tracking black hole':'Manual steering')
+    }
+    if(e.code==='KeyO'){
+      flight.toggleOrbit()
+      tell(flight.orbit?'Orbit assist engaged':'Orbit assist off')
+    }
+    if(!muted&&!sound.context&&['KeyW','ShiftLeft','KeyA','KeyD'].includes(e.code))toggleSound()
+  })
+  window.addEventListener('keyup',e=>keys.delete(e.code))
+  window.addEventListener('blur',()=>{keys.clear();rig.drag=false})
+  canvas.oncontextmenu=e=>e.preventDefault()
+  canvas.onmousedown=e=>{
+    if(e.button===2)rig.drag=true
+    if(e.button===0&&!document.pointerLockElement){
+      canvas.requestPointerLock?.()?.catch(()=>tell('Drag to steer'))
+      if(!sound.context&&!muted)toggleSound()
+    }
+  }
+  window.addEventListener('mouseup',e=>{if(e.button===2)rig.drag=false})
+  window.addEventListener('mousemove',e=>{
+    if(!panel.open&&!flight.transit&&(document.pointerLockElement===canvas||rig.drag||e.buttons===1))
+      rig.mouse(e.movementX,e.movementY,flight)
+  })
+  canvas.onwheel=e=>{if(flight.transit||panel.open)return;rig.zoom=M.clamp(rig.zoom*Math.exp(e.deltaY*.0009),.43,3.8)}
+  function updateHud(dt:number){
+    const f=flight
+    notice-=dt
+    el('interface').classList.toggle('hidden',!hud||!!f.transit)
+    el('notice').style.opacity=String(M.clamp(notice*2,0,1))
+    el('speed').textContent=(f.v.length()/16).toFixed(3)
+    el('range').textContent=f.p.length().toFixed(2)
+    el('range').style.color=f.p.length()<3.5?'#ff9b6b':''
+    el('gravity').textContent=f.gravity.toFixed(3)
+    el('throttle').style.width=2+f.v.length()/12*98+'%'
+    el('pull').style.width=2+Math.min(1,Math.sqrt(f.gravity)*.5)*98+'%'
+    el('assist').textContent=f.p.length()<3.5?'Critical':rig.mode===4?'Free camera':f.orbit?'Orbit assist':f.boost>.45?'Boost':f.stabilised?'Stabilized':'Inertial'
+    const dir=forward.clone().applyQuaternion(f.rot)
+    ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
+    const aim=el('aim')
+    aim.style.display=rig.mode||rig.drag?'none':'block'
+    const travel=f.v.length()>.05?f.v.clone().normalize():dir
+    const relative=travel.clone().applyQuaternion(rig.camera.quaternion.clone().invert())
+    const target=el('target')
+    const pt=new Vector3().copy(relative).applyMatrix4(rig.camera.projectionMatrix)
+    target.style.display=!rig.mode&&relative.z<0&&Math.abs(pt.x)<.94&&Math.abs(pt.y)<.9&&travel.distanceTo(dir)>.045?'block':'none'
+    target.style.left=(pt.x+1)*50+'%';target.style.top=(1-pt.y)*50+'%'
+    target.style.transform='translate(-50%,-50%) rotate(45deg)'
+    const invView=rig.camera.quaternion.clone().invert()
+    const heading=dir.applyQuaternion(invView).applyMatrix4(rig.camera.projectionMatrix)
+    aim.style.left=(1+heading.x)*50+'%'
+    aim.style.top=(1-heading.y)*50+'%'
+    const inward=f.p.clone().negate().normalize().applyQuaternion(invView)
+    const projected=inward.clone().applyMatrix4(rig.camera.projectionMatrix)
+    const offscreen=inward.z>=0||Math.max(Math.abs(projected.x),Math.abs(projected.y))>1.08
+    const bearing=el('bearing')
+    bearing.style.display=offscreen&&!rig.mode&&!rig.drag?'block':'none'
+    if(offscreen) {
+      const angle=Math.atan2(-inward.y,inward.x||1e-8)
+      const x=Math.cos(angle),y=Math.sin(angle)
+      const radius=Math.min(.43*innerWidth/Math.abs(x),.31*innerHeight/Math.abs(y))
+      bearing.style.left=innerWidth*.5+radius*x+'px'
+      bearing.style.top=innerHeight*.5+radius*y+'px'
+      bearing.querySelector('svg')!.style.transform='rotate('+angle+'rad)'
+      const key=bearing.querySelector('kbd')!
+      key.style.left=-19*x+'px';key.style.top=-19*y+'px'
+    }
+  }
+  let last=performance.now(),acc=0,stopped=false
+  window.addEventListener('pagehide',e=>{
+    if(e.persisted)return
+    stopped=true;view.dispose()
+    void sound.context?.close()
+  })
+  function loop(now:number){
+    if(stopped)return
+    const delta=(now-last)/1000;last=now
+    const dt=panel.open||document.hidden?0:Math.min(.1,delta)
+    if(dt>0){
+      time+=dt;acc+=dt
+      while(acc>=1/120){
+        const prev=flight.transit
+        flight.step(1/120,rig.mode===4?empty:keys)
+        if(!prev&&flight.transit){rig.change(0);keys.clear()}
+        if(prev<7.95&&flight.transit>=7.95)rig.follow.identity()
+        acc-=1/120
+      }
+      view.render(flight,time,dt,keys)
+      updateHud(dt)
+    }
+    sound.update(flight,!dt)
+    requestAnimationFrame(loop)
+  }
+  document.addEventListener('visibilitychange',()=>{last=performance.now();keys.clear();sound.update(flight,document.hidden)})
+  if(import.meta.env.DEV)Object.assign(window,{sim:{get flight(){return flight},view,reset}})
+  view.render(flight,0,.016,keys);updateHud(0)
+  loading.style.opacity='0'
+  setTimeout(()=>loading.remove(),550)
+  requestAnimationFrame(loop)
+}
+start().catch(e=>{console.error(e);loading.textContent='Flight unavailable · '+e.message})

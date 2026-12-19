@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="UTF-8">
+<style>body{margin:0;background:radial-gradient(ellipse at 42% 42%,#343944,#161822 70%,#090c12);height:100vh;overflow:hidden}</style>
+<script type="module">
+import * as T from 'three'
+import {makeShip} from '../src/engine.ts'
+import {makeWorld} from '../src/world.ts'
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
+renderer.setSize(innerWidth,innerHeight)
+renderer.toneMapping=T.ACESFilmicToneMapping
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFSoftShadowMap
+document.body.appendChild(renderer.domElement)
+const scene=new T.Scene()
+const {ship,animate}=await makeShip()
+const {environment}=await makeWorld()
+scene.environment=environment
+scene.environmentIntensity=.48
+scene.add(ship,new T.HemisphereLight(0xfffaff,0x697a96,1.05))
+const key=new T.DirectionalLight(0xffe6ce,3.8)
+key.position.set(6,10,5);key.castShadow=true
+Object.assign(key.shadow.camera,{left:-7,right:7,bottom:-7,top:7})
+key.shadow.camera.updateProjectionMatrix()
+key.shadow.mapSize.set(2048,2048)
+key.shadow.bias=-.00015;key.shadow.normalBias=.018
+const rim=new T.DirectionalLight(0x9fcfff,3.7)
+rim.position.set(-5,3,-7)
+scene.add(key,rim)
+const camera=new T.PerspectiveCamera(28,innerWidth/innerHeight,.1,80)
+animate(.1,0,0)
+ship.traverse(obj=>{if(obj.isInstancedMesh&&obj.geometry.type==='PlaneGeometry')obj.visible=false})
+window.render=([x,y,z])=>{
+  camera.position.set(x,y,z)
+  camera.up.set(0,z===0&&x===0?0:1,z===0&&x===0?-1:0)
+  camera.lookAt(0,.15,0)
+  renderer.render(scene,camera)
+}
+</script>

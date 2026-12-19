@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070a0e">
+  <title>Event Horizon — Flight simulator</title>
+  <link rel="icon" href="/mark.svg">
+</head>
+<body>
+  <canvas id="flight" aria-label="Event Horizon — spacecraft flight"></canvas>
+  <div id="interface">
+    <header>
+      <div class="brand"><img src="/mark.svg" alt="" width="47">EVENT HORIZON</div>
+      <nav>
+        <button id="sound" title="Sound (M)" aria-label="Enable sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="m16 10 5 5m0-5-5 5"/></svg></button>
+        <button id="fullscreen" title="Fullscreen (F)" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+        <button id="controls" title="Controls and settings (P)"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m2 0h1m2 0h1m2 0h1m2 0h1M5 12h1m2 0h1m2 0h1m2 0h1m2 0h1M8 15h8"/></svg><span>Controls</span></button>
+      </nav>
+    </header>
+    <div id="aim"><i></i></div>
+    <div id="target"></div>
+    <div id="bearing"><svg viewBox="0 0 20 20"><path d="M5 5l7 5-7 5"/></svg><kbd>T</kbd></div>
+    <div id="notice"></div>
+    <footer>
+      <section>
+        <div class="label"><svg viewBox="0 0 18 18"><path d="m3 13 5-9m-1 9 5-9m-1 9 5-9"/></svg>Velocity</div>
+        <div class="value"><span id="speed">0.000</span><em>c</em></div>
+        <div class="tape"><div id="throttle"></div></div>
+        <div class="readout"><b></b><span id="assist">Stabilized</span></div>
+      </section>
+      <div class="central">
+        <div id="compass"><div id="ticks"></div><strong></strong></div>
+        <div id="guide"><span><kbd>W</kbd> Thrust</span><span><kbd>Shift</kbd> Boost</span><span><kbd>C</kbd> Camera</span><span><kbd>H</kbd> HUD</span></div>
+      </div>
+      <section class="end">
+        <div class="label">Distance<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5"/><ellipse cx="10" cy="10" rx="9" ry="2" transform="rotate(-32 10 10)"/></svg></div>
+        <div class="value"><span id="range">32.00</span><em>R<sub>s</sub></em></div>
+        <div class="tape"><div id="pull"></div></div>
+        <div class="readout">Gravity <span id="gravity">0.004</span> Rₛ/s²</div>
+      </section>
+    </footer>
+  </div>
+  <dialog id="panel">
+    <div class="panelTop"><h1>Flight controls</h1><button id="close" aria-label="Close">×</button></div>
+    <div class="row"><span>Steer</span><span>Mouse · click to capture</span></div>
+    <div class="row"><span>Thrust / brake</span><span>W / S</span></div>
+    <div class="row"><span>Strafe · roll</span><span>A D &nbsp;·&nbsp; Q E</span></div>
+    <div class="row"><span>Ascend / descend</span><span>Space / Ctrl</span></div>
+    <div class="row"><span>Boost</span><span>Shift</span></div>
+    <div class="row"><span>Orbit · zoom camera</span><span>Right drag · wheel</span></div>
+    <div class="row"><span>Cycle view</span><span>C</span></div>
+    <div class="row"><span>Stabilizer · orbit assist</span><span>I &nbsp;·&nbsp; O</span></div>
+    <div class="row"><span>Face black hole</span><span>T</span></div>
+    <div class="row"><span>HUD · sound · fullscreen</span><span>H &nbsp;·&nbsp; M &nbsp;·&nbsp; F</span></div>
+    <div class="row"><span>Diagnostics</span><span>G</span></div>
+    <div class="row"><span>Release mouse · pause</span><span>Esc &nbsp;·&nbsp; P</span></div>
+    <hr>
+    <label>Rendering<select id="quality"><option>Adaptive</option><option>Performance</option><option>Balanced</option><option>High</option></select></label>
+    <label>Reduced motion<input type="checkbox" id="reduced"></label>
+    <div class="actions"><button id="reset">Reset flight</button><button id="resume">Resume</button></div>
+  </dialog>
+  <div id="loading"><img src="/mark.svg" width="68" alt=""><span>Initializing flight</span></div>
+  <script type="module" src="/src/main.ts"></script>
+</body></html>
