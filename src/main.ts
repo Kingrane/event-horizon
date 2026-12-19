@@ -20,6 +20,7 @@ async function start(){
     bhView=n===2?2:1
     view.setView(bhView)
     bhBtn.textContent='View '+bhView
+    sound.event('view')
     tell('Black hole view '+bhView)
   }
   bhBtn.textContent='View '+bhView
@@ -82,6 +83,7 @@ async function start(){
     if(e.ctrlKey&&['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE'].includes(e.code))e.preventDefault()
     if(e.repeat)return
     keys.add(e.code)
+    if(!muted&&!sound.context&&['KeyW','ShiftLeft','ShiftRight','KeyA','KeyD','KeyN','KeyJ','KeyR'].includes(e.code))toggleSound()
     if(e.code==='KeyG')view.diagnostics.toggle()
     if(e.code==='F9'){e.preventDefault();view.diagnostics.toggleQuick()}
     if(e.code==='KeyV')setView(bhView===1?2:1)
@@ -90,21 +92,29 @@ async function start(){
     if(e.code==='KeyH')hud=!hud
     if(flight.transit)return
     if(e.code==='KeyN'){
+      sound.event('signal')
       flight.cycleSite()
       recordUntil=0
       if(!flight.target)tell('Navigation off')
     }
-    if(e.code==='KeyR')report(flight.scan())
+    if(e.code==='KeyR'){
+      const text=flight.scan()
+      sound.event(text==='Select a signal with N'||text.startsWith('Out of range')?'deny':'scan')
+      report(text)
+    }
     if(e.code==='KeyJ'){
       flight.autopilot()
+      sound.event(flight.auto?'approach':'signal')
       if(flight.auto){rig.change(0);recordUntil=0}
     }
     if(e.code==='KeyC'){
+      sound.event('camera')
       rig.change((rig.mode+1)%modes.length)
       tell(modes[rig.mode]+' camera')
     }
     if(e.code==='KeyI'){
       flight.auto=false;flight.stabilised=!flight.stabilised;flight.orbit=false;flight.tracking=false
+      sound.event('toggle')
       tell(flight.stabilised?'Stabilizer on':'Inertial flight')
     }
     if(e.code==='KeyT'){
@@ -112,6 +122,7 @@ async function start(){
       if(flight.world===1){flight.selected=0}
       else flight.selected=-1
       flight.tracking=!flight.tracking
+      sound.event('toggle')
       if(flight.tracking)rig.change(0)
       tell(flight.tracking?'Tracking black hole':'Manual steering')
     }
@@ -119,9 +130,9 @@ async function start(){
       if(flight.world===1){tell('No orbital center');return}
       flight.selected=-1
       flight.toggleOrbit()
+      sound.event(flight.orbit?'orbit':'toggle')
       tell(flight.orbit?'Orbit assist engaged':'Orbit assist off')
     }
-    if(!muted&&!sound.context&&['KeyW','ShiftLeft','ShiftRight','KeyA','KeyD','KeyN','KeyJ','KeyR'].includes(e.code))toggleSound()
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
   window.addEventListener('blur',()=>{keys.clear();rig.drag=false})
@@ -215,8 +226,8 @@ async function start(){
       while(acc>=1/120){
         const prev=flight.transit
         flight.step(1/120,rig.mode===4?empty:keys)
-        if(!prev&&flight.transit){rig.change(0);keys.clear()}
-        if(prev&&!flight.transit){keys.clear();rig.change(0)}
+        if(!prev&&flight.transit){rig.change(0);keys.clear();sound.event('transition')}
+        if(prev&&!flight.transit){keys.clear();rig.change(0);sound.event('arrival')}
         acc-=1/120
       }
       view.render(flight,time,dt,keys)
@@ -226,7 +237,7 @@ async function start(){
     requestAnimationFrame(loop)
   }
   document.addEventListener('visibilitychange',()=>{last=performance.now();keys.clear();sound.update(flight,document.hidden)})
-  if(import.meta.env.DEV)Object.assign(window,{sim:{get flight(){return flight},view,reset}})
+  if(import.meta.env.DEV)Object.assign(window,{sim:{get flight(){return flight},view,reset,sound}})
   view.render(flight,0,.016,keys);updateHud(0)
   loading.style.opacity='0'
   setTimeout(()=>loading.remove(),550)
