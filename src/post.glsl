@@ -1,7 +1,6 @@
 varying vec2 uv0;
 uniform sampler2D hdr, b0, b1, b2, b3, b4, b5;
 uniform vec2 pixel;
-uniform float flash;
 uniform float uExposure, uBloom, uBloomThr, uContrast, uSat, uGamma;
 float L(vec3 c){return dot(c,vec3(.299,.587,.114));}
 vec3 src(vec2 p){return texture2D(hdr,p).rgb;}
@@ -26,7 +25,7 @@ void main() {
     texture2D(b4,p).rgb*.125+texture2D(b5,p).rgb*.15;
   float gate=uBloomThr<=0.001?1.:smoothstep(uBloomThr-0.01,uBloomThr+0.6,lum);
   glow*=uBloom*gate;
-  c+=glow*.168+flash*vec3(1.,.88,.75);
+  c+=glow*.168;
   c*=1.13-.32*dot(p-.5,p-.5);
   c=max(c,vec3(0.));
   vec3 mapped=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);

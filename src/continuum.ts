@@ -14,9 +14,10 @@ export class Continuum {
   private weave={value:1}
   private clock={value:0}
   private gate=new T.Group()
+  private aperture={value:1}
   private strands:T.Mesh
   constructor(grain:T.Texture,ship:T.Group,station:T.Group,archive:T.Texture){
-    const uniforms={archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
+    const uniforms={aperture:this.aperture,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
       elapsed:this.clock,historyMap:{value:this.history.texture}}
     const metalShader=new T.ShaderMaterial({vertexShader:sweep,fragmentShader:noise+metal,uniforms})
     const strands=this.strands=new T.Mesh(buildSweep(ship,station),metalShader)
@@ -28,13 +29,13 @@ export class Continuum {
       uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
       vertexShader:`varying vec3 viewN; varying vec3 local;
         void main(){local=position;viewN=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:noise+`varying vec3 viewN; varying vec3 local; uniform float elapsed,slice;
+      fragmentShader:noise+`varying vec3 viewN; varying vec3 local; uniform float elapsed,slice,aperture;
         void main(){
           float limb=1.-abs(normalize(viewN).z);
           float caustic=noise3(local*4.+elapsed*.24+slice);
           float arc=pow(limb,2.4);
           vec3 gas=mix(vec3(.046,.15,.23),vec3(.28,.65,.96),caustic);
-          gl_FragColor=vec4(gas*(.28+arc*4.),.48+.38*arc);
+          gl_FragColor=vec4(gas*(.28+arc*4.),(.48+.38*arc)*aperture);
         }`})
     // A continuous vertical slit scan of the selected moment. Offset each
     // profile along the direction recorded at that instant, including thrust.
@@ -80,7 +81,8 @@ export class Continuum {
     this.clock.value=time*(reduced?.22:1)
     this.slice.value=f.w
     this.weave.value=unfold
-    this.gate.visible=unfold>.97
+    this.aperture.value=T.MathUtils.smoothstep(unfold,.65,1.)
+    this.gate.visible=this.aperture.value>.001
     this.strands.rotation.set(.044,-.086,.027)
     gpu.render(this.scene,this.camera)
   }

@@ -48,8 +48,8 @@ void main(){
   // cylindrical sections of the throat. Release them into the time slice.
   float radius=length(local.xy);
   vec2 stem=local.xy/max(.01,radius);
-  vec2 curved=rotate((1.-weave)*(.39*local.z+elapsed)) * stem;
-  local.xy=mix(curved*(2.1+radius*.12),local.xy,weave);
+  vec2 curved=rotate((1.-weave)*(.25*local.z+elapsed*.64)) * stem;
+  local.xy=mix(curved*(2.1+radius*.12),rotate((1.-weave)*elapsed*.64)*local.xy,weave);
   p=cameraPosition+local;
   surfacePoint=p;
   facet=normalize(axes*vec3(twist*normal.xy,normal.z));

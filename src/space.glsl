@@ -2,7 +2,7 @@ varying vec2 uv0;
 uniform mat3 frame;
 uniform vec2 plane;
 uniform vec3 eye, pole;
-uniform sampler2D paths, sky, matter, pathZ;
+uniform sampler2D paths, sky, matter, pathZ, archive;
 uniform float reduced, jump;
 uniform float time, critical, warp, fold, phase, quality, pixels;
 uniform float uStarGain, uRing, uHalo, uBlack, uDensity;

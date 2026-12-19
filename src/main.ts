@@ -226,7 +226,7 @@ async function start(){
       while(acc>=1/120){
         const prev=flight.transit
         flight.step(1/120,rig.mode===4?empty:keys)
-        if(!prev&&flight.transit){rig.change(0);keys.clear();sound.event('transition')}
+        if(!prev&&flight.transit){rig.beginPassage();keys.clear();sound.event('transition')}
         if(prev&&!flight.transit){keys.clear();rig.change(0);sound.event('arrival')}
         acc-=1/120
       }

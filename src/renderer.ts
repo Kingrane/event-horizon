@@ -42,7 +42,15 @@ export class Rig {
   zoom=1
   follow=new Q()
   clock=0
+  private previousPose=new V(0,10.4,36)
+  private previousRot=new Q()
   private arm=36
+  beginPassage(){
+    this.previousPose.copy(this.camera.position)
+    this.previousRot.copy(this.camera.quaternion)
+    this.drag=false
+    this.change(0)
+  }
   private velocity=0
   private framing=.21
   change(n:number) {
@@ -105,6 +113,11 @@ export class Rig {
     const lift=this.framing*(1-.65*Math.sin(Math.PI*t/f.crossing))
     cam.rotateX(Math.atan(2*lift*Math.tan(cam.fov*Math.PI/360)))
     cam.rotateZ(f.bank*.25*move)
+    if(t&&t<1.6){
+      const blend=1-M.smoothstep(t,0,1.6)
+      cam.position.lerp(this.previousPose,blend)
+      cam.quaternion.slerp(this.previousRot,blend)
+    }
   }
 }
 
@@ -146,7 +159,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   scene.add(sun,rim,ambient,bounce)
   const lens=new Lens()
   const objects=new Objects(grain,environment,lens)
-  const archive=rt(640,360)
+  const archive=rt(640,360),layer=rt(1,1,true)
   const continuum=new Continuum(grain,ship,objects.relay,archive.texture)
   const main=rt(1,1,true), bloom=Array.from({length:6},()=>rt())
   const bodies=rt(1,1,true)
@@ -161,12 +174,32 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     quad.material=material;gpu.setRenderTarget(target);gpu.render(quad,flat)
   }
   draw(stars.low,background)
-  const skyMat=pass(noise+space.replace('#include <beyond>',beyond),{rs:MASS,matter:bodies.texture,pathZ:bodies.depthTexture,jump:0,reduced:0,frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
+  const skyMat=pass(noise+space.replace('#include <beyond>',beyond),{archive:null,rs:MASS,matter:bodies.texture,pathZ:bodies.depthTexture,jump:0,reduced:0,frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
     paths:lens.map,sky:stars.texture,time:0,critical:0,warp:0,fold:0,phase:0,quality:4,pixels:1,grain,
     uStarGain:1,uRing:1,uHalo:1,uBlack:0,uDensity:1,uTemp:.5,uBright:1,uSat:1,uContrast:1,uDetail:1,uTurb:1,uSpeed:1,uHot:1,uGlow:1,uLegacy:0,
     uOuter:new T.Color(1,.135,.018),uInner:new T.Color(1,.49,.21)})
+  const reveal=pass(`
+    varying vec2 uv0;
+    uniform sampler2D layer;
+    uniform float amount, leaving, motion;
+    uniform vec2 plane;
+    void main(){
+      vec2 p=(uv0-.5)*plane;
+      float z=length(p);
+      float a=atan(p.y,p.x);
+      float arc=sin(a*4.+z*7.+amount*4.);
+      float offset=leaving>.5?1.-smoothstep(.0,.44,z):smoothstep(.0,.42,z);
+      float coverage=smoothstep(.0,1.,amount*1.64-.64*(1.-offset)+arc*.055*sin(amount*3.14159));
+      float strain=sin(amount*3.14159)*motion;
+      float twist=strain*(.11+.18*z);
+      p=mat2(cos(twist),sin(twist),-sin(twist),cos(twist))*p;
+      vec2 at=.5+p*(1.-strain*.32*(1.-z))/plane;
+      vec3 color=texture2D(layer,at).rgb;
+      gl_FragColor=vec4(color,coverage);
+    }`,{layer:layer.texture,amount:0,leaving:0,motion:0,plane:skyMat.uniforms.plane.value})
+  reveal.transparent=true
   const blurMat=pass(blur,{source:null,stepSize:new T.Vector2()})
-  const finalMat=pass(post,{hdr:main.texture,pixel:new T.Vector2(),flash:0,
+  const finalMat=pass(post,{hdr:main.texture,pixel:new T.Vector2(),
     uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,
     ...Object.fromEntries(bloom.map((v,i)=>['b'+i,v.texture]))})
   function applyView(){
@@ -195,6 +228,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     cam.updateProjectionMatrix()
     main.setSize(rw,rh)
     bodies.setSize(rw,rh)
+    layer.setSize(rw,rh)
     bloom.forEach((v,i)=>v.setSize(Math.max(1,rw>>(i+1)),Math.max(1,rh>>(i+1))))
     finalMat.uniforms.pixel.value.set(1/rw,1/rh)
     skyMat.uniforms.pixels.value=rw
@@ -231,6 +265,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     gpu.setRenderTarget(bodies);gpu.setClearColor(0,0);gpu.clear()
     geodesicScale.value=MASS
     objects.draw(gpu,playbackCamera,p,0,time,lens.angle,pastSystem)
+    u.archive.value=null
     draw(archive,skyMat)
   }
   function render(f:Flight,time:number,dt:number,keys:Set<string>){
@@ -240,7 +275,10 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     stars.advance(rt=>draw(rt,background))
     skyMat.uniforms.sky.value=stars.texture
     const t=f.transit
-    if(f.world===1)playback(f)
+    const progress=t/f.crossing
+    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1
+    const interlace=entering?M.smoothstep(progress,.46,.985):leaving?1-M.smoothstep(progress,.025,.97):+(f.world===1)
+    if(f.world===1||entering)playback(f)
     rig.update(f,dt,keys)
     ship.quaternion.copy(f.rot).multiply(new Q().setFromAxisAngle(forward,-f.bank))
     animate(time,f.engine,f.boost)
@@ -251,7 +289,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
-    const phase=f.world
+    const phase=leaving?2:f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -269,13 +307,16 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     u.plane.value.set(tan*cam.aspect,tan)
     const near=1-M.smoothstep(unit,1.8,4.2)
     u.time.value=time;u.warp.value=rig.reduced?0:Math.min(1.15,f.boost*.73+near*.25);u.critical.value=lens.angle
-    u.jump.value=t
+    u.jump.value=entering?progress:0
+    u.archive.value=archive.texture
     u.reduced.value=+rig.reduced
     u.fold.value=0
     u.phase.value=phase
-    finalMat.uniforms.flash.value=0
+
     bounce.intensity=0
-    if(phase===1||t){
+    if(phase===1||entering){
+      scene.environmentIntensity=.69
+      scene.environmentRotation.z=tilt.z-.63
       sun.position.set(-11,14,-4)
       rim.position.set(6,8,2)
       rim.color.setHex(0x9dc8ff)
@@ -301,21 +342,61 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       rim.color.setHex(0x89bbff)
       sun.intensity*=1+.22*Math.sin(time*6.)
     }
-    if(!phase){
+    // The light reaching the hull continuously follows the changing source.
+    const dark=f.world===0?(1-M.smoothstep(unit,1.015,2.1))*(1-M.smoothstep(progress,.11,.39)):0
+    if(entering){
+      const light=M.smoothstep(progress,.08,.42)
+      sun.position.lerp(dir.multiplyScalar(24),1-light)
+      sun.intensity=M.lerp(1.6,sun.intensity,light)
+    }
+    if(leaving){
+      const open=M.smoothstep(progress,.02,1)
+      sun.position.lerpVectors(new V(-11,14,-4),new V(0,8,-21),open)
+      rim.position.lerpVectors(new V(6,8,2),new V(9,-17,-22),open)
+      sun.intensity=M.lerp(3.1+Math.sin(time*2.8),2.74*(1+.22*Math.sin(time*6)),open)
+      rim.intensity=M.lerp(1.6,1.45,open)
+      sun.color.setHex(0xffdaac).lerp(new T.Color(0x9fe5ff),open)
+      scene.environmentIntensity=M.lerp(.69,.45,open)
+      scene.environmentRotation.z=tilt.z-.63*(1+open)
+    }
+    sun.intensity*=1-.96*dark
+    rim.intensity*=1-.97*dark
+    ambient.intensity*=1-.81*dark
+    scene.environmentIntensity*=1-.96*dark
+    if(!phase&&!entering){
       gpu.setRenderTarget(bodies)
       gpu.setClearColor(0,0)
       gpu.clear()
-      if(!t){geodesicScale.value=MASS;objects.draw(gpu,cam,worldEye,0,f.clock,lens.angle,f.system)}
+      geodesicScale.value=MASS
+      objects.draw(gpu,cam,worldEye,0,f.clock,lens.angle,f.system)
+    }
+    if(leaving){
+      eye.set(0,0,24+17*(1-progress)**2)
+      u.warp.value=0
     }
     draw(main,skyMat)
     gpu.clearDepth()
-    if(!t&&phase===1){
-      continuum.draw(gpu,cam,worldEye,f,time,rig.reduced)
+    if(phase===2){
+      geodesicScale.value=1
+      objects.draw(gpu,cam,eye,phase,f.clock,lens.angle,f.system)
       gpu.clearDepth()
     }
-    if(!t&&phase===2){
-      geodesicScale.value=1
-      objects.draw(gpu,cam,worldEye,phase,f.clock,lens.angle,f.system)
+    if(interlace>0){
+      const bridge=entering||leaving
+      if(bridge){
+        u.phase.value=1;u.jump.value=0;u.warp.value=0
+        draw(layer,skyMat)
+        gpu.clearDepth()
+      }
+      const pathEye=entering?new V(0,0,8*(1-progress)**1.45):worldEye.clone()
+      if(leaving)pathEye.addScaledVector(f.v,Math.min(t,1.5))
+      continuum.draw(gpu,cam,pathEye,f,time,rig.reduced,entering?M.smoothstep(progress,.45,.97):interlace)
+      if(bridge){
+        reveal.uniforms.amount.value=interlace
+        reveal.uniforms.leaving.value=+leaving
+        reveal.uniforms.motion.value=rig.reduced?.12:1
+        draw(main,reveal)
+      }
       gpu.clearDepth()
     }
     gpu.render(scene,cam)
@@ -350,7 +431,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
     })
     for(const res of resources)res.dispose()
-    for(const res of [quad.geometry,main,bodies,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
+    for(const res of [quad.geometry,main,bodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
       background,skyMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {rig,render,dispose,diagnostics,bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}

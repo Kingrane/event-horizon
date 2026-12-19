@@ -37,32 +37,54 @@ vec3 vesper(vec3 ray){
   }
   return c;
 }
-vec3 passage(vec2 uv, float t){
-  float speed=mix(1.,.28,reduced);
-  float advance=t*speed*4.;
-  vec3 c=vec3(.001,.002,.006);
-  vec2 bend=vec2(sin(t*1.4),cos(t*1.1))*.13*speed;
-  // Transparent cross sections of a curved light cone, travelling towards the eye.
-  for(int j=0;j<20;j++){
-    float z=mod(float(j)-advance,20.)+.08;
-    vec2 p=uv*z+bend*sin(z*.44)+bend*z*.56;
-    float a=atan(p.y,p.x)+z*.21+advance*.1;
-    vec2 dir=vec2(cos(a),sin(a));
-    float dust=noise3(vec3(dir*6.,floor(advance+z)*.27));
-    float clump=detail(vec3(dir*29.,z*.48+advance*.48+dust*3.));
-    dust+=.24*(clump-.5);
-    float r=length(p);
-    float wall=abs(r-(1.26+.65*dust+.12*sin(4.*a+z*.58)));
-    float energy=(.009/(wall+.007)+.15*exp(-wall*5.))*exp(-z*.058);
-    vec3 hue=mix(vec3(.028,.145,.49),vec3(1.3,.49,.096),smoothstep(.17,.8,dust));
-    vec3 shell=skyColor(normalize(vec3(dir,r-1.-dust)));
-    c+=(hue*energy*(.16+.84*dust)*pow(2.*clump,2.)+shell*energy*4.)*smoothstep(.1,2.2,z);
-  }
+// Advect the last exterior light on a family of bent cylindrical shells.
+// A ray at radius r meets each shell at a different optical travel time.
+vec3 passage(vec2 uv,float progress){
+  float t=progress*13.8;
+  float motion=mix(1.,.28,reduced);
+  float unroll=smoothstep(.35,.91,progress);
+  float pull=smoothstep(.09,.47,progress);
+  vec2 bend=motion*vec2(sin(t*.83),cos(t*.68))*.12;
   vec2 p=uv+bend*.55;
-  vec2 dir=normalize(p+vec2(.0001));
-  float line=noise3(vec3(dir*260.,time*.65));
-  float r=length(p);
-  c+=vec3(.44,.67,1.)*pow(line,14.)*smoothstep(.11,.74,r)*1.8;
-  c+=vec3(.55,.74,1.)*.002/(.001+r*r);
-  return c;
+  float r=max(.001,length(p));
+  float square=pow(pow(abs(p.x),6.)+pow(abs(p.y),6.),1./6.);
+  float rho=mix(r,square,unroll);
+  vec2 dir=p/r;
+  float z=1./(.032+rho);
+  float a=atan(p.y,p.x);
+  float advance=motion*t;
+  float spin=z*.38+advance*.28;
+  vec3 c=vec3(0.);
+  for(int j=0;j<12;j++){
+    float s=float(j)/12.;
+    float depth=z*(.72+s*.88);
+    float phaseZ=depth-advance*1.6;
+    float angle=a+(1.-unroll)*(.34*depth+.18*advance+2.7*s);
+    vec2 d=vec2(cos(angle),sin(angle));
+    float flow=noise3(vec3(d*4.,phaseZ*.35+13.*s));
+    float skin=noise3(vec3(d*37.+flow*1.2,phaseZ*.65));
+    float ridge=abs(sin(phaseZ*2.7+flow*2.+skin*.5+s*2.));
+    float lum=(.0035/(ridge+.014)+.029*pow(skin,5.))*smoothstep(.06,.32,rho);
+    vec2 memory=.5+vec2(.285,.11)*d*(.8+.28*flow)+vec2(.0,.032*cos(phaseZ));
+    vec3 inherited=texture2D(archive,clamp(memory,.003,.997)).rgb;
+    vec3 starlight=skyColor(normalize(vec3(d*.64,sin(depth*.4)+.3)));
+    vec3 scatter=mix(vec3(.18,.27,.54),vec3(.87,.64,.38),flow);
+    vec3 color=mix(scatter,inherited*1.3,.57)+starlight*3.;
+    c+=color*lum*(.48+skin);
+  }
+  float seam=noise3(vec3(dir*180.,t*.11));
+  float fibers=pow(seam,10.)*smoothstep(.065,.39,r);
+  vec3 matter=texture2D(archive,.5+vec2(.27,.105)*dir).rgb;
+  c+=mix(vec3(.6,.81,1.),matter,.53)*fibers*(1.3+.7*cos(spin));
+  float crest=abs(rho-mix(1.37,.032,pull)-.019*(1.-pull)*sin(4.*a+advance));
+  c+=vec3(.92,.67,.39)*.004/(crest+.009)*(1.-unroll)*(1.-smoothstep(.72,1.,pull));
+  float twist=a+spin*.6;
+  vec2 slice=vec2(cos(twist),sin(twist));
+  vec3 fromDisk=texture2D(archive,.5+slice*vec2(.31,.14)*(1.+.21*sin(z*1.6-advance))).rgb;
+  float stream=noise3(vec3(slice*7.,z*.29-advance*.55));
+  c+=fromDisk*pow(stream,4.)*smoothstep(.024,.27,rho)*1.9;
+  c+=vec3(.45,.65,1.)*pow(seam,10.)*.65;
+  // Light returns from the edge of the captured field, after the dark drift.
+  float arrival=smoothstep(.154,.38,progress+.061*smoothstep(.0,.9,r));
+  return c*arrival;
 }
