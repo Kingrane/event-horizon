@@ -1,31 +1,54 @@
 import { Vector3 as V } from 'three'
 
 import {GRAVITY,TRANSFER} from './scale.ts'
+import {getLang} from './i18n.ts'
 
 export type Site={
-  id:string; name:string; p:V; radius:number; stop:number; w:number; log:string
+  id:string; name:string; nameEn:string; log:string; logEn:string; p:V; radius:number; stop:number; w:number
 }
-function site(id:string,name:string,p:V,radius:number,stop:number,log:string,w=0):Site{
-  return {id,name,p,radius,stop,log,w}
+function site(id:string,name:string,nameEn:string,p:V,radius:number,stop:number,log:string,logEn:string,w=0):Site{
+  return {id,name,nameEn,log,logEn,p,radius,stop,w}
 }
+export const siteName=(s:Site)=>getLang()==='en'?s.nameEn:s.name
+export const siteLog=(s:Site)=>getLang()==='en'?s.logEn:s.log
 export const giant=new V(-655,126,-795), ember=new V(558,-111,-82), station=new V(241,91,633)
 export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
 export const sites:Site[][]=[
  [
-  site('relay','Kestrel  ·  Silent station',station,.53,1.48,'Last transmission, day 143. “We lost Orpheus inside the shadow. Her clock is still ticking.”'),
-  site('giant','Lyra  ·  Ring system',giant,20,61,'A repeating pulse in the ring shadows. The intervals match Orpheus’ missing flight recorder.'),
-  site('ember','Cinder  ·  Tidal fracture',ember,2.4,6.9,'The planet is coming apart. Fragments of a survey probe are transmitting from inside the magma stream.'),
-  site('belt','The Drift  ·  Debris belt',new V(489,-121,646),0,1.4,'A recorder lodged in a nickel boulder. “The signal returns before we send it. Follow the gold thread.”'),
-  site('sable','Sable  ·  Captured moon',new V(-215,87,-258),5.8,17.2,'A radio shadow moves along the rim. For nine seconds the echo carries the voice of your own navigator.')
+  site('relay','Kestrel  ·  Тихая станция','Kestrel  ·  Silent station',station,.53,1.48,
+    'Последняя передача, день 143. «Мы потеряли Orpheus в тени. Его часы всё ещё идут».',
+    'Last transmission, day 143. “We lost Orpheus inside the shadow. Her clock is still ticking.”'),
+  site('giant','Lyra  ·  Система колец','Lyra  ·  Ring system',giant,20,61,
+    'Повторяющийся импульс в тени колец. Интервалы совпадают с пропавшим бортовым самописцем Orpheus.',
+    'A repeating pulse in the ring shadows. The intervals match Orpheus’ missing flight recorder.'),
+  site('ember','Cinder  ·  Приливный разлом','Cinder  ·  Tidal fracture',ember,2.4,6.9,
+    'Планета распадается. Обломки исследовательского зонда передают сигнал из потока магмы.',
+    'The planet is coming apart. Fragments of a survey probe are transmitting from inside the magma stream.'),
+  site('belt','The Drift  ·  Пояс обломков','The Drift  ·  Debris belt',new V(489,-121,646),0,1.4,
+    'Самописец застрял в никелевом камне. «Сигнал приходит раньше, чем мы его отправляем. Следуй за золотой нитью».',
+    'A recorder lodged in a nickel boulder. “The signal returns before we send it. Follow the gold thread.”'),
+  site('sable','Sable  ·  Захваченная луна','Sable  ·  Captured moon',new V(-215,87,-258),5.8,17.2,
+    'Радиотень движется вдоль края. Девять секунд эхо несёт голос твоего собственного штурмана.',
+    'A radio shadow moves along the rim. For nine seconds the echo carries the voice of your own navigator.')
  ],
  [
-  site('gate','Aperture  ·  Exit',exit,0,0,'A hole in the lattice. The signal reaches every time slice. Fly through the opening at any W.',1),
-  site('memory','Orpheus  ·  Echo',new V(-5,1,-9),0,2.4,'“We were not following a beacon. We were following you.” The timestamp is tomorrow.',-.45)
+  site('gate','Апертура  ·  Выход','Aperture  ·  Exit',exit,0,0,
+    'Дыра в решётке. Сигнал достигает каждого временного среза. Пролети сквозь отверстие при любом W.',
+    'A hole in the lattice. The signal reaches every time slice. Fly through the opening at any W.',1),
+  site('memory','Orpheus  ·  Эхо','Orpheus  ·  Echo',new V(-5,1,-9),0,2.4,
+    '«Мы шли не за маяком. Мы шли за тобой». Отметка времени — завтра.',
+    '“We were not following a beacon. We were following you.” The timestamp is tomorrow.',-.45)
  ],
  [
-  site('ice','Nix  ·  Ice moon',ice,2.23,6,'Tracks cross the ice below. There are two landing sites. One carries the Kepler registry.'),
-  site('beacon','Orpheus  ·  Rescue beacon',new V(-6,2.2,8),.24,.92,'“Kepler, we have your signal. We have been waiting nine years.” A crew manifest follows. Everyone is alive.'),
-  site('star','Vesper  ·  Pulsar',new V(),.97,4.7,'The beacon borrows its cadence from this pulsar. The message has crossed both systems in a single beat.')
+  site('ice','Nix  ·  Ледяная луна','Nix  ·  Ice moon',ice,2.23,6,
+    'Следы пересекают лёд внизу. Здесь две посадочные площадки. На одной — опознавательный знак Kepler.',
+    'Tracks cross the ice below. There are two landing sites. One carries the Kepler registry.'),
+  site('beacon','Orpheus  ·  Спасательный маяк','Orpheus  ·  Rescue beacon',new V(-6,2.2,8),.24,.92,
+    '«Kepler, мы принимаем ваш сигнал. Мы ждём девять лет». Далее идёт список экипажа. Все живы.',
+    '“Kepler, we have your signal. We have been waiting nine years.” A crew manifest follows. Everyone is alive.'),
+  site('star','Vesper  ·  Пульсар','Vesper  ·  Pulsar',new V(),.97,4.7,
+    'Маяк заимствует ритм у этого пульсара. Сообщение прошло обе системы за один удар.',
+    'The beacon borrows its cadence from this pulsar. The message has crossed both systems in a single beat.')
  ]
 ]
 export function random(seed:number){

@@ -1,6 +1,7 @@
 import { MathUtils as M, Quaternion, Vector3 as V } from 'three'
 
-import { sites, exit, resolveContacts, Orrery } from './system.ts'
+import { sites, siteLog, exit, resolveContacts, Orrery } from './system.ts'
+import { t } from './i18n.ts'
 import { MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
 export const normal = new V(-.117,1,.042).normalize()
@@ -66,11 +67,11 @@ export class Flight {
   }
   scan(){
     const body=this.target
-    if(!body)return 'Select a signal with N'
+    if(!body)return t('Выберите сигнал клавишей N','Select a signal with N')
     if(this.p.distanceTo(body.p)>Math.max(3,body.stop*1.5))
-      return 'Out of range  ·  J to approach'
+      return t('Вне зоны действия  ·  J — подлёт','Out of range  ·  J to approach')
     this.discoveries.add(body.id)
-    return body.log
+    return siteLog(body)
   }
   toggleOrbit() {
     if(this.transit||this.world===1) return

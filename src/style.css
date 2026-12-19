@@ -74,7 +74,7 @@ select{background-color:#191d23}
 input{accent-color:var(--amber)}
 #loading{display:grid;place-content:center;justify-items:center;gap:21px;background:#04060a;transition:opacity .5s;text-align:center}
 #devpanel{position:fixed;top:18px;right:18px;width:292px;max-height:calc(100vh - 36px);overflow:auto;z-index:40;background:#070b12ec;border:1px solid #ffffff22;border-left:2px solid var(--amber);border-radius:8px;padding:12px 14px;font:12px/1.4 "Segoe UI",Arial,sans-serif;color:#e6edf5;text-shadow:none;box-shadow:0 12px 50px #000a}
-#bhView{min-width:auto;padding:0 14px;font-size:12px;letter-spacing:.06em;border:1px solid #ffffff44;background:#070a101f}
+#bhView,#lang{min-width:auto;padding:0 14px;font-size:12px;letter-spacing:.06em;border:1px solid #ffffff44;background:#070a101f}
 #devpanel{display:none!important}
 #devpanel[hidden]{display:none}
 .devHead{display:flex;justify-content:space-between;align-items:center;letter-spacing:.14em;font-size:11px;margin-bottom:8px}

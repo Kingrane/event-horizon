@@ -1,30 +1,34 @@
-import './style.css'
+﻿import './style.css'
 import { MathUtils as M, Vector3 } from 'three'
-import { sites } from './system.ts'
+import { sites, siteName, siteLog } from './system.ts'
 import { Flight, forward, modes } from './flight.ts'
 import { createRenderer } from './renderer.ts'
 import { Sound } from './audio.ts'
 import { MASS,LIGHT_SPEED,BOOST } from './scale.ts'
+import { t, getLang, toggleLang, onLang } from './i18n.ts'
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
 const canvas=el<HTMLCanvasElement>('flight'), panel=el<HTMLDialogElement>('panel')
 const loading=el('loading')
 const keys=new Set<string>(), empty=new Set<string>()
+const cameraNamesRu=['Погоня','Орбитальная','Пролёт','Масштаб','Свободная']
 let flight=new Flight()
 async function start(){
   const view=await createRenderer(canvas)
   const {rig}=view, sound=new Sound()
   let bhView=view.view
-  const bhBtn=el<HTMLButtonElement>('bhView')
+  const bhBtn=el<HTMLButtonElement>('bhView'), langBtn=el<HTMLButtonElement>('lang')
   const setView=(n:number)=>{
     bhView=n===2?2:1
     view.setView(bhView)
-    bhBtn.textContent='View '+bhView
+    bhBtn.textContent=t('Вид '+bhView,'View '+bhView)
     sound.event('view')
-    tell('Black hole view '+bhView)
+    tell(t('Вид чёрной дыры '+bhView,'Black hole view '+bhView))
   }
-  bhBtn.textContent='View '+bhView
+  bhBtn.textContent=t('Вид '+bhView,'View '+bhView)
   bhBtn.onclick=()=>setView(bhView===1?2:1)
+  langBtn.textContent=getLang().toUpperCase()
+  langBtn.onclick=()=>toggleLang()
   const ticks=el('ticks')
   for(let i=-12;i<=12;i++){
     const tick=document.createElement('i')
@@ -44,16 +48,25 @@ async function start(){
   }
   function toggleSound(){
     sound.toggle();muted=!sound.active
-    el('sound').setAttribute('aria-label',muted?'Enable sound':'Mute sound')
+    el('sound').setAttribute('aria-label',muted?t('Включить звук','Enable sound'):t('Выключить звук','Mute sound'))
     document.getElementById('waves')!.setAttribute('d',sound.active?'M16 9q3 3 0 6m3-9q6 6 0 12':'m16 10 5 5m0-5-5 5')
   }
+  function renderEntries(){
+    const entries=sites.flat().filter(s=>flight.discoveries.has(s.id))
+    el('entries').textContent=entries.map(s=>siteName(s)+'\n'+siteLog(s)).join('\n\n')||t('Записей нет. Выберите сигнал клавишей N и подлетите с J. Нажмите R для сканирования ближайших объектов.','No recordings. Select a signal with N and approach with J. Press R to scan nearby objects.')
+  }
+  onLang(()=>{
+    langBtn.textContent=getLang().toUpperCase()
+    bhBtn.textContent=t('Вид '+bhView,'View '+bhView)
+    el('sound').setAttribute('aria-label',muted?t('Включить звук','Enable sound'):t('Выключить звук','Mute sound'))
+    if(panel.open)renderEntries()
+  })
   function pause(){
     keys.clear()
     if(panel.open)panel.close()
     else {
       document.exitPointerLock?.()
-      const entries=sites.flat().filter(s=>flight.discoveries.has(s.id))
-      el('entries').textContent=entries.map(s=>s.name+'\n'+s.log).join('\n\n')||'No recordings. Select a signal with N and approach with J. Press R to scan nearby objects.'
+      renderEntries()
       panel.showModal()
     }
   }
@@ -66,7 +79,7 @@ async function start(){
   }
   function fullscreen(){
     if(document.fullscreenElement)void document.exitFullscreen()
-    else void document.documentElement.requestFullscreen().catch(()=>tell('Fullscreen unavailable'))
+    else void document.documentElement.requestFullscreen().catch(()=>tell(t('Полноэкранный режим недоступен','Fullscreen unavailable')))
   }
   el('controls').onclick=pause;el('close').onclick=pause;el('resume').onclick=pause
   el('sound').onclick=toggleSound;el('fullscreen').onclick=fullscreen
@@ -95,11 +108,13 @@ async function start(){
       sound.event('signal')
       flight.cycleSite()
       recordUntil=0
-      if(!flight.target)tell('Navigation off')
+      if(!flight.target)tell(t('Навигация отключена','Navigation off'))
     }
     if(e.code==='KeyR'){
+      const target=flight.target
+      const ready=!!target&&flight.p.distanceTo(target.p)<=Math.max(3,target.stop*1.5)
       const text=flight.scan()
-      sound.event(text==='Select a signal with N'||text.startsWith('Out of range')?'deny':'scan')
+      sound.event(target&&ready?'scan':'deny')
       report(text)
     }
     if(e.code==='KeyJ'){
@@ -110,12 +125,12 @@ async function start(){
     if(e.code==='KeyC'){
       sound.event('camera')
       rig.change((rig.mode+1)%modes.length)
-      tell(modes[rig.mode]+' camera')
+      tell(t('Камера: '+cameraNamesRu[rig.mode],modes[rig.mode]+' camera'))
     }
     if(e.code==='KeyI'){
       flight.auto=false;flight.stabilised=!flight.stabilised;flight.orbit=false;flight.tracking=false
       sound.event('toggle')
-      tell(flight.stabilised?'Stabilizer on':'Inertial flight')
+      tell(flight.stabilised?t('Стабилизатор включён','Stabilizer on'):t('Инерционный полёт','Inertial flight'))
     }
     if(e.code==='KeyT'){
       flight.auto=false
@@ -124,14 +139,14 @@ async function start(){
       flight.tracking=!flight.tracking
       sound.event('toggle')
       if(flight.tracking)rig.change(0)
-      tell(flight.tracking?'Tracking black hole':'Manual steering')
+      tell(flight.tracking?t('Слежение за чёрной дырой','Tracking black hole'):t('Ручное управление','Manual steering'))
     }
     if(e.code==='KeyO'){
-      if(flight.world===1){tell('No orbital center');return}
+      if(flight.world===1){tell(t('Здесь нет орбитального центра','No orbital center'));return}
       flight.selected=-1
       flight.toggleOrbit()
       sound.event(flight.orbit?'orbit':'toggle')
-      tell(flight.orbit?'Orbit assist engaged':'Orbit assist off')
+      tell(flight.orbit?t('Помощь орбите включена','Orbit assist engaged'):t('Помощь орбите выключена','Orbit assist off'))
     }
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
@@ -140,7 +155,7 @@ async function start(){
   canvas.onmousedown=e=>{
     if(e.button===2)rig.drag=true
     if(e.button===0&&!document.pointerLockElement){
-      canvas.requestPointerLock?.()?.catch(()=>tell('Drag to steer'))
+      canvas.requestPointerLock?.()?.catch(()=>tell(t('Потяните мышью для поворота','Drag to steer')))
       if(!sound.context&&!muted)toggleSound()
     }
   }
@@ -162,22 +177,22 @@ async function start(){
     if(Math.abs(wheel)<40)return
     flight.adjustSpeed(wheel<0)
     wheel=0
-    tell('Thrust × '+flight.throttle+'  ·  hold W')
+    tell(t('Тяга × '+flight.throttle+'  ·  удерживай W','Thrust × '+flight.throttle+'  ·  hold W'))
   }
   function updateHud(dt:number){
     const f=flight
     notice-=dt
     if(lastWorld!==f.world){
       lastWorld=f.world
-      if(f.world===1)report('Z rewinds your flight. X moves forward in time. Fly through the aperture or press J to leave.')
-      if(f.world===2)report('Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.')
+      if(f.world===1)report(t('Z прокручивает полёт назад. X движет вперёд во времени. Пролети через апертуру или нажми J, чтобы выйти.','Z rewinds your flight. X moves forward in time. Fly through the aperture or press J to leave.'))
+      if(f.world===2)report(t('Система Vesper. Спасательный маяк повторяет сигнал Orpheus. Клавиша N выбирает сигналы.','Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.'))
     }
     const body=f.target
     const dist=body?f.p.distanceTo(body.p):0
     const ready=body&&dist<=Math.max(3,body.stop*1.5)
-    const axis=f.world===1?'T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'s   Z / X   ·   ':''
-    const hint=f.auto?'Approaching':ready?'R scan':'J approach'
-    el('navReadout').textContent=body?body.name+'  /  '+(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1?'':' Rₛ')+'\n'+axis+hint:axis
+    const axis=f.world===1?t('T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'с   Z / X   ·   ','T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'s   Z / X   ·   '):''
+    const hint=f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
+    el('navReadout').textContent=body?siteName(body)+'  /  '+(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1?'':' Rₛ')+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
     el('interface').classList.toggle('hidden',!hud||!!f.transit)
     el('notice').style.opacity=String(M.clamp(notice*2,0,1))
@@ -188,7 +203,7 @@ async function start(){
     el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
     el('throttle').style.width=2+Math.min(1,f.v.length()/BOOST)*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(f.gravity)*.5)*98+'%'
-    el('assist').textContent=f.world===1?'Continuum':f.auto?'Approach':f.cruising?'Cruise':!f.world&&f.p.length()<3.5*MASS?'Critical':rig.mode===4?'Free camera':f.orbit?'Orbit assist':f.boost>.45?'Boost':(f.stabilised?'Stabilized':'Inertial')+(f.world?'':' ×'+f.throttle)
+    el('assist').textContent=f.world===1?t('Континуум','Continuum'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')
@@ -257,4 +272,4 @@ async function start(){
   setTimeout(()=>loading.remove(),550)
   requestAnimationFrame(loop)
 }
-start().catch(e=>{console.error(e);loading.textContent='Flight unavailable · '+e.message})
+start().catch(e=>{console.error(e);loading.textContent=t('Полёт недоступен','Flight unavailable')+' · '+e.message})

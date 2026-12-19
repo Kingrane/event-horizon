@@ -1,21 +1,22 @@
-<!doctype html>
-<html lang="en">
+﻿<!doctype html>
+<html lang="ru">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070a0e">
-  <title>Event Horizon — Flight simulator</title>
+  <title data-ru="Event Horizon — симулятор полёта" data-en="Event Horizon — Flight simulator">Event Horizon — симулятор полёта</title>
   <link rel="icon" href="/mark.svg">
 </head>
 <body>
-  <canvas id="flight" aria-label="Event Horizon — spacecraft flight"></canvas>
+  <canvas id="flight" aria-label="Event Horizon — полёт космического корабля" data-aria-ru="Event Horizon — полёт космического корабля" data-aria-en="Event Horizon — spacecraft flight"></canvas>
   <div id="interface">
     <header>
       <div class="brand"><img src="/mark.svg" alt="" width="47">EVENT HORIZON</div>
       <nav>
-        <button id="bhView" title="Black hole view 1 / 2 (V)" aria-label="Switch black hole view">View 1</button>
-        <button id="sound" title="Sound (M)" aria-label="Enable sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="m16 10 5 5m0-5-5 5"/></svg></button>
-        <button id="fullscreen" title="Fullscreen (F)" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
-        <button id="controls" title="Controls and settings (P)"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m2 0h1m2 0h1m2 0h1m2 0h1M5 12h1m2 0h1m2 0h1m2 0h1m2 0h1M8 15h8"/></svg><span>Controls</span></button>
+        <button id="bhView" title="Вид чёрной дыры 1 / 2 (V)" data-title-ru="Вид чёрной дыры 1 / 2 (V)" data-title-en="Black hole view 1 / 2 (V)" aria-label="Переключить вид чёрной дыры" data-aria-ru="Переключить вид чёрной дыры" data-aria-en="Switch black hole view">Вид 1</button>
+        <button id="lang" title="Сменить язык" data-title-ru="Сменить язык" data-title-en="Switch language" aria-label="Сменить язык" data-aria-ru="Сменить язык" data-aria-en="Switch language">RU</button>
+        <button id="sound" title="Звук (M)" data-title-ru="Звук (M)" data-title-en="Sound (M)" aria-label="Включить звук" data-aria-ru="Включить звук" data-aria-en="Enable sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="m16 10 5 5m0-5-5 5"/></svg></button>
+        <button id="fullscreen" title="На весь экран (F)" data-title-ru="На весь экран (F)" data-title-en="Fullscreen (F)" aria-label="На весь экран" data-aria-ru="На весь экран" data-aria-en="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+        <button id="controls" title="Управление и настройки (P)" data-title-ru="Управление и настройки (P)" data-title-en="Controls and settings (P)"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m2 0h1m2 0h1m2 0h1m2 0h1M5 12h1m2 0h1m2 0h1m2 0h1m2 0h1M8 15h8"/></svg><span data-ru="Управление" data-en="Controls">Управление</span></button>
       </nav>
     </header>
     <div id="aim"><i></i></div>
@@ -25,47 +26,47 @@
     <div id="navReadout"></div><div id="lock"></div><div id="record"></div>
     <footer>
       <section>
-        <div class="label"><svg viewBox="0 0 18 18"><path d="m3 13 5-9m-1 9 5-9m-1 9 5-9"/></svg>Velocity</div>
+        <div class="label"><svg viewBox="0 0 18 18"><path d="m3 13 5-9m-1 9 5-9m-1 9 5-9"/></svg><span data-ru="Скорость" data-en="Velocity">Скорость</span></div>
         <div class="value"><span id="speed">0.000</span><em>c</em></div>
         <div class="tape"><div id="throttle"></div></div>
-        <div class="readout"><b></b><span id="assist">Stabilized</span></div>
+        <div class="readout"><b></b><span id="assist">Стабилизирован</span></div>
       </section>
       <div class="central">
         <div id="compass"><div id="ticks"></div><strong></strong></div>
-        <div id="guide"><span><kbd>W</kbd> Thrust</span><span><kbd>Wheel</kbd> Throttle</span><span><kbd>Shift</kbd> Boost</span><span><kbd>C</kbd> Camera</span><span><kbd>N</kbd> Signals</span><span><kbd>H</kbd> HUD</span></div>
+        <div id="guide"><span><kbd>W</kbd> <span data-ru="Тяга" data-en="Thrust">Тяга</span></span><span><kbd data-ru="Колесо" data-en="Wheel">Колесо</kbd> <span data-ru="Скорость" data-en="Throttle">Скорость</span></span><span><kbd>Shift</kbd> <span data-ru="Ускорение" data-en="Boost">Ускорение</span></span><span><kbd>C</kbd> <span data-ru="Камера" data-en="Camera">Камера</span></span><span><kbd>N</kbd> <span data-ru="Сигналы" data-en="Signals">Сигналы</span></span><span><kbd>H</kbd> <span data-ru="Интерфейс" data-en="HUD">Интерфейс</span></span></div>
       </div>
       <section class="end">
-        <div class="label">Distance<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5"/><ellipse cx="10" cy="10" rx="9" ry="2" transform="rotate(-32 10 10)"/></svg></div>
+        <div class="label"><span data-ru="Дистанция" data-en="Distance">Дистанция</span><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="5"/><ellipse cx="10" cy="10" rx="9" ry="2" transform="rotate(-32 10 10)"/></svg></div>
         <div class="value"><span id="range">32.00</span><em>R<sub>s</sub></em></div>
         <div class="tape"><div id="pull"></div></div>
-        <div class="readout">Gravity <span id="gravity">0.004</span> Rₛ/s²</div>
+        <div class="readout"><span data-ru="Гравитация" data-en="Gravity">Гравитация</span> <span id="gravity">0.004</span> Rₛ/s²</div>
       </section>
     </footer>
   </div>
   <dialog id="panel">
-    <div class="panelTop"><h1>Flight controls</h1><button id="close" aria-label="Close">×</button></div>
-    <div class="row"><span>Steer</span><span>Mouse · click to capture</span></div>
-    <div class="row"><span>Thrust / brake</span><span>W / S</span></div>
-    <div class="row"><span>Strafe · roll</span><span>A D &nbsp;·&nbsp; Q E</span></div>
-    <div class="row"><span>Ascend / descend</span><span>Space / Ctrl</span></div>
-    <div class="row"><span>Thrust setting</span><span>Mouse wheel</span></div>
-    <div class="row"><span>Boost · cruise (hold)</span><span>Shift · B</span></div>
-    <div class="row"><span>Orbit · zoom camera</span><span>Right drag · RMB + wheel</span></div>
-    <div class="row"><span>Cycle view</span><span>C</span></div>
-    <div class="row"><span>Stabilizer · orbit assist</span><span>I &nbsp;·&nbsp; O</span></div>
-    <div class="row"><span>Face black hole</span><span>T</span></div>
-    <div class="row"><span>HUD · sound · fullscreen</span><span>H &nbsp;·&nbsp; M &nbsp;·&nbsp; F</span></div>
-    <div class="row"><span>Black hole view 1 / 2</span><span>V</span></div>
-    <div class="row"><span>Signals · approach · scan</span><span>N &nbsp;·&nbsp; J &nbsp;·&nbsp; R</span></div>
-    <div class="row"><span>Fourth axis − / +</span><span>Z / X</span></div>
-    <details id="log"><summary>Expedition log</summary><div id="entries"></div></details>
-    <div class="row"><span>Diagnostics</span><span>G</span></div>
-    <div class="row"><span>Release mouse · pause</span><span>Esc &nbsp;·&nbsp; P</span></div>
+    <div class="panelTop"><h1 data-ru="Управление полётом" data-en="Flight controls">Управление полётом</h1><button id="close" aria-label="Закрыть" data-aria-ru="Закрыть" data-aria-en="Close">×</button></div>
+    <div class="row"><span data-ru="Курс" data-en="Steer">Курс</span><span data-ru="Мышь · клик — захват" data-en="Mouse · click to capture">Мышь · клик — захват</span></div>
+    <div class="row"><span data-ru="Тяга / торможение" data-en="Thrust / brake">Тяга / торможение</span><span>W / S</span></div>
+    <div class="row"><span data-ru="Боковое смещение · крен" data-en="Strafe · roll">Боковое смещение · крен</span><span>A D &nbsp;·&nbsp; Q E</span></div>
+    <div class="row"><span data-ru="Вверх / вниз" data-en="Ascend / descend">Вверх / вниз</span><span data-ru="Пробел / Ctrl" data-en="Space / Ctrl">Пробел / Ctrl</span></div>
+    <div class="row"><span data-ru="Уставка тяги" data-en="Thrust setting">Уставка тяги</span><span data-ru="Колесо мыши" data-en="Mouse wheel">Колесо мыши</span></div>
+    <div class="row"><span data-ru="Ускорение · крейсер (удерживать)" data-en="Boost · cruise (hold)">Ускорение · крейсер (удерживать)</span><span>Shift · B</span></div>
+    <div class="row"><span data-ru="Орбита · зум камеры" data-en="Orbit · zoom camera">Орбита · зум камеры</span><span data-ru="Перетаскивание ПКМ · колесо" data-en="Right drag · RMB + wheel">Перетаскивание ПКМ · колесо</span></div>
+    <div class="row"><span data-ru="Сменить камеру" data-en="Cycle view">Сменить камеру</span><span>C</span></div>
+    <div class="row"><span data-ru="Стабилизатор · помощь орбите" data-en="Stabilizer · orbit assist">Стабилизатор · помощь орбите</span><span>I &nbsp;·&nbsp; O</span></div>
+    <div class="row"><span data-ru="Нос к чёрной дыре" data-en="Face black hole">Нос к чёрной дыре</span><span>T</span></div>
+    <div class="row"><span data-ru="Интерфейс · звук · экран" data-en="HUD · sound · fullscreen">Интерфейс · звук · экран</span><span>H &nbsp;·&nbsp; M &nbsp;·&nbsp; F</span></div>
+    <div class="row"><span data-ru="Вид чёрной дыры 1 / 2" data-en="Black hole view 1 / 2">Вид чёрной дыры 1 / 2</span><span>V</span></div>
+    <div class="row"><span data-ru="Сигналы · подлёт · сканирование" data-en="Signals · approach · scan">Сигналы · подлёт · сканирование</span><span>N &nbsp;·&nbsp; J &nbsp;·&nbsp; R</span></div>
+    <div class="row"><span data-ru="Четвёртая ось − / +" data-en="Fourth axis − / +">Четвёртая ось − / +</span><span>Z / X</span></div>
+    <details id="log"><summary data-ru="Журнал экспедиции" data-en="Expedition log">Журнал экспедиции</summary><div id="entries"></div></details>
+    <div class="row"><span data-ru="Диагностика" data-en="Diagnostics">Диагностика</span><span>G</span></div>
+    <div class="row"><span data-ru="Отпустить мышь · пауза" data-en="Release mouse · pause">Отпустить мышь · пауза</span><span>Esc &nbsp;·&nbsp; P</span></div>
     <hr>
-    <label>Rendering<select id="quality"><option>Adaptive</option><option>Performance</option><option>Balanced</option><option>High</option></select></label>
-    <label>Reduced motion<input type="checkbox" id="reduced"></label>
-    <div class="actions"><button id="reset">Reset flight</button><button id="resume">Resume</button></div>
+    <label><span data-ru="Графика" data-en="Rendering">Графика</span><select id="quality"><option data-ru="Адаптивное" data-en="Adaptive">Адаптивное</option><option data-ru="Производительность" data-en="Performance">Производительность</option><option data-ru="Сбалансированное" data-en="Balanced">Сбалансированное</option><option data-ru="Высокое" data-en="High">Высокое</option></select></label>
+    <label><span data-ru="Меньше движения" data-en="Reduced motion">Меньше движения</span><input type="checkbox" id="reduced"></label>
+    <div class="actions"><button id="reset" data-ru="Сбросить полёт" data-en="Reset flight">Сбросить полёт</button><button id="resume" data-ru="Продолжить" data-en="Resume">Продолжить</button></div>
   </dialog>
-  <div id="loading"><img src="/mark.svg" width="68" alt=""><span>Initializing flight</span></div>
+  <div id="loading"><img src="/mark.svg" width="68" alt=""><span data-ru="Инициализация полёта" data-en="Initializing flight">Инициализация полёта</span></div>
   <script type="module" src="/src/main.ts"></script>
 </body></html>
