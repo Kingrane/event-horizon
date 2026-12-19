@@ -23,7 +23,7 @@ void main(){
 
 export async function makeShip() {
   const loader=new GLTFLoader()
-  const models=await Promise.all(['/kepler.glb','/kepler-far.glb'].map(url=>loader.loadAsync(url)))
+  const models=await Promise.all(['kepler.glb','kepler-far.glb'].map(url=>loader.loadAsync(url)))
   const ship=new T.Group()
   const lod=new T.LOD()
   const left:T.Object3D[]=[], right:T.Object3D[]=[]

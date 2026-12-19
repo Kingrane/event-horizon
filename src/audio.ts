@@ -1,4 +1,4 @@
-import {Vector3} from 'three'
+﻿import {Vector3} from 'three'
 import type { Flight } from './flight.ts'
 import { MASS } from './scale.ts'
 
@@ -212,10 +212,10 @@ export class Sound {
 
   private async loadSamples(a:AudioContext){
     const [sEngine,sBoost,sWarp,sCabin]=await Promise.all([
-      this.loadSample(a,'/audio/engine-idle.mp3'),
-      this.loadSample(a,'/audio/engine-boost.ogg'),
-      this.loadSample(a,'/audio/warp-core.mp3'),
-      this.loadSample(a,'/audio/cabin-hum.mp3'),
+      this.loadSample(a,'audio/engine-idle.mp3'),
+      this.loadSample(a,'audio/engine-boost.ogg'),
+      this.loadSample(a,'audio/warp-core.mp3'),
+      this.loadSample(a,'audio/cabin-hum.mp3'),
     ])
     if(this.context!==a)return
     this.sEngine=sEngine
@@ -223,7 +223,7 @@ export class Sound {
     this.sWarp=sWarp
     this.sCabin=sCabin
     try{
-      const res=await fetch('/audio/thruster-ignite.ogg')
+      const res=await fetch('audio/thruster-ignite.ogg')
       if(!res.ok)return
       const buffer=await a.decodeAudioData(await res.arrayBuffer())
       if(this.context===a)this.thrustBuffer=buffer
@@ -405,16 +405,16 @@ export class Sound {
     }else set(this.pulsarGain.gain,0,.06)
 
     if(this.sEngine){
-      set(this.sEngine.gain.gain,.07+.13*p+.16*b+.04*near,.2)
+      set(this.sEngine.gain.gain,.42+.38*p+.35*b+.12*near,.2)
       set(this.sEngine.rate,.9+.15*p+.34*b+.06*dive,.2)
     }
     if(this.sBoost){
-      set(this.sBoost.gain.gain,.10*b+.05*dive+.03*near,.22)
+      set(this.sBoost.gain.gain,.12*b+.06*dive+.04*near,.22)
       set(this.sBoost.rate,.85+.25*b+.4*dive,.22)
     }
-    if(this.sCabin)set(this.sCabin.gain.gain,.04+.02*g+.015*b,.5)
+    if(this.sCabin)set(this.sCabin.gain.gain,.11+.04*g+.02*b,.5)
     if(this.sWarp){
-      set(this.sWarp.gain.gain,near*.15+dive*.08+(f.world===1?.06*(.5+.5*f.w):0)+(f.world===2?.03:0),.3)
+      set(this.sWarp.gain.gain,near*.45+dive*.25+(f.world===1?.22*(.5+.5*f.w):0)+(f.world===2?.08:0),.3)
       set(this.sWarp.rate,.8+.12*dive+.2*(f.world===1?f.w:0),.3)
     }
     if(b>.35&&!this.thrustOn&&this.thrustBuffer){this.thrustOn=true;this.thrust(a)}
