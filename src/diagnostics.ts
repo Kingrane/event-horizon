@@ -10,7 +10,9 @@ export class Diagnostics {
   private last=0
   private elapsed=0
   private pane=document.createElement('pre')
+  private quick=document.createElement('pre')
   active=false
+  detailed=false
   snapshot={}
   constructor(renderer:WebGLRenderer){
     this.gl=renderer.getContext() as WebGL2RenderingContext
@@ -18,13 +20,20 @@ export class Diagnostics {
     renderer.info.autoReset=false
     this.pane.id='diagnostics'
     this.pane.hidden=true
-    document.getElementById('interface')!.append(this.pane)
+    this.quick.id='quickdiag'
+    this.quick.hidden=true
+    document.getElementById('interface')!.append(this.pane,this.quick)
   }
   toggle(){
     this.active=!this.active
     this.pane.hidden=!this.active
     this.times=[]
     if(!this.active)this.clear()
+  }
+  toggleQuick(){
+    this.detailed=!this.detailed
+    this.quick.hidden=!this.detailed
+    this.last=0
   }
   begin(){
     if(!this.active||!this.ext)return
@@ -48,7 +57,7 @@ export class Diagnostics {
       this.gl.endQuery(this.ext.TIME_ELAPSED_EXT)
       this.waiting.push(this.query);this.query=null
     }
-    if(!this.active)return
+    if(!this.active&&!this.detailed)return
     this.times.push(dt*1000)
     if(this.times.length>240)this.times.shift()
     const now=performance.now()
@@ -61,6 +70,17 @@ export class Diagnostics {
     const gpu=this.elapsed?this.elapsed.toFixed(2)+' ms':'n/a'
     const memory=(bytes/1048576).toFixed(1)
     this.snapshot={mean,calls,triangles,gpu,memory,w,h,chunks,level}
+    if(this.detailed){
+      this.quick.textContent=[
+        'QUICK DIAGNOSTICS   /   F9',
+        'FPS   '+(1000/mean).toFixed(1),
+        'Frame '+mean.toFixed(2)+' ms',
+        'Render '+w+' × '+h+'   '+preset[level],
+        'Draw calls   '+calls,
+        'Polygons   '+triangles.toLocaleString('en-US')
+      ].join('\n')
+    }
+    if(!this.active)return
     this.pane.textContent=[
       'FLIGHT DIAGNOSTICS   /   G',
       (1000/mean).toFixed(1)+' fps   '+mean.toFixed(2)+' ms',
@@ -71,5 +91,5 @@ export class Diagnostics {
       'GPU   '+gpu+'    Targets ~'+memory+' MiB'
     ].join('\n')
   }
-  dispose(){this.clear();this.pane.remove()}
+  dispose(){this.clear();this.pane.remove();this.quick.remove()}
 }

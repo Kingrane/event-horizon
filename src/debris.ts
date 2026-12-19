@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { rocks,random } from './system.ts'
+import { rocks,random,type Orrery } from './system.ts'
 import noise from './noise.glsl?raw'
 
 const vert=`
@@ -71,14 +71,16 @@ export class Debris {
       this.group.add(mesh)
     }
   }
-  update(camera:T.PerspectiveCamera,time:number){
+  update(camera:T.PerspectiveCamera,time:number,system:Orrery){
+    system.moveRocks()
     this.clock.value=time
     this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     for(const batch of this.batches)batch.ids.length=0
     for(let i=0;i<rocks.length;i++){
-      const {p,radius}=rocks[i]
+      const {radius}=rocks[i],p=system.rocks[i]
       const d2=p.distanceToSquared(camera.position)
       if(d2>radius*radius*1700000||!this.frustum.intersectsSphere(this.sphere.set(p,radius*1.18)))continue
+      this.transforms[i].setPosition(p)
       this.batches[i%4+(d2<radius*radius*1024?4:0)].ids.push(i)
     }
     for(const {mesh,ids} of this.batches){

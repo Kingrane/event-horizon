@@ -2,9 +2,12 @@ varying vec2 uv0;
 uniform mat3 frame;
 uniform vec2 plane;
 uniform vec3 eye, pole;
-uniform sampler2D paths, sky;
+uniform sampler2D paths, sky, matter, pathZ;
 uniform float reduced, jump;
 uniform float time, critical, warp, fold, phase, quality, pixels;
+uniform float uStarGain, uRing, uHalo, uBlack, uDensity;
+uniform float uTemp, uBright, uSat, uContrast, uDetail, uTurb, uSpeed, uHot, uGlow, uLegacy;
+uniform vec3 uOuter, uInner;
 vec2 pairAt(int i,int j) {
   return vec2(texelFetch(paths,ivec2(i,j),0).r,texelFetch(paths,ivec2(i+1,j),0).r);
 }
@@ -17,7 +20,7 @@ float inverseR(int i,float fx,float phi){
 vec3 skyColor(vec3 ray) {
   ray.xz=mat2(cos(phase),sin(phase),-sin(phase),cos(phase))*ray.xz;
   vec2 uv=vec2(atan(ray.x,-ray.z)/TAU,asin(clamp(ray.y,-1.,1.))/PI)+.5;
-  return textureLod(sky,uv,max(0.,log2(4096.*plane.x/(PI*pixels))-.48)).rgb;
+  return textureLod(sky,uv,max(0.,log2(4096.*plane.x/(PI*pixels))-.48)).rgb*uStarGain;
 }
 // Fine turbulence already approaches a pixel. Avoid three subpixel octaves
 // per inner-loop evaluation, keeping the large eddies fully resolved.
@@ -28,29 +31,43 @@ float detail(vec3 p) {
   p=p.yzx*2.08+vec3(3.1,-1.7,5.3);
   return n+.13*noise3(p)+.056;
 }
+// Palette matched to the reference: smoky bronze, muted copper, champagne,
+// ivory and warm white, with saturated orange kept to a few hot veins.
+vec3 plasmaPalette(float t){
+  t=clamp(t,0.,1.);
+  vec3 c=mix(vec3(.020,.013,.009),vec3(.086,.046,.029),smoothstep(0.,.14,t));
+  c=mix(c,vec3(.215,.118,.070),smoothstep(.11,.32,t));
+  c=mix(c,vec3(.42,.255,.150),smoothstep(.30,.52,t));
+  c=mix(c,vec3(.70,.44,.27),smoothstep(.50,.70,t));
+  c=mix(c,vec3(.88,.66,.44),smoothstep(.68,.86,t));
+  c=mix(c,vec3(.97,.81,.61),smoothstep(.84,.96,t));
+  c=mix(c,vec3(1.,.94,.86),smoothstep(.95,1.,t));
+  return c;
+}
 // Coordinate along a conical layer, with turbulence dragged in a Keplerian shear.
-vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
+vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
+  float tt=time*uSpeed;
   vec3 v=normalize(pos);
   float vel=dot(normalize(cross(pole,v)),normalize(eye-pos+vec3(1e-8)));
   // Advect short-lived structures at their local orbital velocity. The
   // differential term is periodic to avoid stretching into lines after minutes.
-  float spin=time*.065+sin(time*.24)*(.97*pow(4./r,1.5)-.92);
+  float spin=tt*.065+sin(tt*.24)*(.97*pow(4./r,1.5)-.92);
   float nearGas=1.-smoothstep(.2,4.2,distance(pos,eye));
   float a=atan(v.z,v.x)-spin;
   vec2 d=vec2(cos(a),sin(a));
   vec3 p=vec3(d*r,r*2.4+altitude*.16);
-  float eddy=fbm(p*1.45+vec3(0.,0.,time*.1));
+  float eddy=.5+(fbm(p*1.45+vec3(0.,0.,tt*.1))-.5)*uTurb;
   float ragged=smoothstep(3.35,6.8,r);
   float knots=detail(vec3(d*r*5.7,r*9.+eddy*3.+altitude*.22));
-  float curl=detail(vec3(d*r*2.7+vec2(knots,eddy)*1.8,r*3.4+time*.22));
+  float curl=detail(vec3(d*r*2.7+vec2(knots,eddy)*1.8,r*3.4+tt*.22));
   float fil=r+.22*(curl-.5)*(.37+ragged+nearGas)+(.13+.63*ragged)*(eddy-.5)+ragged*.24*(knots-.5);
   float swirl=noise3(vec3(d*4.,fil*9.));
   float hot=fbm(vec3(d*r*.99,fil*14.+swirl*.78));
   float wisps=noise3(vec3(d*23.,fil*53.+hot*2.));
-  float strands=hot*.51+swirl*.23+wisps*.14+curl*.12;
+  float strands=hot*.51+swirl*.23+(wisps*.14+curl*.12)*uDetail;
   if(nearGas>.01){
     vec3 surface=vec3(d*r,fil*2.);
-    float bubbles=fbm(surface*11.+vec3(curl,eddy,knots)*4.+time*.13);
+    float bubbles=fbm(surface*11.+vec3(curl,eddy,knots)*4.+tt*.13);
     float arcs=detail(surface*59.+bubbles*6.+curl*2.);
     float ridge=exp(-19.*abs(bubbles+.21*arcs-.64));
     strands+=nearGas*(.29*ridge+.36*(arcs-.58)+.59*(bubbles-.55));
@@ -59,18 +76,109 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   float ripples=detail(vec3(d*r*15.,fil*24.+knots*.3));
   float torn=r+1.5*(knots-.5)+.74*(ripples-.5);
   float edge=smoothstep(2.96,3.61,r)*(1.-smoothstep(5.15,7.77,torn));
-  edge+=(.021+.155*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.));
+  edge+=(.021+.155*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.))*uDensity;
   float emission=exp2((strands-.48)*8.2+(eddy-.48)*4.7+ragged*((knots-.5)*8.+(ripples-.51)*8.));
   float doppler=pow(1.+vel*.68/sqrt(r),2.65);
   float heat=pow(3.3/r,2.18)*doppler*(1.-nearGas*.45);
   heat*=.86+.25*smoothstep(3.,4.7,r);
   float temp=clamp(sqrt(heat)*1.14+.24*(strands-.5)-.16*ragged,0.,1.);
-  vec3 tint=mix(vec3(1.,.135,.018),vec3(1.,.49,.21),smoothstep(.12,.56,temp));
-  tint=mix(tint,vec3(1.,.84,.69),smoothstep(.53,1.,temp));
+  temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
+  vec3 tint=plasmaPalette(temp);
   float alpha=clamp(edge*(.24+min(emission,2.)*.71)*(1.-altitude*altitude*.7),0.,1.);
-  vec3 embers=vec3(1.,.275,.032)*ragged*pow(max(0.,1.-abs(ripples-.57)*8.),3.);
-  vec3 radiance=tint*heat*min(emission,6.)*1.22+embers;
-  radiance+=vec3(.89,.39,.09)*max(0.,curl-.45)*edge*1.2;
+  vec3 embers=vec3(.95,.36,.08)*ragged*pow(max(0.,1.-abs(ripples-.57)*8.),3.)*uHot;
+  vec3 radiance=tint*heat*min(emission,6.)*1.18+embers*.36;
+  radiance+=vec3(.85,.45,.13)*max(0.,curl-.45)*edge*.9;
+  float grainHeat=clamp(.24+1.6*strands+.6*(curl-.52),.28,1.25);
+  radiance*=grainHeat*vec3(.94,.83,.72);
+  radiance*=uGlow;
+  float lum=dot(radiance,vec3(.299,.587,.114));
+  radiance=mix(vec3(lum),radiance,uSat);
+  radiance=pow(max(radiance,vec3(0.)),vec3(max(.01,uContrast)));
+  radiance*=uBright;
+  radiance/=1.+.155*radiance.r;
+  alpha=max(alpha,.82*edge);
+  return vec4(radiance,alpha);
+}
+// Fibre-driven plasma: hundreds of thin luminous filaments stretched along the
+// shear, over dark smoky bronze clumps and a hot ivory inner flow.
+vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
+  if(uLegacy>.5) return plasmaLegacy(pos,r,altitude,grainSize);
+  float tt=time*uSpeed;
+  vec3 v=normalize(pos);
+  float vel=dot(normalize(cross(pole,v)),normalize(eye-pos+vec3(1e-8)));
+  float spin=tt*.04+sin(tt*.18)*(.97*pow(4./r,1.5)-.92);
+  float nearGas=1.-smoothstep(.2,4.2,distance(pos,eye));
+  float a=atan(v.z,v.x)-spin;
+  vec2 d=vec2(cos(a),sin(a));
+  float ragged=smoothstep(3.3,6.8,r);
+  // Large eddies, cloud field and radial warp of the filament sheets.
+  float eddy=.5+(detail(vec3(d*r,r*2.2+altitude*.16)+vec3(0.,0.,tt*.06))-.5)*uTurb;
+  float cloud=detail(vec3(d*(r*.72)+vec2(0.,eddy*.4),r*1.55+tt*.014));
+  float warpA=noise3(vec3(d*2.4,r*2.2+tt*.04));
+  float warpB=noise3(vec3(d*5.4+vec2(eddy,warpA)*1.6,r*4.8-tt*.06));
+  float fil=r+(.28+.5*ragged)*(eddy-.5)+.24*(warpA-.5)+.12*(warpB-.5);
+  // Anisotropic ridge noise: high radial frequency, low azimuthal frequency.
+  float n0=noise3(vec3(d*2.2,fil*8.0+tt*.018));
+  float n1=noise3(vec3(d*4.0,fil*18.+tt*.026));
+  float n2=noise3(vec3(d*6.8+vec2(eddy,warpA)*1.6,fil*35.-tt*.045));
+  float n3=noise3(vec3(d*11.+vec2(warpB,eddy)*2.4,fil*67.+tt*.06));
+  float f0=pow(max(0.,1.-abs(n0*2.-1.)),4.);
+  float f1=pow(max(0.,1.-abs(n1*2.-1.)),10.);
+  float f2=pow(max(0.,1.-abs(n2*2.-1.)),15.);
+  float f3=pow(max(0.,1.-abs(n3*2.-1.)),20.);
+  // Fine threads thin out toward the outer and front clouds.
+  // Fine threads thin out toward the outer and front clouds and stay dim so
+  // the bright inner flow reads as ivory against bronze smoke.
+  float outerFade=1.-.78*smoothstep(6.2,10.,r);
+  float fibers=f0*.42+(f1*.52+f2*.34+f3*.20)*uDetail*outerFade;
+  float strands=.24+fibers*.40+.22*(eddy*.6+warpA*.4-.5);
+  // Dark smoky clumps dominate the outer disk and the front of the flow.
+  float cval=cloud+.18*(eddy-.5)+.08*(warpB-.5);
+  float clump=smoothstep(.36,.56,cval);
+  clump*=smoothstep(3.15,4.2,r)*(1.-.30*smoothstep(10.5,15.,r))*(.66+.34*smoothstep(-.4,.6,altitude));
+  clump=min(clump,.96)*uDensity;
+  float dense=1.-.90*clump;
+  // Broad luminous halo from the inner plasma wraps the upper and lower arcs,
+  // like the reference's soft, billowing glow instead of an isolated wire ring.
+  float arcWidth=.55+.55*eddy+.35*warpA;
+  float arcGlow=exp(-max(0.,r-2.95)/max(.35,arcWidth))*(.55+.45*smoothstep(.15,.5,eddy));
+  arcGlow*=1.+.55*(noise3(vec3(d*3.,fil*3.+tt*.03))-.5);
+  float emission=exp2((strands-.5)*7.8+(eddy-.5)*3.2+ragged*(warpB-.5)*3.2)*dense+arcGlow*.45;
+  if(nearGas>.01){
+    float g=detail(vec3(d*r*1.5,fil*2.2+tt*.045)+vec3(eddy,warpA,cloud)*1.2);
+    strands+=nearGas*.12*(g-.5);
+    emission*=1.+nearGas*.3*(g-.5);
+  }
+  strands=mix(strands,.5,.45*smoothstep(.03,.24,grainSize));
+  float doppler=pow(1.+vel*.44/sqrt(r),2.1);
+  float heat=pow(3.3/r,2.15)*doppler*(1.-nearGas*.4);
+  heat*=.86+.25*smoothstep(3.,4.7,r);
+  float baseT=pow(clamp(3.3/r,0.,1.),1.0);
+  float temp=clamp(baseT*1.22+.38*(strands-.5)+.18*(eddy-.5)-.46*clump+.12*(f0-.2),0.,1.);
+  temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
+  vec3 paint=plasmaPalette(temp)*mix(uOuter,uInner,smoothstep(0.,1.,temp));
+  float edge=smoothstep(2.96,3.61,r)*(1.-smoothstep(5.15,7.77,r+.85*(warpB-.5)+.5*(warpA-.5)));
+  edge+=(.021+.155*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.))*uDensity;
+  float thickness=1.-altitude*altitude*.7;
+  float alpha=clamp(edge*thickness*(.10+.28*min(emission,2.)+.24*fibers+.58*clump),0.,1.);
+  vec3 radiance=paint*heat*min(emission,6.)*1.55;
+  // Dim bronze body of the dark clouds, with a little self-emission.
+  radiance=mix(radiance,paint*.09*heat+vec3(.008,.005,.003),clump*.9);
+  // Glowing orange rims where dark clouds meet the hot flow.
+  float rim=exp(-pow((cval-.47)/.075,2.));
+  radiance+=vec3(1.,.38,.07)*rim*edge*(.35+.65*smoothstep(.3,.7,eddy))*uHot*1.1;
+  // Sparse hot orange veins between the clumps.
+  float nv=noise3(vec3(d*3.5,fil*12.+tt*.05));
+  float vein=pow(max(0.,1.-abs(nv-.5)*8.5),7.);
+  vein*=smoothstep(.44,.72,eddy)*(.3+.7*ragged)*uHot;
+  radiance+=vec3(.98,.32,.05)*vein*edge*(.2+.5*clump)*1.05;
+  radiance*=uGlow;
+  float lum=dot(radiance,vec3(.299,.587,.114));
+  radiance=mix(vec3(lum),radiance,uSat);
+  radiance=pow(max(radiance,vec3(0.)),vec3(max(.01,uContrast)));
+  radiance*=uBright;
+  radiance/=1.+.155*radiance.r;
+  alpha=max(alpha,edge*thickness*(.85*clump+.05));
   return vec4(radiance,alpha);
 }
 #include <beyond>
@@ -110,6 +218,13 @@ void main(){
     }
     c/=mix(15.,10.5,warp);
   }
+  // Finite sources and plasma share a monotone polar path coordinate.
+  // The range term disambiguates radial rays (constant phi).
+  vec2 pick=.5+.5*uv/plane;
+  float objectDepth=texture2D(pathZ,pick).x*4.;
+  vec4 body=texture2D(matter,pick);
+  if(q<critical && objectDepth>1.55){body=vec4(0.);objectDepth=4.;}
+  float until=body.a>.998?objectDepth:9.;
   float px=2.*plane.x/pixels;
   float gap=abs(q-critical);
   float aa=max(px,.00034);
@@ -119,6 +234,7 @@ void main(){
   float h=max(.00001,length(vec2(h0,h1)));
   float crossPhi=mod(atan(-h0,h1),PI);
   float halfHeight=asin(min(.98,.008/h));
+  c=c*(1.-body.a)+body.rgb;
   float transmission=1.;
   vec3 light=vec3(0.);
   // Near the observer the layer separation is small enough that the
@@ -133,7 +249,7 @@ void main(){
     vec3 at=eye+ray*depth;
     float density=1.-smoothstep(.002,.021,abs(dot(at,pole))/length(eye));
     float opacity=local*density*(1.-smoothstep(1.7,3.,depth));
-    if(opacity>.01&&length(at)>2.94){
+    if(opacity>.01&&length(at)>2.94&&atan(length(cross(at,origin)),dot(at,origin))+depth*.0001<until){
       vec4 front=plasma(at,length(at),0.,px*depth);
       float a=front.a*opacity*.83;
       light=front.rgb*a;
@@ -153,6 +269,7 @@ void main(){
       if(inv<.0666||inv>.343) continue;
       float r=1./inv;
       vec3 pos=(origin*cos(phi)+side*sin(phi))*r;
+      if(phi+distance(pos,eye)*.0001>=until)break;
       vec4 layer=plasma(pos,r,z,px*distance(pos,eye));
       float a=1.-pow(max(.0001,1.-layer.a),2.3/float(count));
       light+=layer.rgb*(transmission*a);
@@ -162,12 +279,18 @@ void main(){
   // The unresolved higher-order images concentrate at the critical impact parameter.
   float fine=abs(q-critical*(1.+.0017));
   float ring=exp(-gap/max(.00049,aa*.5))*min(1.,.00164/aa);
-  ring+=.24*exp(-fine/max(.00022,aa*.43))*smoothstep(.13,.41,critical);
-  float halo=exp(-gap/(critical*.056));
+  ring+=.10*exp(-fine/max(.00022,aa*.43))*smoothstep(.13,.41,critical);
+  float halo=exp(-gap/(critical*.062));
   float visible=1.-smoothstep(1.55,2.9,length(eye));
-  c=c*transmission+light+vec3(1.,.726,.46)*(ring*3.1+halo*.056)*(transmission)*(1.-visible);
-  c+=vec3(.65,.26,.095)*exp(-gap/(.33*critical))*.002;
-  c+=vec3(.95,.55,.3)*.035*exp(-gap/(.145*critical))*transmission;
+  vec3 milk=vec3(1.,.95,.84);
+  float core=smoothstep(0.,.42,ratio);
+  c*=mix(1.,1.-.55*uBlack,core);
+  c=c*transmission+light+vec3(.98,.88,.72)*halo*.055*uHalo*transmission*(1.-body.a)*(1.-visible);
+  c+=milk*ring*.18*uRing*transmission*(1.-body.a)*(1.-visible);
+  if(uBlack>0.){
+    float core=smoothstep(0.,.6,ratio);
+    c*=1.-uBlack*(1.-core)*.85;
+  }
   if(fold>0.)c=mix(c,passage(uv,0.),fold);
   gl_FragColor=vec4(c,1.);
 }

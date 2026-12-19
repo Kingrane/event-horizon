@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { giant, ember } from './system.ts'
 import { Continuum } from './continuum.ts'
 import { Objects } from './objects.ts'
 import beyond from './beyond.glsl?raw'
@@ -7,6 +6,8 @@ import { Diagnostics } from './diagnostics.ts'
 import { StarField,makeWorld } from './world.ts'
 import { Lens } from './lens.ts'
 import { makeShip } from './engine.ts'
+import { geodesicScale } from './projection.ts'
+import { MASS } from './scale.ts'
 import { Flight, normal, forward, right, up } from './flight.ts'
 import noise from './noise.glsl?raw'
 import sky from './sky.glsl?raw'
@@ -99,7 +100,7 @@ export class Rig {
     cam.up.copy(up).applyQuaternion(rot)
     cam.lookAt(0,0,0)
     const framed=this.mode===0 && !this.drag ? .21 : this.mode===3?.09:0
-    this.framing=M.damp(this.framing,framed+(this.mode===0&&!this.drag?.041*(1-M.smoothstep(f.p.length(),8,25)):0),10,dt)
+    this.framing=M.damp(this.framing,framed+(this.mode===0&&!this.drag?.041*(1-M.smoothstep(f.p.length(),8*MASS,25*MASS)):0),10,dt)
     const lift=this.framing*(1-.65*Math.sin(Math.PI*t/f.crossing))
     cam.rotateX(Math.atan(2*lift*Math.tan(cam.fov*Math.PI/360)))
     cam.rotateZ(f.bank*.25*move)
@@ -115,6 +116,19 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const rt=(w=1,h=1,depth=false)=>new T.WebGLRenderTarget(w,h,{type:half,depthBuffer:depth})
   const scene=new T.Scene(), rig=new Rig(), cam=rig.camera
   const diagnostics=new Diagnostics(gpu)
+  // Two looks share the same reference palette. View 1 keeps the original
+  // plasma structure (with the slower flow from the custom preset); view 2
+  // uses the fibre plasma. The palette is baked in and cannot drift.
+  const VIEWS=[
+    null,
+    {legacy:1,speed:.53,temp:.5,sat:1,bright:1,contrast:1,glow:1,hot:1,detail:1,turb:1,
+      ring:1,halo:1,black:0,density:1,stars:1,ambient:1,reflect:1,
+      exposure:1,bloom:1,bloomThr:0,contrastP:1,satP:1,gamma:2.2},
+    {legacy:0,speed:1,temp:.5,sat:.94,bright:1,contrast:1,glow:1,hot:1,detail:1,turb:1,
+      ring:1,halo:1,black:.35,density:1,stars:.72,ambient:1,reflect:1,
+      exposure:1.07,bloom:1.25,bloomThr:0,contrastP:1,satP:1,gamma:2.2}
+  ]
+  let bhView=1
   const [{ship,animate,patina},{grain,environment,tilt}]=await Promise.all([makeShip(),makeWorld()])
   scene.environment=environment
   scene.environmentRotation.copy(tilt)
@@ -129,10 +143,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const ambient=new T.HemisphereLight(0xd6e3ff,0x55567c,.86)
   const bounce=new T.DirectionalLight()
   scene.add(sun,rim,ambient,bounce)
-  const objects=new Objects(grain,environment)
-  const continuum=new Continuum(grain,ship)
   const lens=new Lens()
+  const objects=new Objects(grain,environment,lens)
+  const continuum=new Continuum(grain,ship)
   const main=rt(1,1,true), bloom=Array.from({length:6},()=>rt())
+  const bodies=rt(1,1,true)
+  bodies.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType)
+  bodies.texture.minFilter=bodies.texture.magFilter=T.NearestFilter
   const stars=new StarField(rt)
   const background=pass(noise+sky,{grain})
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),background)
@@ -142,11 +159,29 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     quad.material=material;gpu.setRenderTarget(target);gpu.render(quad,flat)
   }
   draw(stars.low,background)
-  const skyMat=pass(noise+space.replace('#include <beyond>',beyond),{jump:0,reduced:0,frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
-    paths:lens.map,sky:stars.texture,time:0,critical:0,warp:0,fold:0,phase:0,quality:4,pixels:1,grain})
+  const skyMat=pass(noise+space.replace('#include <beyond>',beyond),{matter:bodies.texture,pathZ:bodies.depthTexture,jump:0,reduced:0,frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
+    paths:lens.map,sky:stars.texture,time:0,critical:0,warp:0,fold:0,phase:0,quality:4,pixels:1,grain,
+    uStarGain:1,uRing:1,uHalo:1,uBlack:0,uDensity:1,uTemp:.5,uBright:1,uSat:1,uContrast:1,uDetail:1,uTurb:1,uSpeed:1,uHot:1,uGlow:1,uLegacy:0,
+    uOuter:new T.Color(1,.135,.018),uInner:new T.Color(1,.49,.21)})
   const blurMat=pass(blur,{source:null,stepSize:new T.Vector2()})
   const finalMat=pass(post,{hdr:main.texture,pixel:new T.Vector2(),flash:0,
+    uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,
     ...Object.fromEntries(bloom.map((v,i)=>['b'+i,v.texture]))})
+  function applyView(){
+    const s=VIEWS[bhView]!,u=skyMat.uniforms,p=finalMat.uniforms
+    geodesicScale.value=MASS
+    u.uStarGain.value=s.stars
+    u.uRing.value=s.ring;u.uHalo.value=s.halo
+    u.uBlack.value=s.black;u.uDensity.value=s.density
+    u.uTemp.value=s.temp;u.uBright.value=s.bright;u.uSat.value=s.sat
+    u.uContrast.value=s.contrast;u.uDetail.value=s.detail;u.uTurb.value=s.turb
+    u.uSpeed.value=s.speed;u.uHot.value=s.hot;u.uGlow.value=s.glow;u.uLegacy.value=s.legacy
+    p.uExposure.value=s.exposure;p.uBloom.value=s.bloom;p.uBloomThr.value=s.bloomThr
+    p.uContrast.value=s.contrastP;p.uSat.value=s.satP;p.uGamma.value=s.gamma
+    ambient.intensity=.86*s.ambient
+  }
+  function setView(n:number){bhView=n;applyView()}
+  applyView()
   let scale=1,quality=0
   function resize(s=scale){
     scale=s
@@ -157,6 +192,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     cam.aspect=w/h
     cam.updateProjectionMatrix()
     main.setSize(rw,rh)
+    bodies.setSize(rw,rh)
     bloom.forEach((v,i)=>v.setSize(Math.max(1,rw>>(i+1)),Math.max(1,rh>>(i+1))))
     finalMat.uniforms.pixel.value.set(1/rw,1/rh)
     skyMat.uniforms.pixels.value=rw
@@ -166,9 +202,11 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const handleResize=()=>resize()
   window.addEventListener('resize',handleResize)
   let elapsed=0,frames=0
+  const worldEye=new V()
   function render(f:Flight,time:number,dt:number,keys:Set<string>){
     gpu.info.reset()
     diagnostics.begin()
+    applyView()
     stars.advance(rt=>draw(rt,background))
     skyMat.uniforms.sky.value=stars.texture
     const t=f.transit
@@ -177,19 +215,21 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     animate(time,f.engine,f.boost)
     const u=skyMat.uniforms
     const eye=u.eye.value as T.Vector3
-    eye.copy(f.p).addScaledVector(cam.position,.00018)
-    if(!f.world&&!t)lens.update(eye.length())
-    const descent=1-M.smoothstep(f.p.length(),1.1,10)
+    worldEye.copy(f.p).addScaledVector(cam.position,f.world?.00018:.0000036)
+    eye.copy(worldEye).multiplyScalar(f.world===0?1/MASS:1)
+    if(!f.world&&!t)lens.update(worldEye.length()/MASS)
+    const unit=f.p.length()/MASS
+    const descent=1-M.smoothstep(unit,1.1,10)
     const phase=f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
     sun.position.copy(dir).addScaledVector(disk,.63).normalize().multiplyScalar(24)
-    sun.intensity=2.36+9/Math.max(2.4,f.p.length())+descent*3
+    sun.intensity=2.36+9/Math.max(2.4,unit)+descent*3
     rim.position.copy(dir).addScaledVector(disk,-.82).addScaledVector(right,.6).multiplyScalar(22)
     rim.intensity=1.45+descent*3
     ship.visible=cam.position.length()<3500
-    scene.environmentIntensity=.24+Math.min(.8,5/f.p.length())
+    scene.environmentIntensity=(.24+Math.min(.8,5/unit))*VIEWS[bhView]!.reflect
     scene.environmentRotation.y=time*.056
     scene.environmentRotation.z=tilt.z-phase*.63
     sun.color.setHex(phase?0x9fe5ff:0xffd5a5)
@@ -199,7 +239,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     u.time.value=time;u.warp.value=rig.reduced?0:f.boost;u.critical.value=lens.angle
     u.jump.value=t
     u.reduced.value=+rig.reduced
-    u.fold.value=!phase?(1-M.smoothstep(f.p.length(),1.01,2.32))*.83:0
+    u.fold.value=!phase?(1-M.smoothstep(unit,1.01,2.32))*.83:0
     u.phase.value=phase
     const peak=t ? Math.exp(-((t-f.crossing)**2)*9) : Math.exp(-(f.sinceJump**2)*9)
     finalMat.uniforms.flash.value=peak*(rig.reduced?.12:2.6)
@@ -212,31 +252,39 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       sun.intensity=3.1+Math.sin(time*2.8)
       rim.intensity=1.6
     }else if(!phase){
-      const diskHeight=disk.dot(f.p)
-      const proximity=(1-M.smoothstep(Math.abs(diskHeight),.05,1.4))*(1-M.smoothstep(f.p.length(),6,11))
+      const diskHeight=disk.dot(f.p)/MASS
+      const proximity=(1-M.smoothstep(Math.abs(diskHeight),.05,1.4))*(1-M.smoothstep(unit,6,11))
       sun.position.copy(dir).addScaledVector(disk,.59*(1.-proximity)-Math.tanh(diskHeight*5)*proximity).normalize().multiplyScalar(23)
       sun.intensity+=proximity*(.7+.36*Math.sin(time*3.1))
       rim.color.setHex(0xffcb91)
-      scene.environmentIntensity+=proximity*.45
+      scene.environmentIntensity+=proximity*.45*VIEWS[bhView]!.reflect
+      const giant=f.system.bodies[1].p,ember=f.system.bodies[2].p
       const hot=f.p.distanceTo(ember),cold=f.p.distanceTo(giant)
       const lava=hot<cold*.5
       bounce.position.copy(lava?ember:giant).sub(f.p)
       bounce.color.setHex(lava?0xff5423:0x9fcfff)
-      bounce.intensity=lava?Math.min(5.,29/(hot*hot)):Math.min(2.,86/(cold*cold))
+      bounce.intensity=lava?Math.min(5.,29/(hot*hot)):Math.min(2.,720/(cold*cold))
       const eclipse=Math.max(0,bounce.position.normalize().dot(dir))
       sun.intensity*=1-.88*M.smoothstep(eclipse,.88,1.)*M.clamp(bounce.intensity,0,1)
     }else{
       rim.color.setHex(0x89bbff)
       sun.intensity*=1+.22*Math.sin(time*6.)
     }
+    if(!phase){
+      gpu.setRenderTarget(bodies)
+      gpu.setClearColor(0,0)
+      gpu.clear()
+      if(!t){geodesicScale.value=MASS;objects.draw(gpu,cam,worldEye,0,f.clock,lens.angle,f.system)}
+    }
     draw(main,skyMat)
     gpu.clearDepth()
     if(!t&&phase===1){
-      continuum.draw(gpu,cam,eye,f,time,rig.reduced)
+      continuum.draw(gpu,cam,worldEye,f,time,rig.reduced)
       gpu.clearDepth()
     }
-    if(!t&&phase!==1){
-      objects.draw(gpu,cam,eye,phase,f.clock,lens.angle)
+    if(!t&&phase===2){
+      geodesicScale.value=1
+      objects.draw(gpu,cam,worldEye,phase,f.clock,lens.angle,f.system)
       gpu.clearDepth()
     }
     gpu.render(scene,cam)
@@ -249,7 +297,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
     draw(null,finalMat)
     const bpp=half===T.HalfFloatType?8:4
-    const targetBytes=(main.width*main.height*(bpp*4/3+4)+4096*2048*bpp*4/3+1024*1024*8)
+    const targetBytes=(main.width*main.height*(bpp*7/3+8)+4096*2048*bpp*4/3+1024*1024*8)
     diagnostics.end(gpu,dt,main.width,main.height,quality,stars.complete,targetBytes)
     if(!quality && !document.hidden && dt>0 && dt<.2) {
       elapsed+=dt;frames++
@@ -271,8 +319,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
     })
     for(const res of resources)res.dispose()
-    for(const res of [quad.geometry,main,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
+    for(const res of [quad.geometry,main,bodies,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
       background,skyMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
-  return {rig,render,dispose,diagnostics,setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}
+  return {rig,render,dispose,diagnostics,bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}
 }

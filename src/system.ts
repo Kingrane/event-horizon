@@ -6,17 +6,17 @@ export type Site={
 function site(id:string,name:string,p:V,radius:number,stop:number,log:string,w=0):Site{
   return {id,name,p,radius,stop,log,w}
 }
-export const giant=new V(-28,6,-20), ember=new V(14.5,-4.7,17.4), station=new V(8,3.8,13.4)
+export const giant=new V(-94,23,-168), ember=new V(43,-8,-14), station=new V(56,13,16)
 export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
 export const sites:Site[][]=[
  [
   site('relay','Kestrel  ·  Silent station',station,.53,1.48,'Last transmission, day 143. “We lost Orpheus inside the shadow. Her clock is still ticking.”'),
-  site('giant','Lyra  ·  Ring system',giant,3.8,11,'A repeating pulse in the ring shadows. The intervals match Orpheus’ missing flight recorder.'),
+  site('giant','Lyra  ·  Ring system',giant,12,36,'A repeating pulse in the ring shadows. The intervals match Orpheus’ missing flight recorder.'),
   site('ember','Cinder  ·  Tidal fracture',ember,1.23,3.4,'The planet is coming apart. Fragments of a survey probe are transmitting from inside the magma stream.'),
-  site('belt','The Drift  ·  Debris belt',new V(12,-7,16),0,1.4,'A recorder lodged in a nickel boulder. “The signal returns before we send it. Follow the gold thread.”')
+  site('belt','The Drift  ·  Debris belt',new V(64,-17,84),0,1.4,'A recorder lodged in a nickel boulder. “The signal returns before we send it. Follow the gold thread.”')
  ],
  [
-  site('gate','Aperture  ·  Exit',exit,0,0,'A hole in the lattice. The pulse is strongest at W +1.00. Fly through the spherical shell.',1),
+  site('gate','Aperture  ·  Exit',exit,0,0,'A hole in the lattice. The signal reaches every time slice. Fly through the opening at any W.',1),
   site('memory','Orpheus  ·  Echo',new V(-5,1,-9),0,2.4,'“We were not following a beacon. We were following you.” The timestamp is tomorrow.',-.45)
  ],
  [
@@ -34,33 +34,57 @@ export const rocks:Rock[]=[]
 for(let i=0;i<610;i++){
   const arc=i<190
   const angle=arc?.65+(rng()-.5)*.51:rng()*Math.PI*2
-  const r=20.25+(rng()-.5)*(arc?3.7:2.6)
-  const p=new V(Math.sin(angle)*r,-7+(rng()-.5)*(arc?2.45:1.55),Math.cos(angle)*r)
+  const r=105.6+(rng()-.5)*(arc?7.2:4.6)
+  const p=new V(Math.sin(angle)*r,-17+(rng()-.5)*(arc?2.45:1.55),Math.cos(angle)*r)
   if(p.distanceTo(sites[0][3].p)<.65)continue
-  rocks.push({p,radius:.012+Math.pow(rng(),4)*.179,seed:rng(),heat:0})
+  rocks.push({p,radius:.024+Math.pow(rng(),4)*.31,seed:rng(),heat:0})
 }
 for(let i=0;i<190;i++){
   const t=rng(), q=t*3.1
-  const p=ember.clone().multiplyScalar(.89-t*.55)
-  p.x-=1.7*Math.sin(q)+.4*(rng()-.5)
+  const p=ember.clone().multiplyScalar(.971-t*.59)
+  p.x-=3.7*Math.sin(q)+.4*(rng()-.5)
   p.z+=t*t*4.7+.49*(rng()-.5)
   p.y+=.5*(rng()-.5)
   rocks.push({p,radius:.014+rng()**4*.155*(1.-t),seed:rng(),heat:1.-t*.8})
 }
-export const moons=[{r:.43,d:6.5,t:.55},{r:.29,d:8.6,t:3.74},{r:.18,d:9.75,t:1.2}]
-export function moonPosition(m:typeof moons[number],time:number,to:V){
+export const moons=[{r:1.36,d:20.55,t:.55},{r:.92,d:27.18,t:3.74},{r:.57,d:30.81,t:1.2}]
+export function moonPosition(m:typeof moons[number],time:number,to:V,center=giant){
   const a=m.t+time*.028*(7/m.d)**1.5
-  return to.set(m.d*Math.cos(a),.28*m.d*Math.cos(a)+.21*m.d*Math.sin(a),m.d*Math.sin(a)).add(giant)
+  return to.set(m.d*Math.cos(a),.28*m.d*Math.cos(a)+.21*m.d*Math.sin(a),m.d*Math.sin(a)).add(center)
+}
+const north=new V(0,1,0)
+const speeds=[.00067,.000082,.00118,.00024]
+export class Orrery {
+  readonly bodies=sites[0].map(site=>({...site,p:site.p.clone(),velocity:new V()}))
+  readonly rocks=rocks.map(r=>r.p.clone())
+  time=0
+  at(t:number){
+    this.time=t
+    for(let i=0;i<4;i++){
+      const body=this.bodies[i]
+      body.p.copy(sites[0][i].p).applyAxisAngle(north,t*speeds[i])
+      body.velocity.crossVectors(north,body.p).multiplyScalar(speeds[i])
+    }
+  }
+  get streamAngle(){return speeds[2]*this.time}
+  moveRocks(){
+    const a=this.streamAngle,b=this.time*speeds[3]
+    const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b)
+    for(let i=0;i<rocks.length;i++){
+      const {p,heat}=rocks[i], c=heat?ca:cb,s=heat?sa:sb
+      this.rocks[i].set(p.x*c+p.z*s,p.y,p.z*c-p.x*s)
+    }
+  }
 }
 const delta=new V(),moon=new V()
-export function resolveContacts(p:V,v:V,world:number,time:number){
-  // One simulation tick spans at most .10 units. Also check the swept segment
+export function resolveContacts(p:V,v:V,world:number,time:number,system?:Orrery){
+  // One simulation tick spans at most .27 units. Also check the swept segment
   // so a small rock cannot be skipped at boost speed.
   const speed=v.lengthSq()
   function hit(at:V,r:number){
     delta.subVectors(p,at)
-    const limit=r+.016
-    if(delta.lengthSq()>(limit+.11)**2)return
+    const limit=r+(world===0?.002:.016)
+    if(delta.lengthSq()>(limit+.28)**2)return
     if(speed>0){
       const dot=delta.dot(v)
       const discriminant=dot*dot-speed*(delta.lengthSq()-limit*limit)
@@ -76,8 +100,13 @@ export function resolveContacts(p:V,v:V,world:number,time:number){
     v.addScaledVector(delta,-1.14*Math.min(0,v.dot(delta)))
     v.multiplyScalar(.62)
   }
-  for(const body of sites[world])if(body.radius)hit(body.p,body.radius)
+  const targets=world===0&&system?system.bodies:sites[world]
+  for(const body of targets)if(body.radius)hit(body.p,body.radius)
   if(world!==0)return
-  if(p.distanceToSquared(giant)<130)for(const m of moons)hit(moonPosition(m,time,moon),m.r)
-  if(p.y<-.9)for(const rock of rocks)hit(rock.p,rock.radius)
+  const center=targets[1].p
+  if(p.distanceToSquared(center)<1200)for(const m of moons)hit(moonPosition(m,time,moon,center),m.r)
+  if(p.y<-.9 && p.y>-20){
+    system?.moveRocks()
+    for(let i=0;i<rocks.length;i++)hit(system?.rocks[i]??rocks[i].p,rocks[i].radius)
+  }
 }

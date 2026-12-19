@@ -1,8 +1,10 @@
 import * as T from 'three'
 import noise from './noise.glsl?raw'
 import planet from './planet.glsl?raw'
+import { bendGeometry } from './projection.ts'
+import type { Lens } from './lens.ts'
 import { Debris } from './debris.ts'
-import { sites, giant, station, ember, ice, moonPosition, moons } from './system.ts'
+import { sites, giant, station, ember, ice, moonPosition, moons,type Orrery } from './system.ts'
 const V=T.Vector3
 const vertexShader=`
 varying vec3 localP;
@@ -21,6 +23,7 @@ void main(){
   vec3 c=mix(vec3(.18,.16,.145),vec3(.85,.706,.48),bands);
   float facing=dot(localP,sunDir);
   if(facing<0.)c*=.09+.91*smoothstep(.96,1.03,length(localP-facing*sunDir));
+  if(a<.012)discard;
   gl_FragColor=vec4(c*.62,.81*a);
 }`
 const axis=new V(-.25,1,-.32).normalize()
@@ -103,17 +106,20 @@ function outpost(beacon=false){
 }
 export class Objects {
   scene=new T.Scene()
-  camera=new T.PerspectiveCamera(49,1,.001,560)
+  camera=new T.PerspectiveCamera(49,1,.001,4800)
   private primary=new T.Group()
   private beyond=new T.Group()
   private debris:Debris
+  private planets:T.Mesh[]=[]
+  private stream:T.LineSegments
   private satellites:T.Mesh[]=[]
-  private relay=outpost()
+  readonly relay=outpost()
   private refuge=outpost(true)
   private now={value:0}
   private light=new T.DirectionalLight(0xffdfbe,3.8)
   private occluder=new T.Mesh(new T.SphereGeometry(1,48,32),new T.MeshBasicMaterial({colorWrite:false}))
-  constructor(grain:T.Texture,environment:T.Texture){
+  private edge:{value:number}
+  constructor(grain:T.Texture,environment:T.Texture,lens:Lens){
     const surface=(p:T.Vector3,r:number,kind:number)=>{
       const sunDir=p.clone().negate().normalize()
       const m=new T.ShaderMaterial({vertexShader,fragmentShader:'uniform mat4 modelMatrix;\n'+noise+planet,
@@ -123,11 +129,11 @@ export class Objects {
       mesh.position.copy(p);mesh.scale.setScalar(r)
       return mesh
     }
-    const gas=surface(giant,3.8,0)
+    const gas=surface(giant,12,0)
     const ring=new T.Mesh(new T.RingGeometry(1.22,2.27,224).rotateX(-Math.PI/2)
       .applyQuaternion(new T.Quaternion().setFromUnitVectors(new V(0,1,0),axis)),
       new T.ShaderMaterial({vertexShader,fragmentShader:noise+rings,transparent:true,side:T.DoubleSide,
-        depthWrite:false,uniforms:{grain:{value:grain},sunDir:{value:giant.clone().negate().normalize()}}}))
+        depthWrite:true,uniforms:{grain:{value:grain},sunDir:{value:giant.clone().negate().normalize()}}}))
     gas.add(ring)
     this.satellites=moons.map(m=>surface(giant,m.r,2))
     this.relay.position.copy(station)
@@ -153,8 +159,8 @@ export class Objects {
     for(let k=0;k<44;k++){
       for(let j=0;j<=96;j++){
         const t=j/96, a=k*1.93+t*(k%5+1)*1.3
-        const point=ember.clone().multiplyScalar(.966-t*.51)
-        point.x-=1.7*Math.sin(t*3.1)+Math.cos(a)*(.34+t*.58)
+        const point=ember.clone().multiplyScalar(.989-t*.6)
+        point.x-=3.7*Math.sin(t*3.1)+Math.cos(a)*(.34+t*.58)
         point.z+=4.7*t*t+Math.sin(k*33.4)*.26
         point.y+=Math.sin(a)*(.22+.39*t)
         if(j>0)filaments.push(point)
@@ -163,31 +169,45 @@ export class Objects {
     }
     const stream=new T.LineSegments(new T.BufferGeometry().setFromPoints(filaments),
       new T.LineBasicMaterial({color:new T.Color(.91,.182,.026),transparent:true,opacity:.066,depthWrite:false,blending:T.AdditiveBlending}))
+    this.stream=stream
+    this.planets=[gas,cracked]
     this.primary.add(gas,cracked,stream,this.relay,...this.satellites)
     this.beyond.add(surface(ice,2.23,3),this.refuge)
     this.debris=new Debris(grain)
     this.primary.add(this.debris.group)
+    this.edge=bendGeometry(this.primary,lens)
     this.occluder.renderOrder=-10
     this.scene.environment=environment;this.scene.environmentIntensity=.21
     this.scene.add(this.primary,this.beyond,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
   }
-  draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number){
+  draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number,system:Orrery){
     const camera=this.camera
     camera.position.copy(eye);camera.quaternion.copy(cam.quaternion)
     camera.aspect=cam.aspect;camera.fov=cam.fov;camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    if(world===0)this.debris.update(camera,time)
+    if(world===0){
+      this.debris.update(camera,time,system)
+      this.stream.rotation.y=system.streamAngle
+      this.relay.position.copy(system.bodies[0].p)
+      this.planets.forEach((m,i)=>{
+        m.position.copy(system.bodies[i+1].p)
+        ;(m.material as T.ShaderMaterial).uniforms.sunDir.value.copy(m.position).normalize().negate()
+      })
+      const ring=this.planets[0].children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
+      ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
+    }
     this.primary.visible=world===0&&critical<Math.PI/2;this.beyond.visible=world===2
-    this.relay.visible=eye.distanceToSquared(station)<55**2
+    this.relay.visible=eye.distanceToSquared(this.relay.position)<480**2
     this.refuge.visible=eye.distanceToSquared(this.refuge.position)<55**2
     this.relay.rotation.z=-.22+time*.018
     this.now.value=time
-    this.satellites.forEach((mesh,i)=>moonPosition(moons[i],time,mesh.position))
+    this.satellites.forEach((mesh,i)=>moonPosition(moons[i],time,mesh.position,system.bodies[1].p))
     this.light.position.copy(eye).negate().normalize()
     this.relay.rotation.y=.27+Math.sin(time*.039)*.15
     this.light.color.setHex(world===0?0xffdca9:0x98cfff)
     this.occluder.scale.setScalar(world===2?.97:Math.min(eye.length()*.998,Math.sin(critical)*eye.length()))
-    this.occluder.visible=world===2||critical<Math.PI/2
+    this.occluder.visible=world===2
+    this.edge.value=critical
     gpu.render(this.scene,camera)
   }
 }

@@ -4,6 +4,7 @@ import { sites } from './system.ts'
 import { Flight, forward, modes } from './flight.ts'
 import { createRenderer } from './renderer.ts'
 import { Sound } from './audio.ts'
+import { MASS } from './scale.ts'
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
 const canvas=el<HTMLCanvasElement>('flight'), panel=el<HTMLDialogElement>('panel')
@@ -13,6 +14,16 @@ let flight=new Flight()
 async function start(){
   const view=await createRenderer(canvas)
   const {rig}=view, sound=new Sound()
+  let bhView=view.view
+  const bhBtn=el<HTMLButtonElement>('bhView')
+  const setView=(n:number)=>{
+    bhView=n===2?2:1
+    view.setView(bhView)
+    bhBtn.textContent='View '+bhView
+    tell('Black hole view '+bhView)
+  }
+  bhBtn.textContent='View '+bhView
+  bhBtn.onclick=()=>setView(bhView===1?2:1)
   const ticks=el('ticks')
   for(let i=-12;i<=12;i++){
     const tick=document.createElement('i')
@@ -72,6 +83,8 @@ async function start(){
     if(e.repeat)return
     keys.add(e.code)
     if(e.code==='KeyG')view.diagnostics.toggle()
+    if(e.code==='F9'){e.preventDefault();view.diagnostics.toggleQuick()}
+    if(e.code==='KeyV')setView(bhView===1?2:1)
     if(e.code==='KeyM')toggleSound()
     if(e.code==='KeyF')fullscreen()
     if(e.code==='KeyH')hud=!hud
@@ -131,7 +144,7 @@ async function start(){
     notice-=dt
     if(lastWorld!==f.world){
       lastWorld=f.world
-      if(f.world===1)report('Use X to reach W +1.00. Fly through the blue aperture or press J for guidance.')
+      if(f.world===1)report('Z / X shift the time slice. Explore freely. Fly through the aperture or press J to leave.')
       if(f.world===2)report('Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.')
     }
     const body=f.target
@@ -146,11 +159,11 @@ async function start(){
     el('speed').textContent=(f.v.length()/16).toFixed(3)
     el('range').textContent=(f.world===1?dist:f.p.length()).toFixed(2)
     if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1?'hidden':'visible'
-    el('range').style.color=!f.world&&f.p.length()<3.5?'#ff9b6b':''
+    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':''
     el('gravity').textContent=f.gravity.toFixed(3)
     el('throttle').style.width=2+f.v.length()/12*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(f.gravity)*.5)*98+'%'
-    el('assist').textContent=f.world===1?'Continuum':f.auto?'Approach':!f.world&&f.p.length()<3.5?'Critical':rig.mode===4?'Free camera':f.orbit?'Orbit assist':f.boost>.45?'Boost':f.stabilised?'Stabilized':'Inertial'
+    el('assist').textContent=f.world===1?'Continuum':f.auto?'Approach':!f.world&&f.p.length()<3.5*MASS?'Critical':rig.mode===4?'Free camera':f.orbit?'Orbit assist':f.boost>.45?'Boost':f.stabilised?'Stabilized':'Inertial'
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')
@@ -203,7 +216,7 @@ async function start(){
         const prev=flight.transit
         flight.step(1/120,rig.mode===4?empty:keys)
         if(!prev&&flight.transit){rig.change(0);keys.clear()}
-        if(prev&&!flight.transit){rig.follow.identity();keys.clear();rig.change(0)}
+        if(prev&&!flight.transit){keys.clear();rig.change(0)}
         acc-=1/120
       }
       view.render(flight,time,dt,keys)
