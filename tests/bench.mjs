@@ -34,7 +34,7 @@ try{
         intervals.sort((a,b)=>a-b)
         const pct=p=>+intervals[Math.floor(intervals.length*p)].toFixed(2)
         resolve({...current,mean:+((t-start)/intervals.length).toFixed(2),
-          frames:intervals.length,fps:+(1000*intervals.length/(t-start)).toFixed(1),p50:pct(.50),p95:pct(.95),p99:pct(.99),
+          position:sim.flight.p.toArray(),velocity:sim.flight.v.length(),frames:intervals.length,fps:+(1000*intervals.length/(t-start)).toFixed(1),p50:pct(.50),p95:pct(.95),p99:pct(.99),
           gpuMedian:gpu.length?gpu.sort((a,b)=>a-b)[Math.floor(gpu.length/2)]:null})
       }
       requestAnimationFrame(frame)
@@ -89,6 +89,20 @@ try{
   })
   await page.waitForTimeout(550)
   await measure('close',5000)
+  for(const height of [.09,-.09]){
+    await page.evaluate(h=>{
+      sim.reset()
+      const f=sim.flight
+      f.p.set(0,h-6*.042,6).multiplyScalar(f.radiusUnit)
+      f.rot.setFromAxisAngle(f.v.clone().set(1,0,0),.042)
+      if(h<0)f.rot.multiply(f.rot.clone().set(0,0,1,0))
+      sim.view.rig.follow.copy(f.rot)
+    },height)
+    await page.keyboard.down('w')
+    await measure(height>0?'skimming':'underside',3500)
+    await page.keyboard.up('w')
+  }
+  await page.evaluate(()=>sim.reset())
   await page.evaluate(()=>{
     sim.view.rig.change(0)
     sim.flight.p.set(0,0,6*sim.flight.radiusUnit)

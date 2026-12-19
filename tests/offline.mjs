@@ -44,7 +44,10 @@ try{
   for(const name of ['station','lyra','cinder','drift','sable']){
     await page.keyboard.press('n')
     await page.keyboard.press('j')
-    await page.waitForFunction(()=>document.getElementById('navReadout').textContent.includes('R scan'),null,{timeout:50000})
+    await page.waitForFunction(name=>{
+      const text=document.getElementById('navReadout').textContent
+      return text.toLowerCase().includes(name)&&text.includes('R scan')
+    },name,{timeout:50000})
     await page.waitForTimeout(1000)
     await page.keyboard.press('r')
     await page.keyboard.press('h')
