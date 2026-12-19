@@ -196,7 +196,7 @@ export class Objects {
       const ring=this.planets[0].children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
       ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
     }
-    this.primary.visible=world===0&&critical<Math.PI/2;this.beyond.visible=world===2
+    this.primary.visible=world===0;this.beyond.visible=world===2
     this.relay.visible=eye.distanceToSquared(this.relay.position)<940**2
     this.refuge.visible=eye.distanceToSquared(this.refuge.position)<55**2
     this.relay.rotation.z=-.22+time*.018

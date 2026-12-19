@@ -43,6 +43,12 @@ vec4 projectBody(vec3 p){
     q=mix(q,angle,smoothstep(.001,.012,phi));
     ray=transverse/span*sin(q)-axis*cos(q);
   }
+  float rEye=length(cam);
+  float aberration=1.+.53*(1.-smoothstep(2.4,6.8,rEye))+2.6*(1.-smoothstep(1.04,3.05,rEye));
+  if(span>1.e-6&&aberration>1.){
+    q=2.*atan(sin(q*.5),aberration*cos(q*.5));
+    ray=transverse/span*sin(q)-axis*cos(q);
+  }
   return projectionMatrix*viewMatrix*vec4(cameraPosition+ray*range*scale,1.);
 }`
 

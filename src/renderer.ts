@@ -161,7 +161,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     quad.material=material;gpu.setRenderTarget(target);gpu.render(quad,flat)
   }
   draw(stars.low,background)
-  const skyMat=pass(noise+space.replace('#include <beyond>',beyond),{matter:bodies.texture,pathZ:bodies.depthTexture,jump:0,reduced:0,frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
+  const skyMat=pass(noise+space.replace('#include <beyond>',beyond),{rs:MASS,matter:bodies.texture,pathZ:bodies.depthTexture,jump:0,reduced:0,frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
     paths:lens.map,sky:stars.texture,time:0,critical:0,warp:0,fold:0,phase:0,quality:4,pixels:1,grain,
     uStarGain:1,uRing:1,uHalo:1,uBlack:0,uDensity:1,uTemp:.5,uBright:1,uSat:1,uContrast:1,uDetail:1,uTurb:1,uSpeed:1,uHot:1,uGlow:1,uLegacy:0,
     uOuter:new T.Color(1,.135,.018),uInner:new T.Color(1,.49,.21)})
@@ -268,10 +268,10 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     const tan=Math.tan(cam.fov*Math.PI/360)
     u.plane.value.set(tan*cam.aspect,tan)
     const near=1-M.smoothstep(unit,1.8,4.2)
-    u.time.value=time;u.warp.value=rig.reduced?0:Math.min(1.3,f.boost*1.2+near*.35);u.critical.value=lens.angle
+    u.time.value=time;u.warp.value=rig.reduced?0:Math.min(1.15,f.boost*.73+near*.25);u.critical.value=lens.angle
     u.jump.value=t
     u.reduced.value=+rig.reduced
-    u.fold.value=!phase?(1-M.smoothstep(unit,1.01,2.32))*.83:0
+    u.fold.value=0
     u.phase.value=phase
     finalMat.uniforms.flash.value=0
     bounce.intensity=0
