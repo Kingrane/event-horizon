@@ -5,6 +5,7 @@ import { bendGeometry } from './projection.ts'
 import type { Lens } from './lens.ts'
 import { Debris } from './debris.ts'
 import { sites, giant, station, ember, ice, returnGate, relicShard, moonPosition, moons,type Orrery } from './system.ts'
+import { fractalReturn, fractalCore, fractalEcho, FRACTAL_SHIP_SCALE } from './fractal.ts'
 const V=T.Vector3
 const vertexShader=`
 varying vec3 localP;
@@ -111,6 +112,8 @@ export class Objects {
   private beyond=new T.Group()
   private whiteGroup=new T.Group()
   private whiteParts:T.Object3D[]=[]
+  private fractalGroup=new T.Group()
+  private fractalParts:T.Object3D[]=[]
   private debris:Debris
   private planets:T.Mesh[]=[]
   private stream:T.LineSegments
@@ -300,17 +303,48 @@ export class Objects {
     shardGroup.add(hull,cap,base,band,collar,accent)
     this.whiteParts=[shardGroup]
     this.whiteGroup.add(foldGroup,shardGroup)
+    // Fractal Vault landmarks: shared geodesic mini black hole for the return
+    // fold + two brass/opal harmonic lattice nodes framed inside the arches.
+    const fFold=new T.Group()
+    fFold.position.copy(fractalReturn)
+    const fFoldCore=new T.Mesh(new T.PlaneGeometry(5.2,5.2),foldMat)
+    fFoldCore.renderOrder=4
+    fFold.add(fFoldCore)
+    const makeRelic=(pos:T.Vector3,tint:number)=>{
+      const g=new T.Group()
+      g.position.copy(pos)
+      const shellMat=new T.MeshStandardMaterial({color:0xb89a74,metalness:.86,roughness:.22})
+      const trimMat=new T.MeshStandardMaterial({color:0x2b313d,metalness:.82,roughness:.28})
+      const glowMat=new T.MeshBasicMaterial({color:new T.Color(tint).multiplyScalar(1.35)})
+      const core=new T.Mesh(new T.SphereGeometry(.14,24,16),glowMat)
+      const cage=new T.Mesh(new T.OctahedronGeometry(.26,0),new T.MeshStandardMaterial({color:0xd9c2a0,metalness:.88,roughness:.20,wireframe:true}))
+      const r1=new T.Mesh(new T.TorusGeometry(.44,.014,12,64),shellMat)
+      const r2=new T.Mesh(new T.TorusGeometry(.56,.010,12,64),glowMat)
+      r2.rotation.x=Math.PI*.38
+      const r3=new T.Mesh(new T.TorusGeometry(.68,.012,12,64),trimMat)
+      r3.rotation.y=Math.PI*.42
+      const pin=new T.Mesh(new T.CylinderGeometry(.009,.009,1.18,12),shellMat)
+      g.add(core,cage,r1,r2,r3,pin)
+      return g
+    }
+    const fNodeA=makeRelic(fractalCore,0x5fd0ff)
+    const fNodeB=makeRelic(fractalEcho,0xffb45c)
+    this.fractalParts=[fNodeA,fNodeB]
+    this.fractalGroup.add(fFold,fNodeA,fNodeB)
     this.debris=new Debris(grain)
     this.primary.add(this.debris.group)
     this.edge=bendGeometry(this.primary,lens)
     this.occluder.renderOrder=-10
     this.scene.environment=environment;this.scene.environmentIntensity=.21
-    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
+    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.fractalGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number,system:Orrery){
     const camera=this.camera
     camera.position.copy(eye);camera.quaternion.copy(cam.quaternion)
-    camera.aspect=cam.aspect;camera.fov=cam.fov;camera.updateProjectionMatrix()
+    camera.aspect=cam.aspect;camera.fov=cam.fov
+    camera.near=world===4?cam.near*FRACTAL_SHIP_SCALE:.001
+    camera.far=world===4?cam.far*FRACTAL_SHIP_SCALE:4800
+    camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     if(world===0){
       this.debris.update(camera,time,system)
@@ -325,9 +359,13 @@ export class Objects {
       const ring=this.planets[0].children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
       ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
     }
-    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3
+    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3;this.fractalGroup.visible=world===4
     if(world===3){
       this.whiteParts[0].rotation.set(time*.09,time*.16,time*.06)
+    }
+    if(world===4){
+      this.fractalParts[0].rotation.set(time*.22,time*.31,time*.08)
+      this.fractalParts[1].rotation.set(-time*.18,time*.27,-time*.11)
     }
     this.relay.visible=eye.distanceToSquared(this.relay.position)<940**2
     this.refuge.visible=eye.distanceToSquared(this.refuge.position)<55**2
@@ -336,7 +374,7 @@ export class Objects {
     this.satellites.forEach((mesh,i)=>moonPosition(moons[i],time,mesh.position,system.bodies[1].p))
     this.light.position.copy(eye).negate().normalize()
     this.relay.rotation.y=.27+Math.sin(time*.039)*.15
-    this.light.color.setHex(world===0?0xffdca9:world===3?0xfff5e4:0x98cfff)
+    this.light.color.setHex(world===0?0xffdca9:world===3?0xfff5e4:world===4?0xffdfba:0x98cfff)
     // Match the White Hole's apparent optical shadow radius (sqrt(27)/2 * rs = 3.897)
     // so objects behind its glowing horizon are properly occluded instead of showing through.
     const whiteDist=eye.length()

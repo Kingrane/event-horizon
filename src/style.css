@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-:root{color-scheme:dark;font:14px "Segoe UI",Arial,sans-serif;color:#f8f6f1;--amber:#f7c488;--quiet:#c0c5cc;--edge:clamp(22px,3.15vw,72px);--bottom:clamp(24px,4.7vh,65px)}
+:root{color-scheme:dark;font:14px "Segoe UI",Arial,sans-serif;color:#f8f6f1;--amber:#f7c488;--quiet:#c0c5cc;--edge:clamp(22px,3.15vw,72px);--bottom:clamp(24px,4.7vh,65px);--sheet:#0b0e14f2;--sheet-edge:#ffffff24;--rule:#ffffff18;--ink-dim:#9ca5b2;--accent-ink:#14120f;--mono:Consolas,"Cascadia Mono",monospace}
 body{margin:0;background:#030406;overflow:hidden;user-select:none}
 #flight,#interface,#loading{position:fixed;inset:0;width:100%;height:100%}
 #flight{outline:none;cursor:crosshair}
@@ -76,21 +76,26 @@ input{accent-color:var(--amber)}
 #devpanel{position:fixed;top:18px;right:18px;width:292px;max-height:calc(100vh - 36px);overflow:auto;z-index:40;background:#070b12ec;border:1px solid #ffffff22;border-left:2px solid var(--amber);border-radius:8px;padding:12px 14px;font:12px/1.4 "Segoe UI",Arial,sans-serif;color:#e6edf5;text-shadow:none;box-shadow:0 12px 50px #000a}
 #bhView,#lang,#routes{min-width:auto;padding:0 14px;font-size:12px;letter-spacing:.06em;border:1px solid #ffffff44;background:#070a101f}
 #routes{gap:8px}
-#guidePanel{width:min(490px,94vw)}
-.routeNow{font:12px/1.5 Consolas,monospace;color:#ffe3bd;background:#ffffff0a;border-left:2px solid var(--amber);padding:8px 12px;margin-bottom:14px;border-radius:4px}
-.routeList{display:grid;gap:10px}
-.routeCard{padding:11px 14px;border:1px solid #ffffff1a;border-radius:10px;background:#ffffff06}
-.routeCard.highlight{border-color:#d8e8ff55;background:linear-gradient(135deg,#ffffff0d,#9ecbff0e)}
-.routeCard h3{margin:0 0 5px;font-size:13px;font-weight:550;letter-spacing:.02em;display:flex;align-items:center;gap:8px;color:#fff}
-.routeCard p{margin:0;font-size:12.5px;line-height:1.5;color:#cbd2dc}
-.dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px}
-.dot.bh{background:#f7b46a;box-shadow:0 0 8px #f7b46a99}
-.dot.time{background:#b89c78;box-shadow:0 0 8px #b89c7899}
-.dot.vesper{background:#66b8ff;box-shadow:0 0 8px #66b8ff99}
-.dot.white{background:#f6f9ff;box-shadow:0 0 10px #d8ecff}
-.guideHint{font-size:11px;color:var(--quiet)}
-#guideResume{background:#f7d8b2;color:#15151a}
-#guideClose{font-size:25px;font-weight:300;color:#fff9}
+#guidePanel{width:min(680px,94vw);max-height:92vh;overflow:auto;padding:28px 32px 24px;border:1px solid var(--sheet-edge);border-radius:6px;background:var(--sheet);box-shadow:0 24px 96px #000b}
+#guidePanel :focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.guideHead{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:18px;border-bottom:1px solid var(--rule)}
+.guideHead h1{font-size:24px;font-weight:500;letter-spacing:-0.01em;margin:0;color:#f8f6f1}
+.routeNow{margin:6px 0 0;font-size:13px;line-height:1.4;color:var(--ink-dim);font-variant-numeric:tabular-nums}
+.routeNow b{color:var(--amber);font-weight:500}
+#guideClose{width:32px;height:32px;font-size:22px;font-weight:300;color:var(--ink-dim);border-radius:4px;line-height:1;transition:color .16s}
+#guideClose:hover{color:#f8f6f1;background:none}
+.routeTable{list-style:none;margin:0;padding:0}
+.routeTable li{display:grid;grid-template-columns:34px minmax(150px,180px) minmax(0,1fr);align-items:baseline;gap:8px 18px;padding:15px 0 15px 12px;border-bottom:1px solid var(--rule);border-left:2px solid transparent}
+.routeTable li.here{border-left-color:var(--amber)}
+.routeIdx{font:12px/1.4 var(--mono);color:var(--ink-dim);font-variant-numeric:tabular-nums}
+.routeTable li.here .routeIdx{color:var(--amber)}
+.routeTable strong{font-size:14px;font-weight:500;color:#f8f6f1}
+.routeTable p{margin:0;font-size:13px;line-height:1.5;color:var(--quiet)}
+.guideFoot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:18px}
+.guideHint{font-size:12px;color:var(--ink-dim)}
+#guideResume{background:var(--amber);color:var(--accent-ink);border:0;border-radius:4px;padding:8px 18px;font-size:13px;font-weight:500;transition:opacity .16s}
+#guideResume:hover{opacity:.88;background:var(--amber);color:var(--accent-ink)}
+@media(max-width:640px){#guidePanel{padding:20px 18px}.routeTable li{grid-template-columns:28px minmax(0,1fr);gap:4px 10px}.routeTable p{grid-column:2}.guideFoot{flex-direction:column;align-items:stretch}}
 #devpanel{display:none!important}
 #devpanel[hidden]{display:none}
 .devHead{display:flex;justify-content:space-between;align-items:center;letter-spacing:.14em;font-size:11px;margin-bottom:8px}

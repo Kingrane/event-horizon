@@ -70,27 +70,44 @@
     <div class="actions"><button id="reset" data-ru="Сбросить полёт" data-en="Reset flight">Сбросить полёт</button><button id="resume" data-ru="Продолжить" data-en="Resume">Продолжить</button></div>
   </dialog>
   <dialog id="guidePanel">
-    <div class="panelTop"><h1 data-ru="Маршруты и измерения" data-en="Routes & dimensions">Маршруты и измерения</h1><button id="guideClose" aria-label="Закрыть" data-aria-ru="Закрыть" data-aria-en="Close">×</button></div>
-    <div id="routeNow" class="routeNow"></div>
-    <div class="routeList">
-      <div class="routeCard">
-        <h3><b class="dot bh"></b><span data-ru="1. Чёрная дыра (старт)" data-en="1. Black hole (start)">1. Чёрная дыра (старт)</span></h3>
-        <p data-ru="Удерживай B (~9 с) или W (колесо меняет тягу), чтобы пройти диск и падающие потоки прямо до горизонта r ≤ 1.0 Rₛ. Пять сигналов собираются через N → J → R." data-en="Hold B (~9 s) or W (wheel sets thrust) to cross the disk and plunging streams down to r ≤ 1.0 Rₛ. Collect five signals via N → J → R.">Удерживай B (~9 с) или W (колесо меняет тягу), чтобы пройти диск и падающие потоки прямо до горизонта r ≤ 1.0 Rₛ. Пять сигналов собираются через N → J → R.</p>
+    <div class="guideHead">
+      <div>
+        <h1 data-ru="Маршруты" data-en="Routes">Маршруты</h1>
+        <p id="routeNow" class="routeNow"></p>
       </div>
-      <div class="routeCard">
-        <h3><b class="dot time"></b><span data-ru="2. Континуум (ось времени W)" data-en="2. Continuum (time axis W)">2. Континуум (ось времени W)</span></h3>
-        <p data-ru="Открывается сразу после пересечения горизонта. Z отматывает полёт назад (W уменьшается), X движет вперёд. Выходы свободны без таймера." data-en="Opens after crossing the horizon. Z rewinds your flight (W decreases), X moves forward. Exits stay open with no timer.">Открывается сразу после пересечения горизонта. Z отматывает полёт назад (W уменьшается), X движет вперёд. Выходы свободны без таймера.</p>
-      </div>
-      <div class="routeCard">
-        <h3><b class="dot vesper"></b><span data-ru="3. Пульсар Веспер" data-en="3. Vesper pulsar">3. Пульсар Веспер</span></h3>
-        <p data-ru="Из континуума: выбери «Апертура · Выход» клавишей N и пролети в неё (или нажми J) при любом значении W." data-en="From the continuum: select “Aperture · Exit” with N and fly through (or press J) at any W.">Из континуума: выбери «Апертура · Выход» клавишей N и пролети в неё (или нажми J) при любом значении W.</p>
-      </div>
-      <div class="routeCard highlight">
-        <h3><b class="dot white"></b><span data-ru="4. Белая дыра · Выворот" data-en="4. White hole · Inversion">4. Белая дыра · Выворот</span></h3>
-        <p data-ru="Из континуума: удерживай Z, пока координата времени не станет W ≤ −0.50 — раскроется жемчужная апертура. Выбери «Выворот · Белая дыра» (N) и влети внутрь (или нажми J). Вернуться к чёрной дыре можно через «Обратный разлом»." data-en="From the continuum: hold Z until W ≤ −0.50 — the pearl aperture blooms open. Select “Inversion · White hole” (N) and fly inside (or press J). Return to the black hole via “Return fold”.">Из континуума: удерживай Z, пока координата времени не станет W ≤ −0.50 — раскроется жемчужная апертура. Выбери «Выворот · Белая дыра» (N) и влети внутрь (или нажми J). Вернуться к чёрной дыре можно через «Обратный разлом».</p>
-      </div>
+      <button id="guideClose" aria-label="Закрыть" data-aria-ru="Закрыть" data-aria-en="Close">×</button>
     </div>
-    <div class="actions"><span class="guideHint" data-ru="Открыть в любой момент: кнопка «Маршруты» или U" data-en="Open anytime: Routes button or U">Открыть в любой момент: кнопка «Маршруты» или U</span><button id="guideResume" autofocus data-ru="Понятно" data-en="Got it">Понятно</button></div>
+    <ol class="routeTable">
+      <li data-world="0">
+        <span class="routeIdx">01</span>
+        <strong data-ru="Чёрная дыра" data-en="Black hole">Чёрная дыра</strong>
+        <p data-ru="Старт у внешнего края диска. B (или W) уводит к горизонту r ≤ 1.0 Rₛ; пять сигналов доступны через N&#160;→&#160;J&#160;→&#160;R." data-en="Starts outside the disk. Hold B (or W) to reach r ≤ 1.0 Rₛ; five signals via N&#160;→&#160;J&#160;→&#160;R.">Старт у внешнего края диска. B (или W) уводит к горизонту r ≤ 1.0 Rₛ; пять сигналов доступны через N&#160;→&#160;J&#160;→&#160;R.</p>
+      </li>
+      <li data-world="1">
+        <span class="routeIdx">02</span>
+        <strong data-ru="Континуум" data-en="Continuum">Континуум</strong>
+        <p data-ru="Открывается за горизонтом без таймера. Z сдвигает ось W в прошлое, X — в будущее." data-en="Opens beyond the horizon with no timer. Z moves W into the past, X into the future.">Открывается за горизонтом без таймера. Z сдвигает ось W в прошлое, X — в будущее.</p>
+      </li>
+      <li data-world="2">
+        <span class="routeIdx">03</span>
+        <strong data-ru="Пульсар Веспер" data-en="Vesper pulsar">Пульсар Веспер</strong>
+        <p data-ru="Из континуума при любом W: выбери «Апертура» клавишей N и пролети внутрь (или нажми J)." data-en="From the continuum at any W: select Aperture with N and fly inside (or press J).">Из континуума при любом W: выбери «Апертура» клавишей N и пролети внутрь (или нажми J).</p>
+      </li>
+      <li data-world="3">
+        <span class="routeIdx">04</span>
+        <strong data-ru="Белая дыра" data-en="White hole">Белая дыра</strong>
+        <p data-ru="Из континуума: держи Z до W ≤ −0.50, затем «Выворот» (N → J). Обратно — через разлом." data-en="From the continuum: hold Z until W ≤ −0.50, then Inversion (N → J). Return through the fold.">Из континуума: держи Z до W ≤ −0.50, затем «Выворот» (N → J). Обратно — через разлом.</p>
+      </li>
+      <li data-world="4">
+        <span class="routeIdx">05</span>
+        <strong data-ru="Фрактальный чертог" data-en="Fractal vault">Фрактальный чертог</strong>
+        <p data-ru="Из континуума: держи X до W ≥ +0.50, затем «Чертог» (N&#160;→&#160;J). Внутри твёрдые 3D-своды." data-en="From the continuum: hold X until W ≥ +0.50, then Vault (N&#160;→&#160;J). Solid 3D arches inside.">Из континуума: держи X до W ≥ +0.50, затем «Чертог» (N&#160;→&#160;J). Внутри твёрдые 3D-своды.</p>
+      </li>
+    </ol>
+    <div class="guideFoot">
+      <span class="guideHint" data-ru="Во всех мирах: Shift — форсаж, B — крейсер, U — эта памятка" data-en="All worlds: Shift boost, B cruise, U this sheet">Во всех мирах: Shift — форсаж, B — крейсер, U — эта памятка</span>
+      <button id="guideResume" autofocus data-ru="Закрыть" data-en="Close">Закрыть</button>
+    </div>
   </dialog>
   <div id="loading"><img src="/mark.svg" width="68" alt=""><span data-ru="Инициализация полёта" data-en="Initializing flight">Инициализация полёта</span></div>
   <div id="rotate" role="status">

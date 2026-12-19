@@ -1,6 +1,6 @@
 ﻿import './style.css'
 import { MathUtils as M, Vector3 } from 'three'
-import { sites, siteName, siteLog, WHITE_W } from './system.ts'
+import { sites, siteName, siteLog, WHITE_W, FRACTAL_W } from './system.ts'
 import { Flight, forward, modes } from './flight.ts'
 import { createRenderer } from './renderer.ts'
 import { Sound } from './audio.ts'
@@ -146,15 +146,19 @@ async function start(){
   }
   function updateRouteStatus(){
     const f=flight
-    const worldLabel=f.world===0
-      ?t('Чёрная дыра  ·  '+((f.p.length()/f.radiusUnit).toFixed(2))+' Rₛ','Black hole  ·  '+((f.p.length()/f.radiusUnit).toFixed(2))+' Rₛ')
+    const rows=guidePanel.querySelectorAll('.routeTable li')
+    rows.forEach(li=>li.classList.toggle('here',Number((li as HTMLElement).dataset.world)===f.world))
+    const status=f.world===0
+      ?t('Чёрная дыра, дистанция '+((f.p.length()/f.radiusUnit).toFixed(2))+' Rₛ','Black hole, distance '+((f.p.length()/f.radiusUnit).toFixed(2))+' Rₛ')
       :f.world===1
-      ?t('Континуум  ·  W = '+(f.w>=0?'+':'')+f.w.toFixed(2)+(f.w<=WHITE_W?'  ·  Выворот открыт':'  ·  до Выворота: Z → −0.50'),
-         'Continuum  ·  W = '+(f.w>=0?'+':'')+f.w.toFixed(2)+(f.w<=WHITE_W?'  ·  Inversion open':'  ·  for Inversion: Z → −0.50'))
+      ?t('Континуум, W '+(f.w>=0?'+':'')+f.w.toFixed(2)+(f.w<=WHITE_W?' — Выворот открыт':f.w>=FRACTAL_W?' — Чертог открыт':''),
+         'Continuum, W '+(f.w>=0?'+':'')+f.w.toFixed(2)+(f.w<=WHITE_W?' — Inversion open':f.w>=FRACTAL_W?' — Vault open':''))
       :f.world===2
-      ?t('Пульсар Веспер  ·  '+(f.p.length().toFixed(2)),'Vesper pulsar  ·  '+(f.p.length().toFixed(2)))
-      :t('Белая дыра  ·  '+(f.p.length().toFixed(2)),'White hole  ·  '+(f.p.length().toFixed(2)))
-    el('routeNow').textContent=t('Сейчас: ','Now: ')+worldLabel
+      ?t('Пульсар Веспер, дистанция '+(f.p.length().toFixed(2)),'Vesper pulsar, distance '+(f.p.length().toFixed(2)))
+      :f.world===3
+      ?t('Белая дыра, дистанция '+(f.p.length().toFixed(2)),'White hole, distance '+(f.p.length().toFixed(2)))
+      :t('Фрактальный чертог, координата '+f.p.length().toFixed(1),'Fractal vault, coordinate '+f.p.length().toFixed(1))
+    el('routeNow').textContent=status
   }
   onLang(()=>{
     langBtn.textContent=getLang().toUpperCase()
@@ -258,7 +262,7 @@ async function start(){
       tell(flight.tracking?t('Слежение за чёрной дырой','Tracking black hole'):t('Ручное управление','Manual steering'))
     }
     if(e.code==='KeyO'){
-      if(flight.world===1||flight.world===3){tell(t(flight.world===3?'Антигравитация: орбита невозможна':'Здесь нет орбитального центра',flight.world===3?'Repulsive core: orbit unavailable':'No orbital center'));return}
+      if(flight.world===1||flight.world===3||flight.world===4){tell(t(flight.world===3?'Антигравитация: орбита невозможна':'Здесь нет орбитального центра',flight.world===3?'Repulsive core: orbit unavailable':'No orbital center'));return}
       flight.selected=-1
       flight.toggleOrbit()
       sound.event(flight.orbit?'orbit':'toggle')
@@ -304,28 +308,30 @@ async function start(){
     notice-=dt
     if(lastWorld!==f.world){
       lastWorld=f.world
-      if(f.world===1)report(t('Z — назад (при W ≤ −0.50 откроется Белая дыра). X — вперёд. Выход к Весперу открыт всегда. Справка: U.','Z rewinds (at W ≤ −0.50 the White Hole opens). X moves forward. Vesper exit is always open. Guide: U.'))
+      if(f.world===1)report(t('Z → −0.50 открывает Белую дыру. X → +0.50 открывает Фрактал. Выход к Весперу открыт всегда. Справка: U.','Z → −0.50 opens the White Hole. X → +0.50 opens the Fractal Vault. Vesper exit is always open. Guide: U.'))
       if(f.world===2)report(t('Система Vesper. Спасательный маяк повторяет сигнал Orpheus. Клавиша N выбирает сигналы.','Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.'))
       if(f.world===3)report(t('Белая дыра · Выворот. Гравитация отталкивает. Выбери «Обратный разлом» (N → J), чтобы вернуться.','White hole · Inversion. Gravity repels here. Select “Return fold” (N → J) to go back.'))
+      if(f.world===4)report(t('Фрактал · Чертог. Стены и своды физически твёрдые — исследуй галереи. Выход: «Обратный разлом» (N → J).','Fractal · Vault. Every arch and pillar is solid — explore the galleries. Exit: “Return fold” (N → J).'))
     }
     const body=f.target
     const dist=body?f.p.distanceTo(body.p):0
     const ready=body&&dist<=Math.max(3,body.stop*1.5)
     const wLocked=f.world===1&&f.selected===2&&f.w>WHITE_W
+    const xLocked=f.world===1&&f.selected===3&&f.w<FRACTAL_W
     const axis=f.world===1?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'s   Z / X   ·   '):''
-    const hint=wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
-    el('navReadout').textContent=body?siteName(body)+'  /  '+(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1?'':' Rₛ')+'\n'+axis+hint:axis
+    const hint=wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
+    el('navReadout').textContent=body?siteName(body)+'  /  '+(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4?'':' Rₛ')+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
     el('interface').classList.toggle('hidden',!hud||!!f.transit)
     el('notice').style.opacity=String(M.clamp(notice*2,0,1))
     el('speed').textContent=(f.v.length()/LIGHT_SPEED).toFixed(3)
-    el('range').textContent=(f.world===1?dist:f.p.length()/f.radiusUnit).toFixed(2)
-    if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1?'hidden':'visible'
-    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':''
+    el('range').textContent=(f.world===1||f.world===4?dist:f.p.length()/f.radiusUnit).toFixed(2)
+    if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1||f.world===4?'hidden':'visible'
+    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':f.world===4?'#f7c488':''
     el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
     el('throttle').style.width=2+Math.min(1,f.v.length()/BOOST)*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(Math.abs(f.gravity))*.5)*98+'%'
-    el('assist').textContent=f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
+    el('assist').textContent=f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')

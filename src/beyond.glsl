@@ -1,39 +1,168 @@
-// Rotating dipole, optically thin polar jets and the magnetosphere.
+// Photorealistic magnetized neutron star / relativistic pulsar (Chandra Crab-inspired):
+// Deep-contrast obsidian-cobalt crust with blazing twin magnetic polar caps & auroral rings,
+// silky zero-stipple analytic equatorial pulsar-wind torus, smooth collimated twin jets
+// with standing Mach-diamond shock knots and Doppler beaming, and lighthouse-swept nebula.
 vec3 vesper(vec3 ray){
-  vec3 axis=normalize(vec3(.44+.12*cos(time*1.14),1.,.34*sin(time*1.14)));
-  float d=dot(ray,-eye);
-  float r=length(cross(ray,eye));
-  vec3 skyDir=normalize(ray+normalize(eye)*(.16/max(.5,r))*smoothstep(0.,2.,d));
-  vec3 c=skyColor(skyDir)*vec3(.52,.79,1.3);
-  float nebula=fbm(ray*5.7+vec3(3.,.5,1.));
-  float dust=detail(ray*34.+nebula*6.);
-  float gas=exp(-abs(ray.y+ray.x*.35-.03+nebula*.5)*3.);
-  c+=mix(vec3(.24,.065,.37),vec3(.035,.31,.48),dust)*gas*pow(nebula,3.);
-  if(d>0.){
-    float outDist=max(0.,r-.97);
-    c+=vec3(.32,.68,1.)*(.92*exp(-outDist*3.1)+.14*exp(-outDist*.32));
-    vec3 n=normalize(eye+ray*(d-sqrt(max(0.,.9409-r*r))));
-    if(r<.97) {
-      float storm=fbm(n*8.+time*.23);
-      c=vec3(1.65,3.,4.7)*(.55+storm*storm*3.);
+  float spinT=time*1.02;
+  vec3 axis=normalize(vec3(.50*cos(spinT),.82,.50*sin(spinT)));
+  vec3 bx=normalize(cross(axis,abs(axis.y)>.9?vec3(1.,0.,0.):vec3(0.,1.,0.)));
+  vec3 bz=normalize(cross(bx,axis));
+  vec3 spinAxis=normalize(vec3(.06,1.,.08));
+  vec3 sx=normalize(cross(spinAxis,vec3(0.,0.,1.)));
+  vec3 sz=normalize(cross(sx,spinAxis));
+  float R=.97;
+  vec3 rDir=normalize(ray);
+  float d=dot(rDir,-eye);
+  vec3 closest=eye+rDir*max(0.,d);
+  float r=length(closest);
+
+  // Subtle gravitational light bending around the compact neutron star.
+  float bend=smoothstep(0.,1.6,d)*(.28/max(.5,r*r));
+  vec3 cDir=r>.001?closest/r:vec3(1.,0.,0.);
+  vec3 skyDir=normalize(rDir-cDir*bend*(r<R?0.:1.));
+  // Rich deep obsidian-indigo cosmos so pulsar jets & rings pop dramatically.
+  vec3 sky=skyColor(skyDir)*vec3(.50,.72,1.18)*.58;
+
+  // Crab-like supernova remnant filaments dynamically swept by the rotating beams.
+  float neb=fbm(skyDir*4.4+vec3(2.8,.4,-1.2));
+  float nebF=detail(skyDir*16.+neb*3.4-vec3(0.,0.,time*.016));
+  float web=pow(max(0.,1.-abs(nebF*2.-1.)),4.2);
+  float band=exp(-abs(skyDir.y+skyDir.x*.34-.04+(neb-.5)*.45)*2.9);
+  float sweepLit=pow(abs(dot(skyDir,axis)),5.2);
+  vec3 nebCol=mix(vec3(.025,.045,.12),vec3(.085,.22,.46),nebF)*band*pow(neb,2.3)*.48;
+  nebCol+=mix(vec3(.20,.06,.24),vec3(.14,.56,1.),sweepLit)*web*band*(.09+.52*sweepLit);
+  vec3 c=sky+nebCol;
+
+  float starT=1e5;
+  if(d>0.&&r<R) starT=d-sqrt(max(0.,R*R-r*r));
+
+  vec3 vol=vec3(0.);
+  float trans=1.;
+
+  // 1) Silky continuous equatorial pulsar-wind torus (Crab Chandra look, zero hard slices)
+  float hEye=dot(eye,spinAxis);
+  float slope=dot(rDir,spinAxis);
+  if(abs(slope)>.008){
+    for(int layer=-2;layer<=2;layer++){
+      float offset=float(layer)*.09;
+      float tEq=(offset-hEye)/slope;
+      if(tEq>0.&&tEq<starT){
+        vec3 pe=eye+rDir*tEq;
+        float eqR=length(pe-spinAxis*dot(pe,spinAxis));
+        if(eqR>1.45&&eqR<7.6){
+          float eqAng=atan(dot(pe,sz),dot(pe,sx));
+          float n1=fbm(vec3(cos(eqAng)*2.4,sin(eqAng)*2.4,(eqR-time*.55)*.65));
+          float wispT=eqR-time*.58+n1*.95;
+          float n2=detail(vec3(cos(eqAng)*5.8+n1*1.8,sin(eqAng)*5.8+n1*1.8,wispT*1.35));
+          float rings=pow(max(0.,1.-abs(sin(wispT*2.6+n1*1.9))),3.1);
+          float innerGlow=exp(-pow((eqR-2.08)/.48,2.))*1.18;
+          float midEnv=smoothstep(1.48,2.15,eqR)*(1.-smoothstep(4.5,7.4,eqR));
+          float layerW=exp(-float(layer*layer)*.36);
+          float edgeSoft=smoothstep(.008,.18,abs(slope));
+          float lum=midEnv*layerW*edgeSoft*(rings*(.36+.78*n2)+innerGlow*(.42+.58*n1)+.08*n2);
+          vec3 col=mix(vec3(.07,.24,.72),vec3(.42,.78,1.),clamp(rings*.6+innerGlow*.55,0.,1.));
+          col=mix(col,vec3(.88,.96,1.),clamp(rings*n2*.75+innerGlow*.35,0.,1.));
+          vol+=col*lum*.19*trans;
+        }
+      }
     }
-    // Dipole field lines r = L sin²(theta), sampled on the sky plane.
-    vec3 p=eye+ray*d;
-    float lat=dot(axis,p)/max(.001,r);
-    float L=r/max(.018,1.-lat*lat);
-    float strand=abs(sin(L*3.5+sin(L*.76)+time*.32+2.*dust));
-    float arc=exp(-16.*strand)*smoothstep(.97,1.32,r)*exp(-L*.19);
-    c+=vec3(.12,.48,1.)*arc*(.05+nebula)*dust*.62;
   }
-  float k=dot(axis,ray);
-  float dist=(dot(axis,eye)*k-dot(eye,ray))/max(.001,1.-k*k);
-  if(dist>0.){
-    vec3 p=eye+ray*dist;
-    float z=abs(dot(axis,p)), w=length(cross(p,axis));
-    float width=.095+z*.051;
-    float knot=detail(vec3(p*2.-axis*sign(dot(axis,p))*time*2.7));
-    float jet=exp(-w/width)*(1.+knot*2.)*exp(-.094*z);
-    c+=vec3(.14,.46,1.)*jet+vec3(.6,1.,1.)*exp(-w*5./width)*jet*2.;
+
+  // 2) Smooth zero-stipple 3D magnetic dipole arcs (real curved r = L * sin^2(theta) loops)
+  float tS=max(0.,d-6.2), tE=min(starT,d+6.2);
+  if(tE>tS){
+    const int ARC_STEPS=22;
+    float dt=(tE-tS)/float(ARC_STEPS);
+    for(int i=0;i<ARC_STEPS;i++){
+      float tt=tS+(float(i)+.5)*dt;
+      vec3 p=eye+rDir*tt;
+      float rp=length(p);
+      if(rp<R*1.02||rp>6.1)continue;
+      float lat=dot(p,axis)/rp;
+      float sin2=max(.02,1.-lat*lat);
+      float L=rp/sin2;
+      if(L>1.7&&L<5.6){
+        float phi=atan(dot(p,bz),dot(p,bx));
+        float shell=exp(-pow((L-2.35)/.095,2.))+exp(-pow((L-3.85)/.12,2.))*.72+exp(-pow((L-5.1)/.14,2.))*.42;
+        float strand=pow(max(0.,1.-abs(sin(phi*5.+time*.22))),6.5);
+        float w=shell*(.08+strand*.92)*smoothstep(1.04,1.5,rp)*exp(-(rp-1.)*.45);
+        vec3 ac=mix(vec3(.12,.34,.92),vec3(.72,.92,1.),strand);
+        vol+=ac*w*dt*.22*trans;
+      }
+    }
+  }
+
+  // 3) Razor-smooth collimated twin relativistic jets (analytic closest approach, zero stipple!)
+  float k=dot(axis,rDir);
+  float denom=max(.0005,1.-k*k);
+  float jetDot=dot(axis,-rDir);
+  for(int s=-1;s<=1;s+=2){
+    float sgn=float(s);
+    float dist=(dot(axis,eye)*k-dot(eye,rDir))/denom;
+    float bestT=clamp(dist,0.,starT);
+    vec3 pj=eye+rDir*bestT;
+    float z=dot(pj,axis)*sgn;
+    if(bestT>0.&&z>R*.72&&z<34.){
+      vec3 perp=pj-axis*(z*sgn);
+      float w=length(perp);
+      float beamW=.085+z*.044;
+      float pAng=atan(dot(perp,bz),dot(perp,bx));
+      float flow=z*1.1-time*4.5;
+      float knot=detail(perp*3.1+axis*(sgn*flow*.55));
+      float helix=pow(max(0.,1.-abs(sin(pAng*2.+z*1.65-time*3.4+knot*2.2))),4.2);
+      // Standing Mach-diamond shock nodes along the launch spine
+      float mach=pow(max(0.,cos(z*2.9-time*1.4)),6.0)*exp(-z*.18);
+      float spine=exp(-w*w/(beamW*beamW*.16))*exp(-z*.11);
+      float sheath=exp(-w*w/(beamW*beamW*.95))*exp(-z*.13);
+      float outer=exp(-w/(beamW*1.6))*exp(-z*.085);
+      // Soft cone widening away from pole
+      float launch=smoothstep(R*.72,R*1.28,z);
+      float dopp=pow(1.+.48*sgn*jetDot,2.1);
+      float lum=(spine*(1.15+mach*1.65+knot*.65)+sheath*(.32+helix*.68)*(.55+.75*knot)+outer*.12)*launch*dopp;
+      vec3 jCol=mix(vec3(.16,.24,.78),vec3(.38,.78,1.),clamp(spine*1.2+sheath*.5,0.,1.));
+      jCol=mix(jCol,vec3(.96,.99,1.),clamp(spine*(.58+mach*.6),0.,1.));
+      vol+=jCol*lum*1.12/sqrt(max(.55,denom));
+    }
+  }
+
+  // High-contrast photorealistic neutron star crust + blazing polar caps & auroral rings
+  if(d>0.&&r<R){
+    vec3 hitP=eye+rDir*starT;
+    vec3 n=normalize(hitP);
+    float viewCos=max(0.,dot(n,-rDir));
+    float lat=dot(n,axis);
+    float absLat=abs(lat);
+    float lon=atan(dot(n,bz),dot(n,bx));
+    vec3 q=vec3(cos(lon)*3.0,sin(lon)*3.0,lat*3.4);
+    float w1=fbm(q*1.18+vec3(time*.16,0.,-time*.12));
+    float w2=detail(q*2.9+vec3(w1*2.5,-w1*1.7,time*.30));
+    float ridge=pow(max(0.,1.-abs(w2*2.-1.)),5.2);
+    float polarCap=smoothstep(.76,.96,absLat+w1*.07);
+    float aurora=exp(-pow((absLat-.72-.025*sin(lon*3.+time*1.4))/.032,2.))*(.55+.45*w2);
+    // Deep sapphire-obsidian valleys make the glowing veins & polar hotspots truly photoreal!
+    vec3 crustDark=vec3(.014,.038,.16);
+    vec3 crustMid=vec3(.12,.38,.82);
+    vec3 crustHot=vec3(1.50,1.86,2.45);
+    vec3 surf=mix(crustDark,crustMid,smoothstep(.34,.84,w1*.62+w2*.38));
+    surf+=vec3(.45,.88,1.40)*ridge*1.22;
+    surf=mix(surf,crustHot*1.55,polarCap);
+    surf+=vec3(.52,.94,1.85)*aurora*1.55;
+    float limbDark=pow(viewCos,.52);
+    float rim=pow(1.-viewCos,3.8);
+    c=surf*(.32+.88*limbDark)+vec3(.46,.82,1.55)*rim*1.15;
+  }
+
+  // Restrained optical corona + subtle diffraction spikes
+  if(d>0.){
+    float outDist=max(0.,r-R);
+    float corona=.62*exp(-outDist*4.2)+.16*exp(-outDist*.55)+.04*exp(-outDist*.12);
+    float angS=atan(dot(closest,bx),dot(closest,bz));
+    float spike=pow(max(0.,abs(cos(angS*2.))),72.)*exp(-outDist*1.05)*smoothstep(.08,.7,outDist);
+    vec3 haloCol=mix(vec3(.20,.50,1.),vec3(.88,.96,1.),exp(-outDist*2.6));
+    float occ=r<R?0.:1.;
+    c=c*trans+vol+haloCol*(corona*.72+spike*.24)*occ;
+  }else{
+    c=c+vol;
   }
   return c;
 }

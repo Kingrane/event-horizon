@@ -346,7 +346,7 @@ export class Sound {
     const dive=f.transit?Math.sin(f.transit*Math.PI/f.crossing):0
     const unit=f.p.length()/MASS
     const near=f.world===0?Math.max(0,Math.min(1,1-(unit-1.15)/4)):0
-    const echo=f.world===1?.26+.18*f.w:f.world===2?.3+.19*Math.sin(t*5.7):f.world===3?.34+.12*Math.sin(t*2.1):0
+    const echo=f.world===1?.26+.18*f.w:f.world===2?.3+.19*Math.sin(t*5.7):f.world===3?.34+.12*Math.sin(t*2.1):f.world===4?.28+.10*Math.sin(t*1.3):0
     const set=(param:AudioParam,value:number,tau=.09)=>this.at(t,param,value,tau)
 
     set(this.master.gain,this.active&&!paused?.38:0,.12)
@@ -417,8 +417,8 @@ export class Sound {
     }
     if(this.sCabin)set(this.sCabin.gain.gain,.16+.05*g+.03*b,.5)
     if(this.sWarp){
-      set(this.sWarp.gain.gain,near*.62+dive*.34+(f.world===1?.30*(.5+.5*f.w):0)+(f.world===2?.11:0)+(f.world===3?.24:0),.3)
-      set(this.sWarp.rate,.8+.12*dive+.2*(f.world===1?f.w:0)+(f.world===3?.28:0),.3)
+      set(this.sWarp.gain.gain,near*.62+dive*.34+(f.world===1?.30*(.5+.5*f.w):0)+(f.world===2?.11:0)+(f.world===3?.24:0)+(f.world===4?.19:0),.3)
+      set(this.sWarp.rate,.8+.12*dive+.2*(f.world===1?f.w:0)+(f.world===3?.28:0)+(f.world===4?.16:0),.3)
     }
     if(b>.35&&!this.thrustOn&&this.thrustBuffer){this.thrustOn=true;this.thrust(a)}
     else if(b<=.3)this.thrustOn=false

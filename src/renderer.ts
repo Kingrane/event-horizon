@@ -13,10 +13,13 @@ import { Flight, normal, forward, right, up } from './flight.ts'
 import noise from './noise.glsl?raw'
 import sky from './sky.glsl?raw'
 import space from './space.glsl?raw'
+import fractal from './fractal.glsl?raw'
 import post from './post.glsl?raw'
+import { FRACTAL_WORLD_SCALE, FRACTAL_SHIP_SCALE, fractalSpawn, clampFractalCamera } from './fractal.ts'
 
 const V=T.Vector3, Q=T.Quaternion, M=T.MathUtils
 const vert=`varying vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
+const vert3=`out vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
 const blur=`varying vec2 uv0;uniform sampler2D source; uniform vec2 stepSize;
 void main(){
   vec3 c=vec3(0.);
@@ -180,6 +183,20 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     paths:lens.map,sky:stars.texture,time:0,critical:0,warp:0,fold:0,phase:0,quality:4,pixels:1,grain,
     uStarGain:1,uRing:1,uHalo:1,uBlack:0,uDensity:1,uTemp:.5,uBright:1,uSat:1,uContrast:1,uDetail:1,uTurb:1,uSpeed:1,uHot:1,uGlow:1,uLegacy:0,
     uOuter:new T.Color(1,.135,.018),uInner:new T.Color(1,.49,.21)})
+  const fractalMat=new T.ShaderMaterial({
+    glslVersion:T.GLSL3,
+    vertexShader:vert3,
+    fragmentShader:noise+fractal,
+    depthTest:true,
+    depthFunc:T.AlwaysDepth,
+    depthWrite:true,
+    uniforms:{
+      grain:{value:grain},frame:{value:new T.Matrix3()},plane:{value:new T.Vector2()},
+      eye:{value:new V()},time:{value:0},reduced:{value:0},
+      uWorldScale:{value:FRACTAL_WORLD_SCALE},uShipScale:{value:FRACTAL_SHIP_SCALE},
+      uCamNear:{value:cam.near},uCamFar:{value:cam.far},uQuality:{value:4}
+    }
+  })
   const reveal=pass(`
     varying vec2 uv0;
     uniform sampler2D layer;
@@ -283,8 +300,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     skyMat.uniforms.sky.value=stars.texture
     const t=f.transit
     const progress=t/f.crossing
-    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingWhite=!!t&&f.world===3
-    const toWhite=leaving&&f.dest===3
+    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4
+    const toWhite=leaving&&f.dest===3, toFractal=leaving&&f.dest===4
     const interlace=entering?M.smoothstep(progress,.46,.985):leaving?1-M.smoothstep(progress,.025,.97):+(f.world===1)
     if(f.world===1||entering)playback(f)
     rig.update(f,dt,keys)
@@ -292,12 +309,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     animate(time,f.engine,f.boost)
     const u=skyMat.uniforms
     const eye=u.eye.value as T.Vector3
-    worldEye.copy(f.p).addScaledVector(cam.position,f.world?.00018:SHIP_UNIT)
+    worldEye.copy(f.p).addScaledVector(cam.position,f.world===4?FRACTAL_SHIP_SCALE:f.world?.00018:SHIP_UNIT)
+    if(f.world===4&&!t)clampFractalCamera(f.p,worldEye,worldEye)
     eye.copy(worldEye).multiplyScalar(f.world===0?1/MASS:1)
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
-    const phase=leaving?(toWhite?3:2):leavingWhite?0:f.world
+    const phase=leaving?(toWhite?3:toFractal?4:2):(leavingWhite||leavingFractal)?0:f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -309,7 +327,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     scene.environmentIntensity=(.24+Math.min(.8,5/unit))*VIEWS[bhView]!.reflect
     scene.environmentRotation.y=time*.056
     scene.environmentRotation.z=tilt.z-phase*.63
-    sun.color.setHex(phase===3?0xfff4e2:phase?0x9fe5ff:0xffd5a5)
+    sun.color.setHex(phase===3?0xfff4e2:phase===4?0xffdfba:phase?0x9fe5ff:0xffd5a5)
     u.frame.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(cam.quaternion))
     const tan=Math.tan(cam.fov*Math.PI/360)
     u.plane.value.set(tan*cam.aspect,tan)
@@ -352,6 +370,14 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       rim.color.setHex(0xa8d8ff)
       sun.intensity=3.4+.22*Math.sin(time*2.4)
       rim.intensity=1.9
+    }else if(phase===4){
+      scene.environmentIntensity=.62
+      sun.position.set(11,14,8)
+      rim.position.set(-8,-6,-12)
+      sun.color.setHex(0xffdfb4)
+      rim.color.setHex(0x7fc4ff)
+      sun.intensity=3.0
+      rim.intensity=1.65
     }else{
       rim.color.setHex(0x89bbff)
       sun.intensity*=1+.22*Math.sin(time*6.)
@@ -369,19 +395,19 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       rim.position.lerpVectors(new V(6,8,2),new V(9,-17,-22),open)
       sun.intensity=M.lerp(3.1+Math.sin(time*2.8),toWhite?3.4:2.74*(1+.22*Math.sin(time*6)),open)
       rim.intensity=M.lerp(1.6,toWhite?1.9:1.45,open)
-      sun.color.setHex(0xffdaac).lerp(new T.Color(toWhite?0xfff6e8:0x9fe5ff),open)
-      scene.environmentIntensity=M.lerp(.69,toWhite?.82:.45,open)
+      sun.color.setHex(0xffdaac).lerp(new T.Color(toWhite?0xfff6e8:toFractal?0xffdfb4:0x9fe5ff),open)
+      scene.environmentIntensity=M.lerp(.69,toWhite?.82:toFractal?.62:.45,open)
       scene.environmentRotation.z=tilt.z-.63*(1+open)
     }
     sun.intensity*=1-.96*dark
     rim.intensity*=1-.97*dark
     ambient.intensity*=1-.81*dark
     scene.environmentIntensity*=1-.96*dark
-    if(leavingWhite){
+    if(leavingWhite||leavingFractal){
       const open=M.smoothstep(progress,.05,1)
-      sun.color.setHex(0xfff6e8).lerp(new T.Color(0xffd5a5),open)
-      rim.color.setHex(0xa8d8ff).lerp(new T.Color(0xffcb91),open)
-      scene.environmentIntensity=M.lerp(.82,.38,open)
+      sun.color.setHex(leavingFractal?0xffdfb4:0xfff6e8).lerp(new T.Color(0xffd5a5),open)
+      rim.color.setHex(leavingFractal?0x7fc4ff:0xa8d8ff).lerp(new T.Color(0xffcb91),open)
+      scene.environmentIntensity=M.lerp(leavingFractal?.62:.82,.38,open)
       gpu.setRenderTarget(bodies)
       gpu.setClearColor(0,0)
       gpu.clear()
@@ -390,7 +416,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       u.critical.value=lens.angle
       u.warp.value=rig.reduced?0:(1-progress)*.65
     }
-    if(!phase&&!entering&&!leavingWhite){
+    if(!phase&&!entering&&!leavingWhite&&!leavingFractal){
       gpu.setRenderTarget(bodies)
       gpu.setClearColor(0,0)
       gpu.clear()
@@ -398,10 +424,31 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       objects.draw(gpu,cam,worldEye,0,f.clock,lens.angle,f.system)
     }
     if(leaving){
-      eye.set(0,0,24+17*(1-progress)**2)
+      if(toFractal){
+        eye.copy(fractalSpawn).add(new V(0,0,10*(1-progress)**2))
+      }else{
+        eye.set(0,0,24+17*(1-progress)**2)
+      }
       u.warp.value=0
     }
-    if(phase!==1){
+    if(phase===4){
+      const fu=fractalMat.uniforms
+      fu.frame.value.copy(u.frame.value)
+      fu.plane.value.copy(u.plane.value)
+      fu.eye.value.copy(eye)
+      fu.time.value=time
+      fu.reduced.value=+rig.reduced
+      fu.uCamNear.value=cam.near
+      fu.uCamFar.value=cam.far
+      fu.uQuality.value=u.quality.value
+      gpu.setRenderTarget(main)
+      gpu.setClearColor(0x06080d,1)
+      gpu.clear(true,true,false)
+      draw(main,fractalMat)
+      // Preserve main's real gl_FragDepth so portals, relics, AND Kepler are occluded by fractal pillars!
+      geodesicScale.value=1
+      objects.draw(gpu,cam,eye,4,f.clock,lens.angle,f.system)
+    }else if(phase!==1){
       draw(main,skyMat)
       gpu.clearDepth()
     }
@@ -460,7 +507,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     })
     for(const res of resources)res.dispose()
     for(const res of [quad.geometry,main,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
-      background,skyMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
+      background,skyMat,fractalMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}
 }

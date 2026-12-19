@@ -2,6 +2,7 @@ import { Vector3 as V } from 'three'
 
 import {GRAVITY,TRANSFER} from './scale.ts'
 import {getLang} from './i18n.ts'
+import {fractalReturn,fractalCore,fractalEcho,resolveFractalContact} from './fractal.ts'
 
 export type Site={
   id:string; name:string; nameEn:string; log:string; logEn:string; p:V; radius:number; stop:number; w:number
@@ -14,7 +15,8 @@ export const siteLog=(s:Site)=>getLang()==='en'?s.logEn:s.log
 export const giant=new V(-655,126,-795), ember=new V(558,-111,-82), station=new V(241,91,633)
 export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
 export const whiteExit=new V(-11,-1.5,-18), returnGate=new V(-9.5,2.2,-12), relicShard=new V(11,2.8,9)
-export const WHITE_W=-0.5
+export const fractalExit=new V(11.5,-1.5,-17.5)
+export const WHITE_W=-0.5, FRACTAL_W=0.5
 export const sites:Site[][]=[
  [
   site('relay','Kestrel  ·  Тихая станция','Kestrel  ·  Silent station',station,.53,1.48,
@@ -42,7 +44,10 @@ export const sites:Site[][]=[
     '“We were not following a beacon. We were following you.” The timestamp is tomorrow.',-.45),
   site('whiteGate','Выворот  ·  Белая дыра','Inversion  ·  White hole',whiteExit,0,0,
     'Проход открывается только в прошлом. Удерживай Z до W ≤ −0.50, затем влетай внутрь.',
-    'Opens only in the past. Hold Z until W ≤ −0.50, then fly inside.',-.65)
+    'Opens only in the past. Hold Z until W ≤ −0.50, then fly inside.',-.65),
+  site('fractalGate','Чертог  ·  Фрактал','Vault  ·  Fractal',fractalExit,0,0,
+    'Проход открывается в будущем. Удерживай X до W ≥ +0.50, затем влетай внутрь.',
+    'Opens in the future. Hold X until W ≥ +0.50, then fly inside.',.65)
  ],
  [
   site('ice','Nix  ·  Ледяная луна','Nix  ·  Ice moon',ice,2.23,6,
@@ -65,6 +70,17 @@ export const sites:Site[][]=[
   site('relic','Осколок  ·  След инверсии','Relic shard  ·  Inverted trace',relicShard,.8,2.6,
     'Обломок корпуса без даты. Пломбы целы, но металл помнит нагрев из будущего.',
     'A hull fragment without a timestamp. The seals are intact, yet the alloy remembers heat from tomorrow.')
+ ],
+ [
+  site('fractalReturn','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',fractalReturn,0,0,
+    'Выход из фрактального чертога обратно к горизонту событий. Пролети внутрь, чтобы вернуться.',
+    'Exit from the fractal vault back to the event horizon. Fly inside to return.'),
+  site('fractalCore','Ядро решётки  ·  Узел','Lattice core  ·  Node',fractalCore,.7,2.4,
+    'Геометрия повторяет саму себя до масштаба пыли. Стены твёрдые — каждый свод существует физически.',
+    'The geometry repeats itself down to dust. The walls are solid — every vault exists physically.'),
+  site('fractalEcho','Эхо Hoskins  ·  Реликвия','Hoskins echo  ·  Relic',fractalEcho,.7,2.4,
+    'След старой картографии за краем времени. Сигнал отражается от колонн, не теряя формы.',
+    'A trace of old cartography beyond the edge of time. The signal bounces between pillars without losing shape.')
  ]
 ]
 export function random(seed:number){
@@ -144,6 +160,7 @@ export function resolveContacts(p:V,v:V,world:number,time:number,system?:Orrery)
   }
   const targets=world===0&&system?system.bodies:sites[world]
   for(const body of targets)if(body.radius)hit(body.p,body.radius)
+  if(world===4){resolveFractalContact(p,v);return}
   if(world!==0)return
   const center=targets[1].p
   if(p.distanceToSquared(center)<3100)for(const m of moons)hit(moonPosition(m,time,moon,center),m.r)

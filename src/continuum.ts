@@ -3,7 +3,7 @@ import noise from './noise.glsl?raw'
 import metal from './metal.glsl?raw'
 import sweep from './sweep.glsl?raw'
 import { buildSweep,History } from './sweep.ts'
-import { exit, whiteExit, WHITE_W } from './system.ts'
+import { exit, whiteExit, fractalExit, WHITE_W, FRACTAL_W } from './system.ts'
 import type { Flight } from './flight.ts'
 
 export class Continuum {
@@ -16,18 +16,22 @@ export class Continuum {
   private gate=new T.Group()
   private whiteGate=new T.Group()
   private whiteRings:T.Mesh[]=[]
+  private fractalGate=new T.Group()
+  private fractalRings:T.Mesh[]=[]
   private aperture={value:1}
   private whiteOpen={value:0}
+  private fractalOpen={value:0}
   private strands:T.Mesh
   constructor(grain:T.Texture,ship:T.Group,station:T.Group,archive:T.Texture){
-    const uniforms={aperture:this.aperture,whiteOpen:this.whiteOpen,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
+    const uniforms={aperture:this.aperture,whiteOpen:this.whiteOpen,fractalOpen:this.fractalOpen,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
       elapsed:this.clock,historyMap:{value:this.history.texture}}
     const metalShader=new T.ShaderMaterial({vertexShader:sweep,fragmentShader:noise+metal,uniforms})
     const strands=this.strands=new T.Mesh(buildSweep(ship,station),metalShader)
     strands.frustumCulled=false
-    this.scene.add(strands,this.gate,this.whiteGate)
+    this.scene.add(strands,this.gate,this.whiteGate,this.fractalGate)
     this.gate.position.copy(exit)
     this.whiteGate.position.copy(whiteExit)
+    this.fractalGate.position.copy(fractalExit)
     // An opening in the material. No key, alignment threshold or puzzle.
     const film=new T.ShaderMaterial({
       uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
@@ -148,6 +152,84 @@ export class Continuum {
     ringB.rotation.x=Math.PI*.36
     this.whiteRings=[ringA,ringB]
     this.whiteGate.add(wCore,ringA,ringB)
+    // Fractal Vault aperture: live miniature raymarch peering directly into
+    // David Hoskins' cathedral, blooming open as W rises toward +0.50.
+    const fractalIrisMat=new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:`varying vec2 uv0;
+        void main(){
+          uv0=uv*2.-1.;
+          vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.);
+          mv.xy+=position.xy;
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader:noise+`varying vec2 uv0; uniform float elapsed,aperture,fractalOpen;
+        float fMap(vec3 p){
+          p=p.xzy;
+          float sc=1.;
+          vec3 cs=vec3(1.,1.,1.3);
+          for(int i=0;i<8;i++){
+            p=2.*clamp(p,-cs,cs)-p;
+            float r2=dot(p,p);
+            float k=max(2./max(1e-5,r2),.027);
+            p*=k; sc*=k;
+          }
+          float l=length(p.xy);
+          float rxy=max(l-4.,-l*p.z*.25);
+          return rxy/abs(sc);
+        }
+        void main(){
+          float r=length(uv0);
+          if(r>1.)discard;
+          float rs=mix(.30,.46,fractalOpen);
+          float edgeFade=1.-smoothstep(rs*.9,rs*1.12,r);
+          vec3 ro=vec3(1.,-1.3,1.-elapsed*.24);
+          vec3 rd=normalize(vec3(uv0*1.45,-1.));
+          float ca=cos(elapsed*.16),sa=sin(elapsed*.16);
+          rd.xz=mat2(ca,sa,-sa,ca)*rd.xz;
+          float t=.04;
+          bool hit=false;
+          vec3 p=ro;
+          for(int i=0;i<36;i++){
+            p=ro+rd*t;
+            float d=fMap(p);
+            if(d<.006){hit=true;break;}
+            t+=d*.95;
+            if(t>7.5)break;
+          }
+          vec3 inside=vec3(.02,.03,.055);
+          if(hit){
+            float f=clamp(1.-t/7.5,0.,1.);
+            float n=noise3(p*3.5);
+            vec3 stone=mix(vec3(.12,.09,.07),vec3(.88,.66,.38),f*f*.85+n*.3);
+            inside=mix(vec3(.06,.16,.28),stone,smoothstep(.1,.75,f));
+            inside+=vec3(.32,.78,1.)*pow(max(0.,1.-abs(n-.5)*6.),4.)*f*.6;
+          }
+          float rim=exp(-pow((r-rs)/.022,2.))*mix(.85,2.2,fractalOpen);
+          float outer=exp(-pow((r-(rs+.14))/.045,2.))*mix(.18,.65,fractalOpen);
+          float halo=exp(-max(0.,r-rs)*6.)*mix(.15,.48,fractalOpen);
+          vec3 ringCol=mix(vec3(.88,.62,.28),vec3(.42,.82,1.),.25+.25*sin(atan(uv0.y,uv0.x)*6.-elapsed*1.4));
+          vec3 col=inside*edgeFade*mix(.42,1.25,fractalOpen)+ringCol*(rim+outer+halo);
+          float alpha=clamp(max(edgeFade*.95,max(rim*.92,outer*.7+halo))*(1.-smoothstep(.76,.99,r))*aperture,0.,1.);
+          gl_FragColor=vec4(col,alpha);
+        }`})
+    const fCore=new T.Mesh(new T.PlaneGeometry(5.6,5.6),fractalIrisMat)
+    fCore.renderOrder=5
+    const fRingMat=new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:`varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 uv0;uniform float elapsed,aperture,fractalOpen;
+        void main(){
+          float pulse=.48+.52*sin(uv0.x*6.28318*8.+elapsed*2.0);
+          vec3 col=mix(vec3(.92,.64,.28),vec3(1.,.92,.72),pulse*.5+fractalOpen*.35);
+          float a=mix(.16,.78,fractalOpen)*(.35+.65*pulse)*aperture;
+          gl_FragColor=vec4(col*(.9+fractalOpen*.85),a);
+        }`})
+    const fRingA=new T.Mesh(new T.TorusGeometry(1.96,.024,10,6),fRingMat)
+    const fRingB=new T.Mesh(new T.TorusGeometry(2.38,.018,10,8),fRingMat)
+    fRingB.rotation.x=Math.PI*.32
+    this.fractalRings=[fRingA,fRingB]
+    this.fractalGate.add(fCore,fRingA,fRingB)
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,f:Flight,time:number,reduced:boolean,unfold=1){
     this.history.capture(f)
@@ -158,13 +240,19 @@ export class Continuum {
     this.weave.value=unfold
     this.aperture.value=T.MathUtils.smoothstep(unfold,.65,1.)
     const open=T.MathUtils.smoothstep(f.w,-.06,WHITE_W)
+    const fOpen=T.MathUtils.smoothstep(f.w,.06,FRACTAL_W)
     this.whiteOpen.value=open
+    this.fractalOpen.value=fOpen
     this.gate.visible=this.aperture.value>.001
     this.whiteGate.visible=this.aperture.value>.001
+    this.fractalGate.visible=this.aperture.value>.001
     const s=T.MathUtils.lerp(.72,1.18,open)
     this.whiteGate.scale.setScalar(s)
+    this.fractalGate.scale.setScalar(T.MathUtils.lerp(.72,1.18,fOpen))
     this.whiteRings[0].rotation.set(time*.22,time*.31,0)
     this.whiteRings[1].rotation.set(-time*.17+Math.PI*.36,time*.19,time*.14)
+    this.fractalRings[0].rotation.set(-time*.18,time*.24,time*.08)
+    this.fractalRings[1].rotation.set(time*.15+Math.PI*.32,-time*.21,0)
     this.strands.rotation.set(.044,-.086,.027)
     gpu.render(this.scene,this.camera)
   }

@@ -1,6 +1,7 @@
 import { MathUtils as M, Quaternion, Vector3 as V } from 'three'
 
-import { sites, siteLog, exit, whiteExit, returnGate, WHITE_W, resolveContacts, Orrery } from './system.ts'
+import { sites, siteLog, exit, whiteExit, fractalExit, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
+import { fractalSpawn, fractalReturn } from './fractal.ts'
 import { t } from './i18n.ts'
 import { MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
@@ -83,7 +84,7 @@ export class Flight {
     return siteLog(body)
   }
   toggleOrbit() {
-    if(this.transit||this.world===1||this.world===3) return
+    if(this.transit||this.world===1||this.world===3||this.world===4) return
     this.auto=false
     this.escort=-1
     this.orbit = !this.orbit
@@ -138,14 +139,14 @@ export class Flight {
     }
     if(this.tracking||this.auto){
       const look=forward.clone().applyQuaternion(this.rot)
-      const inward=this.auto?to.clone().normalize():this.world===1?(this.selected===2?whiteExit:exit).clone().sub(this.p).normalize():this.p.clone().normalize().negate()
+      const inward=this.auto?to.clone().normalize():this.world===1?(this.selected===3?fractalExit:this.selected===2?whiteExit:exit).clone().sub(this.p).normalize():this.p.clone().normalize().negate()
       if(inward.lengthSq()===0)inward.copy(look)
       const aim=new Quaternion().setFromUnitVectors(look,inward).multiply(this.rot)
       this.rot.rotateTowards(aim,Math.min(1.7*dt,this.rot.angleTo(aim)*turn))
     }
     this.yaw*=1-turn; this.pitch*=1-turn
     const brake=key('KeyS')
-    this.cruising=!this.world&&keys.has('KeyB')&&!brake
+    this.cruising=keys.has('KeyB')&&!brake
     const fast=+(this.cruising||keys.has('ShiftLeft')||keys.has('ShiftRight'))*(1-brake)
     const thrust=new V(key('KeyD')-key('KeyA'),key('Space')-Math.max(key('ControlLeft'),key('ControlRight')),-Math.max(key('KeyW'),fast)).applyQuaternion(this.rot)
     if(thrust.lengthSq() || brake) {this.orbit=false;this.tracking=false;this.escort=-1}
@@ -189,13 +190,17 @@ export class Flight {
       }
       const normalDrive=2.05*this.throttle
       // Shift always adds thrust, even on a high wheel setting.
-      const drive=this.cruising?CRUISE*1.38:fast?Math.min(CRUISE,Math.max(BOOST,3.8*this.throttle))*.94:normalDrive
+      // Secondary dimensions get real Shift boost and safe B cruise too.
+      const boostDrive=spatial?Math.min(CRUISE,Math.max(BOOST,3.8*this.throttle))*.94:this.world===4?9.5:8.8
+      const cruiseDrive=spatial?CRUISE*1.38:this.world===4?17.5:21.0
+      const drive=this.cruising?cruiseDrive:fast?boostDrive:normalDrive
       accel.addScaledVector(thrust.normalize(),drive)
       if(brake) this.v.multiplyScalar(Math.exp(-dt*3.8))
     }
     // Velocity Verlet, including a second gravity evaluation at the end of the step.
-    const gravityAt=(d:number)=>this.world===1||this.auto?0:this.gm/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
-    this.v.addScaledVector(accel,dt*.5).clampLength(0,spatial?TRANSFER+5:12)
+    const gravityAt=(d:number)=>this.world===1||this.world===4||this.auto?0:this.gm/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
+    const maxSpeed=spatial?TRANSFER+5:this.world===4?13:16
+    this.v.addScaledVector(accel,dt*.5).clampLength(0,maxSpeed)
     this.p.addScaledVector(this.v,dt)
     this.v.addScaledVector(accel,dt*.5).addScaledVector(radial,gravityAt(r)*dt*.5)
       .addScaledVector(this.p,-gravityAt(this.p.length())*dt*.5/Math.max(.001,this.p.length()))
@@ -214,12 +219,14 @@ export class Flight {
     const enterBH=!this.world&&this.p.length()<=MASS
     const enterVesper=this.world===1&&this.p.distanceTo(exit)<1.55
     const enterWhite=this.world===1&&this.w<=WHITE_W&&this.p.distanceTo(whiteExit)<1.85
+    const enterFractal=this.world===1&&this.w>=FRACTAL_W&&this.p.distanceTo(fractalExit)<1.85
     const leaveWhite=this.world===3&&this.p.distanceTo(returnGate)<1.85
-    if(enterBH||enterVesper||enterWhite||leaveWhite) {
+    const leaveFractal=this.world===4&&this.p.distanceTo(fractalReturn)<1.95
+    if(enterBH||enterVesper||enterWhite||enterFractal||leaveWhite||leaveFractal) {
       this.tracking=false
       this.cruising=false;this.escort=-1
       this.entry.copy(this.rot)
-      this.dest=enterBH?1:enterVesper?2:enterWhite?3:0
+      this.dest=enterBH?1:enterVesper?2:enterWhite?3:enterFractal?4:0
       this.transit=.001
       this.orbit=false
       this.auto=false
@@ -236,7 +243,7 @@ export class Flight {
     this.world=next
     this.sinceJump=0
     this.w=0
-    this.selected=this.world===1||this.world===3?0:-1
+    this.selected=this.world===1||this.world===3||this.world===4?0:-1
     this.escort=-1
     if(this.world===0){
       this.p.set(0,0,start)
@@ -245,6 +252,9 @@ export class Flight {
     }else if(this.world===1){
       this.p.set(0,0,0)
       this.v.set(0,0,-.43)
+    }else if(this.world===4){
+      this.p.copy(fractalSpawn)
+      this.v.set(0,0,-.25)
     }else{
       this.p.set(0,0,24)
       this.v.set(0,0,-.43)
