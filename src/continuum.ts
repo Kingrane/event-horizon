@@ -77,30 +77,74 @@ export class Continuum {
     exposure.frustumCulled=false
     this.scene.add(exposure)
     this.gate.add(new T.Mesh(new T.SphereGeometry(1.55,48,30),film))
-    // White Hole inverse aperture: dormant pearl seed that blooms open when W <= WHITE_W.
-    const whiteFilm=new T.ShaderMaterial({
+    // White Hole inverse aperture: multi-layered caustic iris with outward light shafts
+    // that stays dormant as a cool sapphire knot until W <= WHITE_W.
+    const whiteIrisMat=new T.ShaderMaterial({
       uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
-      vertexShader:`varying vec3 viewN; varying vec3 local;
-        void main(){local=position;viewN=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:noise+`varying vec3 viewN; varying vec3 local; uniform float elapsed,slice,aperture,whiteOpen;
+      vertexShader:`varying vec2 uv0;
         void main(){
-          float facing=abs(normalize(viewN).z);
-          float limb=1.-facing;
-          float caustic=noise3(local*5.4-elapsed*.38+slice*1.4);
-          float swirl=noise3(local*11.+vec3(caustic*2.,-elapsed*.5,0.));
-          float arc=pow(limb,2.2);
-          float inner=pow(max(0.,facing),.65);
-          vec3 core=mix(vec3(.45,.66,.95),vec3(1.,.95,.84),whiteOpen*.78+.22*caustic);
-          vec3 body=mix(vec3(.04,.07,.12),vec3(.78,.88,1.),whiteOpen*.62+swirl*.22)*inner;
-          vec3 col=body*(.4+swirl*.9)+core*(arc*mix(.8,3.9,whiteOpen)+swirl*whiteOpen*.85);
-          float alpha=clamp(mix(.32,.92,whiteOpen)*(.38+.62*arc+.25*swirl)*aperture,0.,1.);
+          uv0=uv*2.-1.;
+          vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.);
+          mv.xy+=position.xy;
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader:noise+`varying vec2 uv0; uniform float elapsed,slice,aperture,whiteOpen;
+        void main(){
+          float r=length(uv0);
+          if(r>1.)discard;
+          float ang=atan(uv0.y,uv0.x);
+          float spin=ang-elapsed*mix(.25,.95,whiteOpen)-log(max(.08,r))*mix(1.2,2.8,whiteOpen);
+          vec2 sd=vec2(cos(spin),sin(spin));
+          float n1=fbm(vec3(sd*3.5,r*5.2-elapsed*.55+slice));
+          float n2=noise3(vec3(sd*9.+n1*1.4,r*11.-elapsed*1.1));
+          // Radial light filaments erupting outward when open.
+          float rays=pow(max(0.,sin(ang*9.+n1*3.4-elapsed*.65)),4.);
+          float rs=mix(.19,.30,whiteOpen);
+          // Swirling inner core (deep cobalt-sapphire when closed, blazing opal-ice when open).
+          float coreMask=1.-smoothstep(rs*.78,rs*1.04,r);
+          float vein=pow(max(0.,1.-abs(sin(n1*7.+n2*4.-elapsed*.7))),4.2);
+          vec3 coreClosed=mix(vec3(.04,.09,.19),vec3(.24,.46,.78),n1*.7+vein*.4);
+          vec3 coreOpen=mix(vec3(.12,.38,.78),vec3(.92,.98,1.),n1*.55+vein*.65);
+          vec3 core=mix(coreClosed,coreOpen,whiteOpen)*(0.65+0.75*n2);
+          // Sharp Einstein / iris caustic ring + warm champagne outer accent.
+          float ring=exp(-pow((r-rs)/.016,2.))*mix(.9,2.35,whiteOpen);
+          float ring2=exp(-pow((r-(rs+.14+.025*sin(ang*4.-elapsed*.8)))/.034,2.))*mix(.18,.78,whiteOpen)*(0.5+0.7*n1);
+          // Spiral outflow plumes peeling away from the iris.
+          float plumeEnv=smoothstep(rs*.92,rs*1.18,r)*(1.-smoothstep(.48,.96,r));
+          float plumes=plumeEnv*pow(max(0.,1.-abs(sin(spin*5.+n1*2.5))),3.2)*(.4+.8*n2);
+          float corona=exp(-max(0.,r-rs)*mix(7.5,4.2,whiteOpen))*mix(.22,.62,whiteOpen)*(0.65+0.45*rays);
+          float outerFade=1.-smoothstep(.74,.99,r);
+          vec3 cTint=mix(vec3(.45,.72,1.),vec3(1.,.90,.72),clamp(ring2*.8+plumes*.45,0.,1.));
+          vec3 col=core*coreMask;
+          col+=cTint*(ring+ring2+plumes*mix(.32,1.15,whiteOpen)+corona);
+          col+=vec3(.78,.92,1.)*rays*plumeEnv*whiteOpen*.55;
+          float alpha=clamp(max(coreMask*.92,max(ring*.95,max(ring2*.7,plumes*.75+corona)))*outerFade*aperture,0.,1.);
           gl_FragColor=vec4(col,alpha);
         }`})
-    const wCore=new T.Mesh(new T.SphereGeometry(1.38,48,30),whiteFilm)
-    const ringMatA=new T.MeshBasicMaterial({color:new T.Color(1.4,1.3,1.08),transparent:true,opacity:.72,depthWrite:false})
-    const ringMatB=new T.MeshBasicMaterial({color:new T.Color(.95,1.2,1.6),transparent:true,opacity:.55,depthWrite:false})
-    const ringA=new T.Mesh(new T.TorusGeometry(1.95,.045,12,72),ringMatA)
-    const ringB=new T.Mesh(new T.TorusGeometry(2.38,.028,12,72),ringMatB)
+    const wCore=new T.Mesh(new T.PlaneGeometry(5.8,5.8),whiteIrisMat)
+    wCore.renderOrder=5
+    const ringMatA=new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:`varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 uv0;uniform float elapsed,aperture,whiteOpen;
+        void main(){
+          float pulse=.45+.55*sin(uv0.x*6.28318*6.-elapsed*2.4);
+          vec3 col=mix(vec3(.65,.82,1.),vec3(1.,.92,.76),pulse*.5+whiteOpen*.3);
+          float a=mix(.14,.72,whiteOpen)*(.38+.62*pulse)*aperture;
+          gl_FragColor=vec4(col*(1.+whiteOpen*.9),a);
+        }`})
+    const ringMatB=new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:`varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 uv0;uniform float elapsed,aperture,whiteOpen;
+        void main(){
+          float pulse=.45+.55*sin(uv0.x*6.28318*9.+elapsed*1.8);
+          vec3 col=mix(vec3(.38,.66,1.),vec3(.88,.96,1.),pulse);
+          float a=mix(.10,.55,whiteOpen)*(.25+.75*pulse)*aperture;
+          gl_FragColor=vec4(col*(.8+whiteOpen*.85),a);
+        }`})
+    const ringA=new T.Mesh(new T.TorusGeometry(1.92,.024,10,84),ringMatA)
+    const ringB=new T.Mesh(new T.TorusGeometry(2.34,.016,10,84),ringMatB)
     ringB.rotation.x=Math.PI*.36
     this.whiteRings=[ringA,ringB]
     this.whiteGate.add(wCore,ringA,ringB)
@@ -117,12 +161,10 @@ export class Continuum {
     this.whiteOpen.value=open
     this.gate.visible=this.aperture.value>.001
     this.whiteGate.visible=this.aperture.value>.001
-    const s=T.MathUtils.lerp(.58,1.12,open)
+    const s=T.MathUtils.lerp(.72,1.18,open)
     this.whiteGate.scale.setScalar(s)
     this.whiteRings[0].rotation.set(time*.22,time*.31,0)
     this.whiteRings[1].rotation.set(-time*.17+Math.PI*.36,time*.19,time*.14)
-    ;(this.whiteRings[0].material as T.MeshBasicMaterial).opacity=T.MathUtils.lerp(.26,.92,open)*this.aperture.value
-    ;(this.whiteRings[1].material as T.MeshBasicMaterial).opacity=T.MathUtils.lerp(.18,.68,open)*this.aperture.value
     this.strands.rotation.set(.044,-.086,.027)
     gpu.render(this.scene,this.camera)
   }

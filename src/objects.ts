@@ -177,31 +177,66 @@ export class Objects {
     this.sable=surface(sites[0][4].p,sites[0][4].radius,4)
     this.primary.add(gas,this.sable,cracked,stream,this.relay,...this.satellites)
     this.beyond.add(surface(ice,2.23,3),this.refuge)
-    // White Hole landmarks: miniature dark horizon return fold and crystalline relic shard.
+    // White Hole landmarks: miniature raytraced black-hole return fold and relic shard.
     const foldGroup=new T.Group()
     foldGroup.position.copy(returnGate)
     const foldMat=new T.ShaderMaterial({
-      uniforms:{time:this.now},transparent:true,depthWrite:true,
-      vertexShader:`varying vec3 viewN;varying vec3 local;
-        void main(){local=position;viewN=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:noise+`varying vec3 viewN;varying vec3 local;uniform float time;
+      uniforms:{time:this.now},transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:`varying vec2 uv0;
         void main(){
-          float rim=1.-abs(normalize(viewN).z);
-          float n=noise3(local*4.2+vec3(0.,time*.28,time*.15));
-          float ring=pow(rim,4.2);
-          float halo=pow(rim,1.9)*.35;
-          vec3 col=mix(vec3(.004,.003,.003),vec3(1.,.74,.42),ring*(.75+.65*n)+halo*n);
-          col+=vec3(1.,.92,.78)*pow(rim,9.)*2.4;
-          gl_FragColor=vec4(col,clamp(.95+ring*.05,0.,1.));
+          uv0=uv*2.-1.;
+          // Camera-facing billboard so the lensed mini black hole works from every angle.
+          vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.);
+          mv.xy+=position.xy;
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader:noise+`varying vec2 uv0;uniform float time;
+        void main(){
+          float r=length(uv0);
+          if(r>1.)discard;
+          // Slight tilt matching Event Horizon's primary disk silhouette.
+          vec2 p=mat2(.985,.174,-.174,.985)*uv0;
+          float ang=atan(p.y,p.x);
+          float rs=.26;
+          // Main warped disk plane crossing (tilted ellipse)
+          vec2 dUv=vec2(p.x,p.y*3.9);
+          float dr=length(dUv);
+          float dAng=atan(dUv.y,dUv.x);
+          float swirl=dAng-time*.95-log(max(.08,dr))*3.6;
+          float n1=fbm(vec3(cos(swirl)*3.2,sin(swirl)*3.2,dr*9.-time*.5));
+          float n2=noise3(vec3(cos(swirl)*8.,sin(swirl)*8.,dr*20.+n1*2.));
+          float fil=pow(max(0.,1.-abs(sin(swirl*5.+n1*2.8))),2.6);
+          float diskEnv=smoothstep(rs*.96,rs*1.32,dr)*(1.-smoothstep(.48,.96,dr));
+          float disk=diskEnv*(.38+.62*fil)*(.55+.65*n1+.35*n2);
+          // Doppler asymmetry: left side bright champagne, right side deep amber-bronze.
+          float doppler=mix(.55,1.55,smoothstep(-.55,.55,-p.x));
+          // Secondary gravitationally lensed upper & lower arches hugging the shadow!
+          float archR=abs(r-rs*1.12-.022*sin(ang*3.+time*.6));
+          float archBand=exp(-pow(archR/.068,2.))*smoothstep(.04,.45,abs(p.y));
+          float archFil=fbm(vec3(cos(ang)*5.,sin(ang)*5.,r*18.-time*.8));
+          float arch=archBand*(.55+.85*archFil)*mix(.65,1.3,smoothstep(-.4,.4,-p.x));
+          // Razor-sharp photon ring right around the dark shadow core.
+          float ring=exp(-pow((r-rs)/.014,2.))*2.2+exp(-pow((r-rs)/.048,2.))*.65;
+          // Crisp dark event horizon shadow (occludes the far half of the disk, NOT the front!)
+          float frontDisk=disk*smoothstep(-.04,.06,-p.y);
+          float backDisk=disk*(1.-smoothstep(-.04,.06,-p.y));
+          float shadow=1.-smoothstep(rs-.015,rs+.012,r);
+          float outerFade=1.-smoothstep(.76,.99,r);
+          // Subtle warm-bronze gravitational lensing halo.
+          float halo=exp(-max(0.,r-rs)*6.5)*.22*outerFade;
+          vec3 hotCol=mix(vec3(.65,.28,.09),vec3(1.,.86,.62),clamp(fil*.7+n2*.35,0.,1.));
+          vec3 coreCol=mix(vec3(.88,.54,.24),vec3(1.,.95,.84),clamp(ring*.45+arch*.4,0.,1.));
+          vec3 col=vec3(.004,.003,.002)*shadow;
+          col+=hotCol*backDisk*doppler*(1.-shadow)*1.35;
+          col+=coreCol*(arch*1.15+ring+halo)*(1.-shadow*.92);
+          col+=hotCol*frontDisk*doppler*1.45;
+          float alpha=clamp(max(shadow*.98,max(disk*1.25,max(arch*1.1,ring*.9+halo)))*outerFade,0.,1.);
+          gl_FragColor=vec4(col,alpha);
         }`
     })
-    const foldCore=new T.Mesh(new T.SphereGeometry(1.08,48,32),foldMat)
-    const foldRingA=new T.Mesh(new T.TorusGeometry(1.75,.028,14,84),
-      new T.MeshBasicMaterial({color:new T.Color(1.9,1.35,.72)}))
-    const foldRingB=new T.Mesh(new T.TorusGeometry(2.15,.018,12,84),
-      new T.MeshBasicMaterial({color:new T.Color(1.1,1.32,1.65),transparent:true,opacity:.68}))
-    foldRingB.rotation.y=Math.PI*.4
-    foldGroup.add(foldCore,foldRingA,foldRingB)
+    const foldCore=new T.Mesh(new T.PlaneGeometry(5.6,5.6),foldMat)
+    foldCore.renderOrder=4
+    foldGroup.add(foldCore)
     const shardGroup=new T.Group()
     shardGroup.position.copy(relicShard)
     const shardMat=new T.MeshStandardMaterial({color:0xb8c2d0,metalness:.72,roughness:.30})
@@ -218,7 +253,7 @@ export class Objects {
     const accent=new T.Mesh(new T.TorusGeometry(1.48,.015,10,64),shardEdge)
     accent.rotation.x=Math.PI*.35
     shardGroup.add(hull,cap,base,band,collar,accent)
-    this.whiteParts=[foldRingA,foldRingB,shardGroup]
+    this.whiteParts=[shardGroup]
     this.whiteGroup.add(foldGroup,shardGroup)
     this.debris=new Debris(grain)
     this.primary.add(this.debris.group)
@@ -247,9 +282,7 @@ export class Objects {
     }
     this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3
     if(world===3){
-      this.whiteParts[0].rotation.set(time*.26,time*.19,0)
-      this.whiteParts[1].rotation.set(-time*.18,Math.PI*.4+time*.24,time*.12)
-      this.whiteParts[2].rotation.set(time*.09,time*.16,time*.06)
+      this.whiteParts[0].rotation.set(time*.09,time*.16,time*.06)
     }
     this.relay.visible=eye.distanceToSquared(this.relay.position)<940**2
     this.refuge.visible=eye.distanceToSquared(this.refuge.position)<55**2
