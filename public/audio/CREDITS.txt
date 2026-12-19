@@ -1,0 +1,14 @@
+Звуки корабля, встроенные в игру (все CC0 1.0):
+
+- engine-idle.mp3 — "low engine hum.wav" by kaboose102 (CC0)
+  https://freesound.org/people/kaboose102/sounds/340258/
+- engine-boost.ogg — "spaceEngineLow_000.ogg" из Kenney Sci-fi Sounds (CC0)
+  https://kenney.nl/assets/sci-fi-sounds
+- warp-core.mp3 — "evil space ship warp core hum loop" by qubodup (CC0)
+  https://freesound.org/people/qubodup/sounds/861430/
+- cabin-hum.mp3 — "ambient spacecraft hum" by AlaskaRobotics (CC0)
+  https://freesound.org/people/AlaskaRobotics/sounds/221570/
+- thruster-ignite.ogg — "thrusterFire_000.ogg" из Kenney Sci-fi Sounds (CC0)
+  https://kenney.nl/assets/sci-fi-sounds
+
+Остальные найденные звуки и атрибуция CC-BY лежат в папке audio/ (не встроены).

@@ -14,6 +14,12 @@ for(const file of ['kepler.glb','kepler-far.glb']){
   if(!code.includes('/'+file))throw new Error('Missing '+file)
   code=code.replaceAll('/'+file,uri(file,'model/gltf-binary'))
 }
+const audioMime={'.mp3':'audio/mpeg','.ogg':'audio/ogg'}
+for(const file of ['engine-idle.mp3','engine-boost.ogg','warp-core.mp3','cabin-hum.mp3','thruster-ignite.ogg']){
+  const path='/audio/'+file
+  if(!code.includes(path))throw new Error('Missing '+file)
+  code=code.replaceAll(path,uri('audio/'+file,audioMime[file.slice(file.lastIndexOf('.'))]))
+}
 const html=page.replaceAll('/mark.svg',uri('mark.svg','image/svg+xml'))
   .replace(script[0],()=>'<script type="module">'+code.replaceAll('</script','<\\/script')+'</script>')
   .replace(css[0],()=>'<style>'+load(css[1])+'</style>')

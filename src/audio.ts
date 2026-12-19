@@ -2,6 +2,8 @@ import {Vector3} from 'three'
 import type { Flight } from './flight.ts'
 import { MASS } from './scale.ts'
 
+type SampleLayer={src:AudioBufferSourceNode;gain:GainNode;rate:AudioParam}
+
 export class Sound {
   context?:AudioContext
   active=false
@@ -9,6 +11,13 @@ export class Sound {
   private reverb!:ConvolverNode
   private wet!:GainNode
   private pan!:StereoPannerNode
+  private sampleBus!:GainNode
+  private sEngine?:SampleLayer
+  private sBoost?:SampleLayer
+  private sWarp?:SampleLayer
+  private sCabin?:SampleLayer
+  private thrustBuffer?:AudioBuffer
+  private thrustOn=false
   // Engine
   private bass!:OscillatorNode
   private bassGain!:GainNode
@@ -95,6 +104,12 @@ export class Sound {
     const pan=this.pan=a.createStereoPanner()
     pan.connect(master)
 
+    this.sampleBus=a.createGain()
+    this.sampleBus.gain.value=1
+    this.sampleBus.connect(pan)
+    const sampleSend=a.createGain();sampleSend.gain.value=.2
+    this.sampleBus.connect(sampleSend).connect(this.reverb)
+
     // --- Engine: bass + low motor + filtered noise
     const engine=a.createGain()
     engine.gain.value=1
@@ -172,6 +187,62 @@ export class Sound {
     this.beaconSend=a.createGain();this.beaconSend.gain.value=.18
     this.bearing.connect(this.beaconSend).connect(this.reverb)
     this.beacon.start();this.beaconHi.start()
+
+    this.loadSamples(a)
+  }
+
+  private async loadSample(a:AudioContext,url:string):Promise<SampleLayer|undefined>{
+    try{
+      const res=await fetch(url)
+      if(!res.ok)return undefined
+      const buffer=await a.decodeAudioData(await res.arrayBuffer())
+      if(this.context!==a)return undefined
+      const src=a.createBufferSource()
+      src.buffer=buffer
+      src.loop=true
+      const gain=a.createGain()
+      gain.gain.value=0
+      src.connect(gain).connect(this.sampleBus)
+      src.start()
+      return {src,gain,rate:src.playbackRate}
+    }catch{
+      return undefined
+    }
+  }
+
+  private async loadSamples(a:AudioContext){
+    const [sEngine,sBoost,sWarp,sCabin]=await Promise.all([
+      this.loadSample(a,'/audio/engine-idle.mp3'),
+      this.loadSample(a,'/audio/engine-boost.ogg'),
+      this.loadSample(a,'/audio/warp-core.mp3'),
+      this.loadSample(a,'/audio/cabin-hum.mp3'),
+    ])
+    if(this.context!==a)return
+    this.sEngine=sEngine
+    this.sBoost=sBoost
+    this.sWarp=sWarp
+    this.sCabin=sCabin
+    try{
+      const res=await fetch('/audio/thruster-ignite.ogg')
+      if(!res.ok)return
+      const buffer=await a.decodeAudioData(await res.arrayBuffer())
+      if(this.context===a)this.thrustBuffer=buffer
+    }catch{}
+  }
+
+  private thrust(a:AudioContext){
+    if(!this.thrustBuffer)return
+    const t=a.currentTime
+    const src=a.createBufferSource()
+    src.buffer=this.thrustBuffer
+    const gain=a.createGain()
+    gain.gain.setValueAtTime(0,t)
+    gain.gain.linearRampToValueAtTime(.22,t+.012)
+    gain.gain.exponentialRampToValueAtTime(.0001,t+1.6)
+    const p=a.createStereoPanner()
+    src.connect(gain).connect(p).connect(this.sampleBus)
+    src.start(t)
+    src.stop(t+1.7)
   }
 
   toggle(){
@@ -332,6 +403,22 @@ export class Sound {
       set(this.pulsar.frequency,148+Math.sin(t*.7)*4)
       set(this.pulsarGain.gain,pulse*.075,.015)
     }else set(this.pulsarGain.gain,0,.06)
+
+    if(this.sEngine){
+      set(this.sEngine.gain.gain,.07+.13*p+.16*b+.04*near,.2)
+      set(this.sEngine.rate,.9+.15*p+.34*b+.06*dive,.2)
+    }
+    if(this.sBoost){
+      set(this.sBoost.gain.gain,.10*b+.05*dive+.03*near,.22)
+      set(this.sBoost.rate,.85+.25*b+.4*dive,.22)
+    }
+    if(this.sCabin)set(this.sCabin.gain.gain,.04+.02*g+.015*b,.5)
+    if(this.sWarp){
+      set(this.sWarp.gain.gain,near*.15+dive*.08+(f.world===1?.06*(.5+.5*f.w):0)+(f.world===2?.03:0),.3)
+      set(this.sWarp.rate,.8+.12*dive+.2*(f.world===1?f.w:0),.3)
+    }
+    if(b>.35&&!this.thrustOn&&this.thrustBuffer){this.thrustOn=true;this.thrust(a)}
+    else if(b<=.3)this.thrustOn=false
 
     set(this.pan.pan,Math.sin(t*1.6)*dive*.6+f.bank*.45)
   }
