@@ -1,7 +1,7 @@
 ﻿<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#070a0e">
   <title data-ru="Event Horizon — симулятор полёта" data-en="Event Horizon — Flight simulator">Event Horizon — симулятор полёта</title>
   <link rel="icon" href="/mark.svg">
@@ -68,5 +68,24 @@
     <div class="actions"><button id="reset" data-ru="Сбросить полёт" data-en="Reset flight">Сбросить полёт</button><button id="resume" data-ru="Продолжить" data-en="Resume">Продолжить</button></div>
   </dialog>
   <div id="loading"><img src="/mark.svg" width="68" alt=""><span data-ru="Инициализация полёта" data-en="Initializing flight">Инициализация полёта</span></div>
+  <div id="rotate" role="status">
+    <div class="rotateIcon"><i></i></div>
+    <h2 data-ru="Поверни устройство" data-en="Turn your device">Поверни устройство</h2>
+    <p data-ru="Горизонтально — так удобнее управлять кораблём." data-en="Landscape gives you room to steer the ship.">Горизонтально — так удобнее управлять кораблём.</p>
+  </div>
+  <div id="touch">
+    <div id="touchTools">
+      <button id="tSignal" type="button" class="touchTool" data-ru="Сигнал" data-en="Signal">Сигнал</button>
+      <button id="tScan" type="button" class="touchTool" data-ru="Скан" data-en="Scan">Скан</button>
+      <button id="tApproach" type="button" class="touchTool" data-ru="Подлёт" data-en="Approach">Подлёт</button>
+      <button id="tCamera" type="button" class="touchTool" data-ru="Камера" data-en="Camera">Камера</button>
+    </div>
+    <div id="stick" aria-label="Джойстик" data-aria-ru="Джойстик" data-aria-en="Joystick"><div id="knob"></div></div>
+    <div id="touchMain">
+      <button id="tBrake" type="button" class="touchBtn touchSmall" data-ru="Тормоз" data-en="Brake">Тормоз</button>
+      <button id="tThrust" type="button" class="touchBtn touchRound" data-ru="Тяга" data-en="Thrust">Тяга</button>
+      <button id="tBoost" type="button" class="touchBtn touchRound boost" data-ru="Ускорение" data-en="Boost">Ускорение</button>
+    </div>
+  </div>
   <script type="module" src="/src/main.ts"></script>
 </body></html>

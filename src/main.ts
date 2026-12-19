@@ -12,6 +12,8 @@ const canvas=el<HTMLCanvasElement>('flight'), panel=el<HTMLDialogElement>('panel
 const loading=el('loading')
 const keys=new Set<string>(), empty=new Set<string>()
 const cameraNamesRu=['Погоня','Орбитальная','Пролёт','Масштаб','Свободная']
+const touchDevice=matchMedia('(pointer: coarse)').matches||matchMedia('(hover: none)').matches
+if(touchDevice)document.body.classList.add('touch')
 let flight=new Flight()
 async function start(){
   const view=await createRenderer(canvas)
@@ -42,6 +44,93 @@ async function start(){
     recordUntil=flight.clock+7
   }
   let hud=true, notice=0,time=0,muted=false
+  const touchUI=el('touch'), stickEl=el('stick'), knob=el('knob'), rotateEl=el('rotate')
+  const coarse=matchMedia('(pointer: coarse)').matches||matchMedia('(hover: none)').matches
+  const stick={x:0,y:0,id:null as number|null}
+  const touchAction=(code:string)=>{
+    if(panel.open||flight.transit)return
+    if(!sound.context&&!muted)toggleSound()
+    if(code==='KeyN'){sound.event('signal');flight.cycleSite();recordUntil=0;if(!flight.target)tell(t('Навигация отключена','Navigation off'))}
+    if(code==='KeyR'){
+      const target=flight.target
+      const ready=!!target&&flight.p.distanceTo(target.p)<=Math.max(3,target.stop*1.5)
+      const text=flight.scan()
+      sound.event(target&&ready?'scan':'deny')
+      report(text)
+    }
+    if(code==='KeyJ'){flight.autopilot();sound.event(flight.auto?'approach':'signal');if(flight.auto){rig.change(0);recordUntil=0}}
+    if(code==='KeyC'){sound.event('camera');rig.change((rig.mode+1)%modes.length);tell(t('Камера: '+cameraNamesRu[rig.mode],modes[rig.mode]+' camera'))}
+  }
+  function refreshTouch(){
+    const landscape=innerWidth>innerHeight
+    const coarseNow=matchMedia('(pointer: coarse)').matches||matchMedia('(hover: none)').matches
+    const show=coarseNow||touchUI.classList.contains('active')
+    const portrait=show&&!landscape
+    touchUI.classList.toggle('active',show)
+    touchUI.classList.toggle('portrait',portrait)
+    rotateEl.classList.toggle('active',portrait)
+    if(portrait)releaseStick()
+  }
+  function releaseStick(e?:PointerEvent){
+    if(stick.id===null||(e&&e.pointerId!==stick.id))return
+    stick.id=null;stick.x=stick.y=0
+    knob.style.transform=''
+    stickEl.classList.remove('held')
+  }
+  matchMedia('(orientation: portrait)').addEventListener('change',refreshTouch)
+  matchMedia('(pointer: coarse)').addEventListener('change',refreshTouch)
+  window.addEventListener('resize',refreshTouch)
+  window.addEventListener('touchstart',()=>{
+    if(document.body.classList.contains('touch'))return
+    document.body.classList.add('touch')
+    touchUI.classList.add('active')
+    refreshTouch()
+  },{once:true,passive:true})
+  refreshTouch()
+  const moveStick=(e:PointerEvent)=>{
+    if(e.pointerId!==stick.id)return
+    const r=stickEl.getBoundingClientRect()
+    const cx=r.left+r.width/2, cy=r.top+r.height/2
+    const max=r.width*.36
+    let dx=e.clientX-cx, dy=e.clientY-cy
+    const len=Math.hypot(dx,dy)
+    if(len>max){dx*=max/len;dy*=max/len}
+    stick.x=dx/max;stick.y=dy/max
+    knob.style.transform='translate(calc(-50% + '+dx+'px),calc(-50% + '+dy+'px))'
+  }
+  stickEl.addEventListener('pointerdown',e=>{
+    if(stick.id!==null)return
+    stick.id=e.pointerId
+    stickEl.setPointerCapture?.(e.pointerId)
+    stickEl.classList.add('held')
+    e.preventDefault()
+    if(!sound.context&&!muted)toggleSound()
+    moveStick(e)
+  })
+  stickEl.addEventListener('pointermove',moveStick)
+  stickEl.addEventListener('pointerup',releaseStick)
+  stickEl.addEventListener('pointercancel',releaseStick)
+  stickEl.addEventListener('lostpointercapture',releaseStick)
+  const bindTouch=(id:string,code:string)=>{
+    const btn=el(id)
+    const down=(e:PointerEvent)=>{
+      e.preventDefault()
+      if(btn.setPointerCapture)btn.setPointerCapture(e.pointerId)
+      if(code==='KeyN'||code==='KeyR'||code==='KeyJ'||code==='KeyC'){touchAction(code);return}
+      if(flight.transit||panel.open)return
+      if(!sound.context&&!muted)toggleSound()
+      keys.add(code)
+      btn.classList.add('held')
+    }
+    const up=()=>{keys.delete(code);btn.classList.remove('held')}
+    btn.addEventListener('pointerdown',down)
+    btn.addEventListener('pointerup',up)
+    btn.addEventListener('pointercancel',up)
+    btn.addEventListener('lostpointercapture',up)
+  }
+  bindTouch('tBrake','KeyS');bindTouch('tThrust','KeyW');bindTouch('tBoost','ShiftLeft')
+  bindTouch('tSignal','KeyN');bindTouch('tScan','KeyR');bindTouch('tApproach','KeyJ');bindTouch('tCamera','KeyC')
+  rotateEl.addEventListener('click',refreshTouch)
   const tell=(text:string)=>{
     el('notice').textContent=text
     notice=2.2
@@ -152,16 +241,20 @@ async function start(){
   window.addEventListener('keyup',e=>keys.delete(e.code))
   window.addEventListener('blur',()=>{keys.clear();rig.drag=false})
   canvas.oncontextmenu=e=>e.preventDefault()
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='touch'&&!sound.context&&!muted)toggleSound()
+  },{passive:true})
   canvas.onmousedown=e=>{
     if(e.button===2)rig.drag=true
     if(e.button===0&&!document.pointerLockElement){
+      if(matchMedia('(pointer: coarse)').matches||matchMedia('(hover: none)').matches)return
       canvas.requestPointerLock?.()?.catch(()=>tell(t('Потяните мышью для поворота','Drag to steer')))
       if(!sound.context&&!muted)toggleSound()
     }
   }
   window.addEventListener('mouseup',e=>{if(e.button===2)rig.drag=false})
   window.addEventListener('mousemove',e=>{
-    if(!panel.open&&!flight.transit&&(document.pointerLockElement===canvas||rig.drag||e.buttons===1))
+    if(stick.id===null&&!panel.open&&!flight.transit&&(document.pointerLockElement===canvas||rig.drag||e.buttons===1))
       rig.mouse(e.movementX,e.movementY,flight)
   })
   let wheel=0
@@ -254,7 +347,17 @@ async function start(){
       time+=dt;acc+=dt
       while(acc>=1/120){
         const prev=flight.transit
-        flight.step(1/120,rig.mode===4?empty:keys)
+        const steerKeys=rig.mode===4?empty:keys
+        if(stick.id!==null&&!panel.open&&!flight.transit){
+          const dead=.12
+          const curve=(v:number)=>{
+            const a=Math.abs(v)
+            return a<dead?0:Math.sign(v)*Math.pow((a-dead)/(1-dead),1.35)
+          }
+          const scale=rig.mode===1?1.6:rig.mode===4?2.2:5.2
+          rig.mouse(curve(stick.x)*scale,curve(stick.y)*scale,flight)
+        }
+        flight.step(1/120,steerKeys)
         if(!prev&&flight.transit){rig.beginPassage();keys.clear();sound.event('transition')}
         if(prev&&!flight.transit){keys.clear();rig.change(0);sound.event('arrival')}
         acc-=1/120
