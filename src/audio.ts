@@ -4,6 +4,8 @@ import { MASS } from './scale.ts'
 
 type SampleLayer={src:AudioBufferSourceNode;gain:GainNode;rate:AudioParam}
 
+const SYNTH=0
+
 export class Sound {
   context?:AudioContext
   active=false
@@ -258,7 +260,7 @@ export class Sound {
   /** One-shot sound for interface and flight events. */
   event(name:string){
     const a=this.context
-    if(!a||!this.active)return
+    if(!a||!this.active||SYNTH===0)return
     const t=a.currentTime
     const env=(gain:AudioParam,peak:number,attack:number,dur:number,start:number)=>{
       gain.setValueAtTime(0,start)
@@ -361,60 +363,60 @@ export class Sound {
       set(this.beacon.frequency,pitch)
       set(this.beaconHi.frequency,pitch*2.006)
       set(this.beaconFilter.frequency,pitch*1.9)
-      set(this.signal.gain,pulse?(.012+.042/(1.+dist*.16))*(.45+.55*tune):0,.03)
+      set(this.signal.gain,pulse?(.012+.042/(1.+dist*.16))*(.45+.55*tune)*SYNTH:0,.03)
       set(this.bearing.pan,stereo)
     }else set(this.signal.gain,0,.05)
 
     // Engine dynamics: quiet glide at low throttle, hard edge on boost.
     const motorFreq=46+30*p+b*52+dive*120+echo*64+near*44+g*Math.sin(t*21)*2.2
     set(this.bass.frequency,31+g*26+b*8+echo*22+near*16+Math.sin(t*2)*.48)
-    set(this.bassGain.gain,.13+.12*p+.08*b+.18*near)
+    set(this.bassGain.gain,(.13+.12*p+.08*b+.18*near)*.45*SYNTH)
     set(this.motor.frequency,motorFreq)
     set(this.motorHi.frequency,motorFreq*2.01)
     set(this.motorFilter.frequency,190+260*p+1300*b+900*dive+500*near+g*120)
-    set(this.motorGain.gain,.075+.12*p+.14*b+.06*dive+.07*near)
+    set(this.motorGain.gain,(.075+.12*p+.14*b+.06*dive+.07*near)*.35*SYNTH)
     set(this.rumbleFilter.frequency,85+70*g+55*b+90*dive+50*near)
-    set(this.rumbleNoise.gain,.10+.08*p+.14*b+.20*near+.16*dive+.06*g*Math.sin(t*(5+g*14)))
+    set(this.rumbleNoise.gain,(.10+.08*p+.14*b+.20*near+.16*dive+.06*g*Math.sin(t*(5+g*14)))*.45*SYNTH)
     set(this.jetFilter.frequency,300+520*p+1900*b+1600*dive+450*near)
     set(this.jetFilter.Q,.6+.5*p+.8*b)
-    set(this.jetGain.gain,.018+.09*p+.26*b+.30*dive+.07*near)
+    set(this.jetGain.gain,(.018+.09*p+.26*b+.30*dive+.07*near)*.35*SYNTH)
     set(this.hissFilter.frequency,1400+2500*p+5200*b+4200*dive)
-    set(this.hissGain.gain,.012+.07*p+.22*b+.24*dive+.04*near)
+    set(this.hissGain.gain,(.012+.07*p+.22*b+.24*dive+.04*near)*.35*SYNTH)
 
     // Mass of the black hole: sub-bass and a low breathing pad appear near it.
     const near2=near*near
     set(this.sub.frequency,30+4*near+2*b)
-    set(this.subGain.gain,near2*.42+dive*.12,.18)
+    set(this.subGain.gain,(near2*.42+dive*.12)*SYNTH,.18)
     set(this.padFilter.frequency,340+520*near+700*dive)
-    set(this.padGain.gain,near*.10+dive*.12,.25)
+    set(this.padGain.gain,(near*.10+dive*.12)*SYNTH,.25)
     set(this.padA.frequency,52+5*near+dive*12)
     set(this.padB.frequency,78.2+7*near+dive*18)
 
     // Continuum: open, airy, slightly metallic.
     const continuum=f.world===1?.16+.08*f.w:0
     set(this.voidFilter.frequency,180+260*(f.world===1?1:0)+echo*420)
-    set(this.voidGain.gain,continuum+.05*(f.world===2?1:0),.3)
-    set(this.padGain.gain,(near*.10+dive*.12)+(f.world===1?.09:.0),.25)
+    set(this.voidGain.gain,(continuum+.05*(f.world===2?1:0))*SYNTH,.3)
+    set(this.padGain.gain,((near*.10+dive*.12)+(f.world===1?.09:.0))*SYNTH,.25)
 
     // Vesper pulsar ticks.
     if(f.world===2){
       const beat=t%0.92
       const pulse=Math.exp(-beat*9)
       set(this.pulsar.frequency,148+Math.sin(t*.7)*4)
-      set(this.pulsarGain.gain,pulse*.075,.015)
+      set(this.pulsarGain.gain,pulse*.075*SYNTH,.015)
     }else set(this.pulsarGain.gain,0,.06)
 
     if(this.sEngine){
-      set(this.sEngine.gain.gain,.42+.38*p+.35*b+.12*near,.2)
+      set(this.sEngine.gain.gain,.60+.52*p+.48*b+.16*near,.2)
       set(this.sEngine.rate,.9+.15*p+.34*b+.06*dive,.2)
     }
     if(this.sBoost){
-      set(this.sBoost.gain.gain,.12*b+.06*dive+.04*near,.22)
+      set(this.sBoost.gain.gain,.17*b+.08*dive+.05*near,.22)
       set(this.sBoost.rate,.85+.25*b+.4*dive,.22)
     }
-    if(this.sCabin)set(this.sCabin.gain.gain,.11+.04*g+.02*b,.5)
+    if(this.sCabin)set(this.sCabin.gain.gain,.16+.05*g+.03*b,.5)
     if(this.sWarp){
-      set(this.sWarp.gain.gain,near*.45+dive*.25+(f.world===1?.22*(.5+.5*f.w):0)+(f.world===2?.08:0),.3)
+      set(this.sWarp.gain.gain,near*.62+dive*.34+(f.world===1?.30*(.5+.5*f.w):0)+(f.world===2?.11:0),.3)
       set(this.sWarp.rate,.8+.12*dive+.2*(f.world===1?f.w:0),.3)
     }
     if(b>.35&&!this.thrustOn&&this.thrustBuffer){this.thrustOn=true;this.thrust(a)}
