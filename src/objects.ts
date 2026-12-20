@@ -463,7 +463,7 @@ export class Objects {
       this.atmos[0].material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
       this.atmos[1].material.uniforms.sunDir.value.copy(system.bodies[5].p).sub(system.bodies[6].p).normalize()
       this.atmos[2].material.uniforms.sunDir.value.copy(system.bodies[2].p).normalize().negate()
-      const ring=this.planets[0].children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
+      const ring=this.planets[0].children[1] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
       ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
     }
     this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3;this.fractalGroup.visible=world===4;this.quasarGroup.visible=world===5;this.binaryGroup.visible=world===6

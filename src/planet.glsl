@@ -100,11 +100,10 @@ void main(){
     float bands=noise3(vec3(5.,y*16.,.2))*.72+noise3(vec3(1.,y*74.,3.))*.28;
     float foam=fbm(vec3(p.xz*43.,y*174.+swirl*6.));
     float front=clamp(bands*.9+.58*(foam-.44)+.36*(swirl-.5),0.,1.);
-    color=mix(vec3(.062,.048,.038),vec3(.38,.27,.18),smoothstep(.08,.48,front));
-    color=mix(color,vec3(.78,.60,.40),smoothstep(.44,.76,front));
-    color=mix(color,vec3(.96,.88,.76),smoothstep(.72,.96,front));
-    color*=.46+.36*foam;
-    color=mix(color,vec3(.48,.22,.10),.68*exp(-cyclone*cyclone*75.));
+    color=mix(vec3(.042,.07,.095),vec3(.32,.43,.48),smoothstep(.1,.57,front));
+    color=mix(color,vec3(.92,.78,.57),smoothstep(.55,.88,front));
+    color*=.41+.32*foam;
+    color=mix(color,vec3(.43,.2,.08),.67*exp(-cyclone*cyclone*80.));
     color*=moonLight(n,sunDir);
     float tilt=dot(axis,sunDir);
     float shadow=-lat/(abs(tilt)<.0001?.0001:tilt);
@@ -112,7 +111,8 @@ void main(){
     float width=fwidth(rad);
     if(shadow>0. && rad<2.26)color*=.18+.82*exp(-ringDepth(rad,width)/max(.08,abs(tilt)));
     // Subtle shimmering polar aurora oval on the dark high-latitude limbs.
-    float aurBand=exp(-pow((abs(lat)-.84)/.055,2.));
+    float aurX=(abs(lat)-.84)/.055;
+    float aurBand=exp(-aurX*aurX);
     float aurWave=smoothstep(.35,.85,noise3(vec3(p.xz*11.,time*.28)));
     emission=mix(vec3(.12,.58,.48),vec3(.24,.56,.92),aurWave)*aurBand*aurWave*.45*smoothstep(.25,-.35,mu);
     rim=vec3(.26,.48,.76)*pow(fres,2.9)*smoothstep(-.4,.52,mu);

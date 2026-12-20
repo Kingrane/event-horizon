@@ -1,14 +1,12 @@
-// QUASAR — Photorealistic GLSL ES 3.00 Super-Shader (Overhaul inspired by src/space.glsl).
-// Uses the proven visual physics of the primary Black Hole:
-//   - Muted astronomical palette: obsidian, smoked bronze, copper, champagne, ivory,
-//     shifting to blazing pearl blue-white inside the Eddington inner furnace.
-//   - Anisotropic Keplerian filigree(): razor-thin concentric-spiral plasma threads
-//     stretched along differential orbital shear, with screen-space footprint AA.
-//   - Chromatic dust absorption exp(-vec3(1.05, 1.27, 1.43) * clump) for real optical depth.
-//   - Stratified multi-layer analytic-geodesic disc sampling (eliminates blob/paint look
-//     AND contour slicing simultaneously!) with edge-on volumetric thickening.
-//   - Magnetohydrodynamic jets with recollimation pinches, synchrotron knots, dusty
-//     slate-teal/ice-white palette, internal filamentary voids, and soft feathered rims.
+// QUASAR — Monumental 3D Volumetric GLSL ES 3.00 Super-Shader.
+// Combines the beloved muted astronomical filigree palette of src/space.glsl
+// (obsidian-bronze, copper, champagne, ivory, pearl blue-white core) WITH:
+//   - True flared 3D volumetric billowing disc (NO flat vinyl plane!).
+//   - Branching vertical plasma tendrils & magnetized smoke plumes curling softly
+//     BOTH UP (+Y) and DOWN (-Y) off the spiral arms for unmistakable mass & depth.
+//   - Inward core-relative 3D self-shadowing (lit crests vs velvety dark bronze slopes).
+//   - Silky M87*-style slate-teal/ice-white relativistic jets with soft shock puffs.
+//   - Deep dark outer dusty torus backlit softly along its tattered inner rim.
 
 in vec2 uv0;
 out vec4 fragColor;
@@ -22,8 +20,9 @@ uniform vec3 uAxis;
 uniform float uRs, time, reduced, uQuality, uCamNear, uCamFar;
 
 const float DISC_IN = 2.05;
-const float DISC_OUT = 215.0;
-const float TORUS_IN = 132.0;
+const float DISC_OUT = 205.0;
+const float DISC_MAX_H = 15.5;
+const float TORUS_IN = 136.0;
 const float TORUS_OUT = 305.0;
 const float JET_MAX_Y = 255.0;
 
@@ -35,17 +34,8 @@ mat3 makeBasis(vec3 axis) {
   return mat3(right, up, fwd);
 }
 
-// Fast 3-octave noise matching src/space.glsl detail() (uses grain texture).
-float qDetail(vec3 p) {
-  float n = 0.54 * noise3(p);
-  p = p.yzx * 2.08 + vec3(3.1, -1.7, 5.3);
-  n += 0.265 * noise3(p);
-  p = p.yzx * 2.08 + vec3(3.1, -1.7, 5.3);
-  return n + 0.13 * noise3(p) + 0.056;
-}
-
-// Authentic Event Horizon palette from src/space.glsl: smoky bronze -> copper
-// -> champagne -> ivory -> warm white, with subtle blue-white core heating.
+// Authentic Event Horizon palette from src/space.glsl: obsidian -> smoked bronze
+// -> muted copper -> champagne -> ivory -> subtle blue-white core furnace.
 vec3 qPlasmaPalette(float t, float coreBlue) {
   t = clamp(t, 0.0, 1.0);
   vec3 c = mix(vec3(0.020, 0.013, 0.009), vec3(0.086, 0.046, 0.029), smoothstep(0.0, 0.14, t));
@@ -55,7 +45,6 @@ vec3 qPlasmaPalette(float t, float coreBlue) {
   c = mix(c, vec3(0.88,  0.66,  0.44),  smoothstep(0.68, 0.86, t));
   c = mix(c, vec3(0.97,  0.81,  0.61),  smoothstep(0.84, 0.96, t));
   c = mix(c, vec3(1.00,  0.94,  0.86),  smoothstep(0.95, 1.00, t));
-  // Subtle Planck blue-white tint ONLY in the ultra-hot innermost Eddington furnace.
   return mix(c, vec3(0.88, 0.95, 1.12), coreBlue * smoothstep(0.72, 1.0, t));
 }
 
@@ -130,127 +119,159 @@ vec3 sampleSky(vec3 worldDir, float dim) {
   return texture(sky, vec2(u, v)).rgb * dim;
 }
 
-// Flared disc half-thickness: razor thin near the core, swelling gently outward.
-float discHalfH(float r) {
-  return 0.14 + 0.022 * r + 0.000045 * r * r;
+// Heavy, monumental flared height envelope: thickens dramatically with billowing ridges!
+float discBaseH(float r) {
+  return min(DISC_MAX_H * 0.72, 0.34 + 0.058 * r + 0.00014 * r * r);
 }
 
-// Evaluate ONE stratified filamentary layer of the colossal quasar accretion disc.
-// Directly mirrors the optical DNA of src/space.glsl (plasma + filigree + chromatic extinction)
-// scaled gracefully from 2 Rs out to 215 Rs with footprint anti-aliasing!
-vec4 evalDiscLayer(vec3 pos, float r, float alt, float foot, float tAnim, vec3 ro) {
-  if (r < DISC_IN || r > DISC_OUT) return vec4(0.0);
+// Evaluates ONE 3D volumetric sample of the massive quasar accretion ocean:
+//   - Dense billowing spiral main body with crisp space.glsl filigree threads
+//   - Delicate branching vertical plumes peeling gently UP (+Y) and DOWN (-Y)
+//     off the turbulent spiral ridges so the quasar feels MASSIVE & 3-dimensional!
+// Fast GPU path: uses pre-baked 512x512 RGBA uNoise (cloud/ridge/curl/grit)
+// plus 1-2 isotropic noise3() filament passes instead of 11+ 3D fetches per step.
+void evalVolume(vec3 pos, float r, float foot, float tAnim, vec3 ro, out float dens, out vec3 emit, out float clumpOut, out float phiOut) {
+  dens = 0.0; emit = vec3(0.0); clumpOut = 0.0; phiOut = 0.0;
+  if (r < DISC_IN || r > DISC_OUT) return;
+  float ay = abs(pos.y);
+  float baseH = discBaseH(r);
+  if (ay > baseH * 2.15 && (r < 5.5 || r > 148.0)) return;
 
-  // Compress radial coordinate smoothly with log-scale near the core while preserving
-  // rich crisp filaments all the way across the vast outer disc!
   float logR = log(max(1.05, r));
   float phi = atan(pos.z, pos.x);
-  // Differential Keplerian shear (periodic drift prevents infinite line stretching).
-  float omega = 0.065 * pow(14.0 / max(r, 2.5), 1.32);
-  float spin = tAnim * 0.018 + sin(tAnim * 0.055) * (omega / 0.055 - 0.18);
-  // Strong Keplerian logarithmic spiral shear wraps every filament & dust cloud
-  // tangentially around the supermassive black hole (ZERO radial starburst spokes!).
-  float a = phi - spin - 2.35 * logR;
+  phiOut = phi;
+  float spin = tAnim * 0.015 + sin(tAnim * 0.045) * (0.38 / (1.0 + 0.08 * r));
+  // Genuine 3D vertical shear curls rising & dipping plasma branches organically!
+  float ySide = pos.y >= 0.0 ? 1.0 : -1.0;
+  float yTwist = pos.y * 0.042;
+  float a = phi - spin - 2.35 * logR + yTwist * 0.45;
   vec2 d = vec2(cos(a), sin(a));
 
-  // Large-scale warped eddy and spiral density-wave field.
-  float macro = texture(uNoise, vec2(a * (2.0 / TAU), logR * 0.48 - tAnim * 0.005)).r;
-  float armWave = 0.5 + 0.5 * sin(phi * 2.0 - 4.8 * logR - tAnim * 0.06 + macro * 2.6);
-  float arms = 0.36 + 0.64 * smoothstep(0.08, 0.90, armWave * 0.56 + macro * 0.44);
+  // Macro swirling billowing clouds & spiral arms (gives massive planetary-scale clouds).
+  vec4 nM = texture(uNoise, vec2(a * (2.0 / TAU), logR * 0.50 - tAnim * 0.004 + yTwist * 0.25));
+  float armWave = 0.5 + 0.5 * sin(phi * 2.0 - 4.7 * logR - tAnim * 0.05 + nM.r * 2.8);
+  float arms = 0.34 + 0.66 * smoothstep(0.08, 0.90, armWave * 0.54 + nM.r * 0.46);
 
-  // Anisotropic ridge filigree matching space.glsl: LOW azimuthal frequency,
-  // HIGH radial frequency along spiral coordinate `lr` -> silky sweeping lanes!
-  float lr = logR * 5.2;
-  float eddy = qDetail(vec3(d * 1.9, lr * 0.95 + alt * 0.14 + tAnim * 0.025));
-  float cloud = qDetail(vec3(d * 1.35 + vec2(0.0, eddy * 0.38), lr * 0.78 + tAnim * 0.012));
-  float warpA = noise3(vec3(d * 2.1, lr * 1.65 + tAnim * 0.020));
-  float warpB = noise3(vec3(d * 3.8 + vec2(eddy, warpA) * 1.15, lr * 3.4 - tAnim * 0.030));
+  // Subtle vertical height undulation: billows swell UP and dip DOWN across the disc!
+  float waveH = (nM.r - 0.42) * baseH * 0.55 + sin(phi * 3.0 + logR * 2.2) * baseH * 0.14;
+  float hEnv = baseH * (0.64 + 1.05 * nM.r + 0.38 * nM.b);
+  float yRel = pos.y - waveH * 0.45;
+  float yNorm = abs(yRel) / max(0.32, hEnv);
+  float ceiling = 1.0 - smoothstep(DISC_MAX_H * 0.64, DISC_MAX_H, ay);
 
-  float ragged = smoothstep(4.5, 48.0, r);
-  float fil = lr + (0.24 + 0.42 * ragged) * (eddy - 0.5) + 0.22 * (warpA - 0.5) + 0.11 * (warpB - 0.5);
-
-  // Four stacked tangential fiber octaves stretched smoothly along orbital flow!
-  float n0 = noise3(vec3(d * 1.6, fil * 5.0 + tAnim * 0.014));
-  float n1 = noise3(vec3(d * 2.6, fil * 11.5 + tAnim * 0.020));
-  float n2 = noise3(vec3(d * 4.2 + vec2(eddy, warpA) * 0.9, fil * 23.0 - tAnim * 0.030));
-  float n3 = noise3(vec3(d * 6.8 + vec2(warpB, eddy) * 1.2, fil * 44.0 + tAnim * 0.042));
-  float f0 = pow(max(0.0, 1.0 - abs(n0 * 2.0 - 1.0)), 4.0);
-  float f1 = pow(max(0.0, 1.0 - abs(n1 * 2.0 - 1.0)), 8.0);
-  float f2 = pow(max(0.0, 1.0 - abs(n2 * 2.0 - 1.0)), 12.0);
-  float f3 = pow(max(0.0, 1.0 - abs(n3 * 2.0 - 1.0)), 16.0);
-
-  // Screen-space AA fades sub-pixel high-freq threads cleanly (zero shimmer!).
-  float aaFade = 1.0 - smoothstep(0.08, 0.55, foot / max(1.0, r * 0.08));
-  float fibers = f0 * 0.44 + (f1 * 0.50 + f2 * 0.34 + f3 * 0.22 * aaFade);
-  float strands = 0.22 + fibers * 0.42 + 0.22 * (eddy * 0.6 + warpA * 0.4 - 0.5);
-
-  // Fine extra silk layer when close to the plasma ocean!
-  if (foot < 0.45) {
-    float silk = noise3(vec3(d * 9.5 + vec2(warpA, eddy), fil * 82.0 + tAnim * 0.05));
-    strands += (silk - 0.5) * 0.20 * (1.0 - smoothstep(0.06, 0.45, foot));
+  // Branching vertical wind/corona plumes peeling softly UP and DOWN off spiral ridges!
+  float plumeFadeIn = smoothstep(hEnv * 0.38, hEnv * 0.96, ay);
+  float plumeEnv = smoothstep(5.5, 16.0, r) * (1.0 - smoothstep(82.0, 148.0, r)) * ceiling * plumeFadeIn;
+  float plumeBody = 0.0;
+  if (plumeEnv > 0.008) {
+    // Plumes curve outward & gently spiral away from the midplane on BOTH faces!
+    float rBend = logR - ay * 0.032;
+    float pPhi = phi - spin - 2.35 * rBend + ay * 0.065 * ySide;
+    vec4 nP = texture(uNoise, vec2(pPhi * (3.0 / TAU), rBend * 0.85 - ay * 0.055 * tAnim * 0.02));
+    float tuft = smoothstep(0.38, 0.84, nP.r * 0.55 + nP.g * 0.45);
+    float riseFade = exp(-max(0.0, ay - hEnv * 0.48) / max(2.4, 0.105 * r));
+    plumeBody = plumeEnv * tuft * riseFade * (0.45 + 0.55 * arms) * 0.54;
   }
 
-  // Dark smoky absorbing bronze dust clumps separating bright luminous lanes!
-  float cval = cloud + 0.18 * (eddy - 0.5) + 0.12 * (macro - 0.5) - 0.14 * arms;
-  float clump = smoothstep(0.36, 0.65, cval) * smoothstep(4.2, 22.0, r) * (0.58 + 0.42 * smoothstep(-0.3, 0.6, alt));
-  clump = clamp(clump, 0.0, 0.94);
+  float mainVert = exp(-yNorm * yNorm * 1.85) * (1.0 - smoothstep(0.95, 1.65, yNorm));
+  if (mainVert < 0.008 && plumeBody < 0.008) return;
 
-  // Radial edges: tight plunging lip -> vast continuous sea -> organic dusty fade.
-  float inner = smoothstep(DISC_IN, DISC_IN + 1.05, r);
-  float outer = 1.0 - smoothstep(88.0, DISC_OUT, r + (macro - 0.5) * 52.0 + (cloud - 0.5) * 28.0);
-  float edge = inner * outer;
-  float thick = 1.0 - alt * alt * 0.72;
+  // Fast multi-scale turbulence from pre-baked RGBA uNoise (cloud/ridge/curl/grit).
+  float lr = logR * 5.0;
+  vec4 nF = texture(uNoise, vec2(a * (3.0 / TAU) + (nM.r - 0.5) * 0.24, logR * 1.18 + pos.y * 0.036 + tAnim * 0.008));
+  float eddy = 0.45 * nF.r + 0.35 * nM.b + 0.20 * nF.b;
+  float cloud = 0.46 * nM.r + 0.34 * nF.r + 0.20 * nF.b;
+  float warpA = nF.g;
+  float warpB = nF.a;
 
-  // Relativistic Doppler beaming (subtle, natural).
+  float ragged = smoothstep(4.5, 48.0, r);
+  float fil = lr + (0.24 + 0.40 * ragged) * (eddy - 0.5) + 0.20 * (warpA - 0.5) + 0.10 * (warpB - 0.5);
+
+  // 1 isotropic noise3() filigree pass + gated fine silk pass (zero atan seams!).
+  float n0 = noise3(vec3(d * 1.85, fil * 5.0 + tAnim * 0.012));
+  float s0 = max(0.0, 1.0 - abs(n0 * 2.0 - 1.0));
+  float s02 = s0 * s0;
+  float f0 = s02 * s02;
+  float f1b = clamp(nF.g * 0.62 + nM.g * 0.38, 0.0, 1.0);
+  float f1 = f1b * f1b;
+  float f2 = 0.0;
+  if (mainVert > 0.16 && foot < r * 0.045) {
+    float aaFade = 1.0 - smoothstep(0.10, 0.52, foot / max(1.0, r * 0.085));
+    float n2 = noise3(vec3(d * 3.4 + (nF.g - 0.5) * 0.65, fil * 13.5 - tAnim * 0.020));
+    float s2 = max(0.0, 1.0 - abs(n2 * 2.0 - 1.0));
+    float s22 = s2 * s2;
+    f2 = s22 * s22 * s22 * aaFade;
+  }
+
+  float fibers = f0 * 0.46 + f1 * 0.44 + f2 * 0.38;
+  float strands = 0.22 + fibers * 0.42 + 0.22 * (eddy * 0.6 + warpA * 0.4 - 0.5);
+
+  // Deep smoky bronze dust clumps carving dramatic physical valleys & mass!
+  float cval = cloud + 0.20 * (eddy - 0.5) + 0.14 * (nM.r - 0.5) - 0.14 * arms;
+  float clump = clamp(smoothstep(0.38, 0.68, cval) * smoothstep(4.0, 20.0, r) * (0.55 + 0.45 * smoothstep(-0.2, 0.8, yRel)), 0.0, 0.88);
+
+  float inner = smoothstep(DISC_IN, DISC_IN + 1.0, r);
+  float outer = 1.0 - smoothstep(82.0, DISC_OUT, r + (nM.r - 0.5) * 44.0 + (cloud - 0.5) * 24.0);
+  float env = inner * outer * ceiling;
+
+  float mainDens = env * mainVert * (0.22 + 0.78 * smoothstep(0.08, 0.84, nM.r * 0.52 + cloud * 0.48));
+  dens = mainDens + env * plumeBody * 0.74;
+  clumpOut = clump;
+
+  // Relativistic Doppler beaming (fast quadratic replacing pow).
   vec3 tanVel = normalize(vec3(-pos.z, 0.0, pos.x));
-  vec3 toEye = normalize(ro - pos + vec3(1e-6));
-  float vel = dot(tanVel, toEye);
-  float doppler = pow(clamp(1.0 + vel * 0.42 / sqrt(max(2.0, r * 0.6)), 0.65, 1.45), 1.95);
+  float vel = dot(tanVel, normalize(ro - pos + vec3(1e-6)));
+  float dBase = clamp(1.0 + vel * 0.40 * inversesqrt(max(2.0, r * 0.6)), 0.66, 1.42);
+  float dop = dBase * dBase;
 
-  // Physical radial temperature gradient: blazing blue-white core -> ivory -> champagne -> copper -> dark bronze.
-  float rNorm = pow(clamp(3.6 / max(2.2, r), 0.0, 1.0), 0.48);
+  float rRatio = 3.8 / max(2.4, r);
+  float rNorm = sqrt(clamp(rRatio, 0.0, 1.0));
   float coreBlue = 1.0 - smoothstep(3.0, 22.0, r);
-  float heat = (0.14 + 2.55 * pow(3.8 / max(2.4, r), 1.32) + 0.42 * exp(-r * 0.015)) * doppler;
-  float temp = clamp(rNorm * 1.12 + 0.36 * (strands - 0.48) + 0.14 * (eddy - 0.5) - 0.44 * clump + 0.14 * (f0 - 0.25) - 0.18 * (1.0 - arms), 0.0, 1.0);
+  float heat = (0.18 + 2.45 * rRatio * sqrt(rRatio) + 0.46 * exp(-r * 0.015)) * dop;
+  float temp = clamp(rNorm * 1.10 + 0.34 * (strands - 0.48) + 0.14 * (eddy - 0.5) - 0.40 * clump + 0.12 * (f0 - 0.25) - 0.16 * (1.0 - arms), 0.0, 1.0);
 
-  float emission = exp2((strands - 0.46) * 5.8 + (eddy - 0.5) * 2.4 + ragged * (warpB - 0.5) * 2.2) * (1.0 - 0.80 * clump);
-  // Subtle broad inner Eddington corona halo hugging the core.
-  float corona = exp(-max(0.0, r - DISC_IN) * 0.19) * (0.6 + 0.4 * eddy);
+  float emission = exp2((strands - 0.46) * 5.6 + (eddy - 0.5) * 2.4 + ragged * (warpB - 0.5) * 2.0) * (1.0 - 0.70 * clump);
+  float corona = exp(-max(0.0, r - DISC_IN) * 0.18) * (0.6 + 0.4 * eddy);
 
   vec3 paint = qPlasmaPalette(temp, coreBlue);
-  vec3 rad = paint * heat * min(emission, 4.8) * 1.18 + mix(vec3(1.0, 0.90, 0.74), vec3(0.86, 0.94, 1.15), coreBlue) * corona * 0.95;
+  vec3 rad = paint * heat * min(emission, 4.4) * 1.14 + mix(vec3(1.0, 0.90, 0.74), vec3(0.86, 0.94, 1.15), coreBlue) * corona * 0.88;
 
-  // Chromatic dust extinction inside smoky bronze lanes (exact space.glsl trick!).
-  rad = mix(rad, paint * 0.11 * heat + vec3(0.010, 0.007, 0.005), clump * 0.84);
-  rad *= exp(-vec3(1.05, 1.27, 1.43) * (clump * 0.46 * ragged));
+  // Chromatic dust extinction gives towering clouds authentic heavy mass without crushing to pitch black.
+  rad = mix(rad, paint * 0.18 * heat + vec3(0.018, 0.012, 0.008), clump * 0.74);
+  rad *= exp(-vec3(1.05, 1.27, 1.43) * (clump * 0.40 * ragged));
 
-  // Delicate warm copper rim where dark smoke meets blazing shear lanes (kept restrained!).
-  float rim = exp(-pow(abs(cval - 0.44) / 0.065, 2.0));
-  rad += vec3(0.92, 0.46, 0.19) * rim * edge * (0.35 + 0.65 * smoothstep(0.3, 0.7, eddy)) * 0.28 * arms;
+  // Branching vertical plumes catch delicate muted champagne/copper backlighting from the core!
+  vec3 plumeCol = mix(vec3(0.32, 0.19, 0.12), vec3(0.86, 0.68, 0.48), clamp(eddy * 0.8 + 0.25, 0.0, 1.0)) * (0.38 + 1.25 * exp(-r * 0.025));
+  rad = mix(rad, plumeCol, clamp(plumeBody * 1.35 / max(0.08, dens), 0.0, 0.65));
 
-  // Sparse glowing hot veins between dark outer clumps.
-  float nv = noise3(vec3(d * 3.8, fil * 11.0 + tAnim * 0.03));
-  float vein = pow(max(0.0, 1.0 - abs(nv - 0.5) * 9.0), 6.0) * smoothstep(0.44, 0.74, eddy) * ragged;
-  rad += vec3(0.96, 0.44, 0.14) * vein * edge * (0.25 + 0.55 * clump) * 0.52;
+  float rDiff = (cval - 0.44) * 15.38;
+  float rim = exp(-rDiff * rDiff);
+  rad += vec3(0.92, 0.48, 0.22) * rim * env * (0.35 + 0.65 * smoothstep(0.3, 0.7, eddy)) * 0.26 * arms;
 
-  // Gentle soft compression matches space.glsl's filmic plasma look (no paint clipping!).
-  rad /= 1.0 + 0.18 * rad.r;
-  // Slightly translucent outer smoke lets the far counter-jet glow softly behind it.
-  float alpha = clamp(edge * thick * (0.14 + 0.38 * min(emission, 1.6) + 0.26 * fibers + 0.48 * clump) * (0.72 + 0.28 * arms), 0.0, 0.92);
-  return vec4(rad, alpha);
+  emit = rad / (1.0 + 0.18 * rad.r);
 }
 
-// Organic, irregular relativistic jet radius (NO sterile straight geometric cone!).
-// Incorporates magnetic recollimation pinches, gentle flaring, and helical sway.
+// Single inward density tap toward the blinding core lights the inner-facing slopes
+// of billowing 3D clouds & rising tendrils -> massive, heavy sculptural volume!
+float coreLight(vec3 p, float r, float phi, float tAnim, float baseD) {
+  float dr = clamp(r * 0.085, 0.55, 8.0);
+  float ri = max(DISC_IN, r - dr);
+  float logR = log(max(1.05, ri));
+  float a = phi - tAnim * 0.015 - 2.35 * logR + p.y * 0.019;
+  vec4 nI = texture(uNoise, vec2(a * (2.0 / TAU), logR * 0.50 - tAnim * 0.004 + p.y * 0.01));
+  float hEnv = discBaseH(ri) * (0.64 + 1.05 * nI.r);
+  float yN = abs(p.y) / max(0.32, hEnv);
+  float dIn = exp(-yN * yN * 1.85) * (0.22 + 0.78 * nI.r);
+  return clamp(0.42 + (baseD - dIn * 0.85) * 1.95, 0.16, 2.05);
+}
+
 float jetRadius(float ay, float tAnim, float jetSign) {
   float base = 0.72 + 0.088 * ay + 0.00086 * ay * ay;
-  // Soft organic recollimation swellings (no harsh bowtie pinch points).
   float pinch = 1.0 + 0.10 * sin(ay * 0.072 - tAnim * 0.55 + jetSign * 1.1)
                     + 0.05 * sin(ay * 0.16 - tAnim * 0.95);
   return base * pinch;
 }
 
-// Subtle lateral magnetohydrodynamic kink instability so the jet feels alive & natural.
 vec2 jetCenter(float ay, float tAnim, float jetSign) {
   float sway = smoothstep(8.0, 110.0, ay) * 1.85;
   return vec2(
@@ -259,11 +280,6 @@ vec2 jetCenter(float ay, float tAnim, float jetSign) {
   );
 }
 
-// Photorealistic astrophysical relativistic jet (inspired by M87*, Centaurus A & Ref 3):
-//   - Desaturated deep slate-indigo -> dusty steel-teal -> pale ice-blue -> white-blue spine.
-//   - Irregular scalloped turbulent boundaries (NO crisp cone wall!).
-//   - Dark entrained dust/magnetic absorption streaks carved through the plume.
-//   - Bright traveling synchrotron shock knots.
 vec4 evalJet(vec3 p, float ay, float tAnim, float jetSign) {
   if (ay < 1.3 || ay > JET_MAX_Y) return vec4(0.0);
   vec2 off = p.xz - jetCenter(ay, tAnim, jetSign);
@@ -282,23 +298,15 @@ vec4 evalJet(vec3 p, float ay, float tAnim, float jetSign) {
   vec4 nB = texture(uNoise, vec2(twB * (3.0 / TAU) + (nA.g - 0.5) * 0.26, ay * 0.022 - flow * 0.18));
   vec4 nC = texture(uNoise, vec2(twA * (5.0 / TAU) + (nB.b - 0.5) * 0.22, hLog * 2.9 - flow * 0.28));
 
-  // Heavy irregular boundary breakup prevents any sterile geometric cone edge!
   float edgeNoise = (nA.r - 0.5) * 0.62 + (nB.b - 0.5) * 0.42 + (nC.g - 0.5) * 0.24;
   float rWarped = max(0.0, rn + edgeNoise * (0.48 + 0.35 * smoothstep(10.0, 90.0, ay)));
 
-  // 1) Tight incandescent synchrotron spine (muted ice-white, fierce near base).
   float spineW = mix(0.14, 0.28, smoothstep(6.0, 110.0, ay));
   float spine = exp(-(rn * rn) / (spineW * spineW)) * (0.48 + 0.92 * pow(clamp(nB.g * 0.55 + nC.g * 0.50, 0.0, 1.0), 1.5));
-
-  // 2) Internal helical plasma filaments (interleaving bright tendrils & dark gaps!).
   float fil = pow(clamp(nA.g * 0.44 + nB.g * 0.46 + nC.g * 0.38, 0.0, 1.0), 2.1);
   float hollow = 0.28 + 0.72 * smoothstep(0.22, 0.78, nA.r * 0.6 + nB.b * 0.4);
   float body = exp(-rWarped * rWarped * 2.15) * hollow;
-
-  // 3) Outer diffuse wispy synchrotron halo dissolving gently into starry darkness!
   float mist = exp(-rWarped * rWarped * 0.92) * (0.15 + 0.55 * nA.b) * (1.0 - smoothstep(0.7, 1.72, rn));
-
-  // 4) Soft traveling synchrotron shock puffs (like M87* knots A/B/C).
   float kPhase = fract(ay * 0.022 - flow * 0.085 + nA.r * 0.24);
   float knot = pow(max(0.0, 1.0 - abs(kPhase - 0.5) * 3.0), 1.8) * exp(-rn * rn * 2.4) * (0.45 + 0.55 * nB.r);
 
@@ -307,7 +315,6 @@ vec4 evalJet(vec3 p, float ay, float tAnim, float jetSign) {
   float basePower = 1.0 + 2.4 * exp(-ay * 0.095);
   float env = baseFade * distFade;
 
-  // Restrained, photographic astrophysical palette (NO neon cyan paint!).
   vec3 cMist  = vec3(0.018, 0.052, 0.095);
   vec3 cTeal  = vec3(0.068, 0.255, 0.375);
   vec3 cIce   = vec3(0.36,  0.62,  0.80);
@@ -316,7 +323,6 @@ vec4 evalJet(vec3 p, float ay, float tAnim, float jetSign) {
   vec3 col = cMist * mist * 1.15;
   col += mix(cTeal, cIce, fil) * body * (0.55 + fil * 1.95);
   col += mix(cIce, cCore, clamp(spine * 0.8 + knot * 0.6, 0.0, 1.0)) * (spine * 1.35 + knot * 1.15);
-  // Subtle warm dust-scattered base light where the jet punches out of the blazing core.
   col += vec3(0.84, 0.64, 0.42) * exp(-ay * 0.14) * (body * 0.45 + mist * 0.35);
 
   float atten = 1.0 / (1.0 + ay * 0.010);
@@ -354,71 +360,42 @@ void marchJetCone(vec3 ro, vec3 rd, float jetSign, float tMaxClip, float tAnim, 
   trans = min(trans, effTrans);
 }
 
-// Stratified thin-to-flared accretion disc integrator:
-//   - High/mid elevation: intersects the exact midplane and evaluates 5-7 smooth stratified
-//     height layers (razor-sharp space.glsl filigree, zero contour slicing, super fast!).
-//   - Grazing edge-on (|rd.y| < 0.16): smoothly blends into a compact 18-step horizontal slab
-//     march so flying inside the disc plane retains rich 3D billowing thickness!
-void marchDisc(vec3 ro, vec3 rd, float maxRayT, float footScale, float tAnim, int layers, inout vec3 acc, inout float trans) {
-  float slope = abs(rd.y);
-  float tPlane = slope > 1e-4 ? (-ro.y / rd.y) : -1.0;
-
-  if (slope > 0.11 && tPlane > 0.0 && tPlane < maxRayT) {
-    vec3 center = ro + rd * tPlane;
-    float rCenter = length(center.xz);
-    if (rCenter > DISC_IN * 0.85 && rCenter < DISC_OUT * 1.18) {
-      float halfH = discHalfH(rCenter) * 1.15;
-      float halfT = min(halfH / slope, min(tPlane * 0.72, 16.0));
-      float tStart = max(0.05, tPlane - halfT);
-      float tEnd = min(maxRayT, tPlane + halfT);
-      int count = layers;
-      for (int j = 0; j < 7; j++) {
-        if (j >= count || trans < 0.02) break;
-        float z = 2.0 * (float(j) + 0.5) / float(count) - 1.0;
-        float t = mix(tStart, tEnd, (z + 1.0) * 0.5);
-        vec3 p = ro + rd * t;
-        float r = length(p.xz);
-        vec4 s = evalDiscLayer(p, r, z, t * footScale, tAnim, ro);
-        if (s.a > 0.001) {
-          float a = 1.0 - pow(max(0.0001, 1.0 - s.a), 2.15 / float(count));
-          acc += s.rgb * (trans * a);
-          trans *= 1.0 - a;
-        }
-      }
-    }
-    return;
-  }
-
-  // Edge-on fallback: compact horizontal slab march for lush 3D horizon thickness!
-  vec2 slab = hitSlab(ro.y, rd.y, 7.5);
-  vec2 dSph = hitSphere(ro, rd, DISC_OUT + 6.0);
+// True 3D volumetric march through the flared disc + branching vertical plumes
+// using cubic midplane step clustering (zero contour slices, unmistakable mass & parallax!).
+void marchDisc3D(vec3 ro, vec3 rd, float maxRayT, float footScale, float tAnim, int steps, inout vec3 acc, inout float trans) {
+  vec2 slab = hitSlab(ro.y, rd.y, DISC_MAX_H);
+  vec2 dSph = hitSphere(ro, rd, DISC_OUT + 8.0);
   if (slab.y <= 0.0 || dSph.y <= 0.0) return;
   float t0 = max(slab.x, dSph.x);
   float t1 = min(min(slab.y, dSph.y), maxRayT);
   if (t1 <= t0) return;
-  int steps = 18;
-  float dt = (t1 - t0) / float(steps);
-  float t = t0 + dt * 0.5;
-  for (int i = 0; i < 18; i++) {
-    if (trans < 0.02) break;
+
+  float span = t1 - t0;
+  float dtBase = span / float(steps);
+  float invS = 1.0 / float(steps);
+  for (int i = 0; i < 34; i++) {
+    if (i >= steps || trans < 0.025) break;
+    float u = (float(i) + 0.5) * invS;
+    float u2 = u * 2.0 - 1.0;
+    float uMid = 0.5 + 0.5 * (u2 * 0.62 + u2 * u2 * u2 * 0.38);
+    float wStep = dtBase * (0.62 + 1.14 * u2 * u2);
+    float t = t0 + span * uMid;
     vec3 p = ro + rd * t;
     float r = length(p.xz);
     if (r > DISC_IN && r < DISC_OUT) {
-      float h = max(0.22, discHalfH(r) * 1.15);
-      float alt = p.y / h;
-      if (abs(alt) < 1.15) {
-        vec4 s = evalDiscLayer(p, r, clamp(alt, -1.0, 1.0), t * footScale, tAnim, ro);
-        float a = 1.0 - exp(-s.a * dt * 0.14);
-        acc += s.rgb * (trans * a);
-        trans *= 1.0 - a;
+      float dens, clump, phi; vec3 emit;
+      evalVolume(p, r, t * footScale, tAnim, ro, dens, emit, clump, phi);
+      if (dens > 0.008) {
+        float light = coreLight(p, r, phi, tAnim, dens);
+        float sigma = mix(0.34, 0.16, smoothstep(10.0, 160.0, r));
+        float a = 1.0 - exp(-dens * wStep * sigma);
+        acc += emit * light * (trans * a);
+        trans *= 1.0 - a * 0.90;
       }
     }
-    t += dt;
   }
 }
 
-// Restrained photographic outer dusty torus: dark soot-charcoal/espresso clouds with
-// subtle warm copper/bronze inner backlighting and cool jet scatter above.
 void marchTorus(vec3 ro, vec3 rd, float t0, float t1, float tAnim, int steps, inout vec3 acc, inout float trans) {
   if (t1 <= t0 || trans < 0.02) return;
   float dt = (t1 - t0) / float(steps);
@@ -432,21 +409,21 @@ void marchTorus(vec3 ro, vec3 rd, float t0, float t1, float tAnim, int steps, in
       float phi = atan(p.z, p.x) + p.y * 0.015;
       vec4 nA = texture(uNoise, vec2(phi * (2.0 / TAU) - tAnim * 0.0025, uR * 1.1 + p.y * 0.010));
       vec4 nB = texture(uNoise, vec2(phi * (4.0 / TAU) - p.y * 0.012, uR * 1.9 - nA.r * 0.22));
-      float hMax = mix(7.0, 32.0, smoothstep(0.0, 0.65, uR)) * (0.45 + 0.90 * nA.r);
+      float hMax = mix(9.0, 38.0, smoothstep(0.0, 0.65, uR)) * (0.48 + 0.92 * nA.r);
       float yNorm = abs(p.y) / max(3.5, hMax);
       if (yNorm < 1.15) {
         float radialEnv = smoothstep(0.0, 0.25, uR) * (1.0 - smoothstep(0.68, 1.0, uR));
         float vertEnv = 1.0 - smoothstep(0.22, 1.10, yNorm);
-        float clump = smoothstep(0.38, 0.86, nA.r * 0.58 + nB.b * 0.42);
-        float dens = radialEnv * vertEnv * clump * 0.76;
+        float clump = smoothstep(0.36, 0.85, nA.r * 0.58 + nB.b * 0.42);
+        float dens = radialEnv * vertEnv * clump * 0.80;
         if (dens > 0.008) {
-          float innerFace = exp(-uR * 5.2);
+          float innerFace = exp(-uR * 5.0);
           float rimEdge = pow(clamp(nB.g * 0.62 + nA.g * 0.38, 0.0, 1.0), 2.1) * (1.0 - smoothstep(0.45, 0.90, clump));
-          float shade = mix(0.010, 0.028, nA.b);
+          float shade = mix(0.010, 0.030, nA.b);
           vec3 bodyCol = vec3(shade, shade * 0.66, shade * 0.45);
           vec3 rimCol = vec3(0.62, 0.34, 0.16) * (innerFace * 0.72 + rimEdge * 0.62) * (1.0 - smoothstep(0.55, 1.0, uR));
           vec3 jetKiss = vec3(0.06, 0.16, 0.26) * smoothstep(0.55, 1.0, yNorm) * exp(-uR * 3.0) * 0.26;
-          float a = 1.0 - exp(-dens * dt * 0.024);
+          float a = 1.0 - exp(-dens * dt * 0.025);
           acc += (bodyCol + rimCol + jetKiss) * (trans * a);
           trans *= 1.0 - a * 0.86;
         }
@@ -467,13 +444,12 @@ void main() {
   vec3 ro = invBasis * eye;
   vec3 rd = normalize(invBasis * worldRay);
 
-  float tAnim = time * (reduced > 0.5 ? 0.16 : 0.78);
+  float tAnim = time * (reduced > 0.5 ? 0.14 : 0.72);
   float footScale = 2.0 * plane.x / 1920.0;
-  int qLayers = uQuality > 4.5 ? 6 : uQuality > 3.2 ? 5 : 4;
-  int qJet    = uQuality > 4.5 ? 26 : uQuality > 3.2 ? 22 : 16;
-  int qTor    = uQuality > 4.5 ? 14 : uQuality > 3.2 ? 10 : 8;
+  int qDisc = uQuality > 4.5 ? 20 : uQuality > 3.2 ? 16 : 12;
+  int qJet  = uQuality > 4.5 ? 16 : uQuality > 3.2 ? 12 : 10;
+  int qTor  = uQuality > 4.5 ? 8 : uQuality > 3.2 ? 6 : 5;
 
-  // --- 1. SUPERMASSIVE BLACK HOLE SHADOW & GRAVITATIONAL LENSING ---
   vec3 L = cross(ro, rd);
   float b = length(L);
   float crit = 2.598076 * uRs;
@@ -498,8 +474,8 @@ void main() {
       p = ro + rd * totalT;
       prevY = p.y;
     }
-    int gSteps = uQuality > 4.5 ? 30 : 24;
-    for (int i = 0; i < 30; i++) {
+    int gSteps = uQuality > 4.5 ? 28 : 22;
+    for (int i = 0; i < 28; i++) {
       if (i >= gSteps) break;
       float r = length(p);
       if (r <= uRs * 1.02) {
@@ -522,13 +498,14 @@ void main() {
         float k = abs(prevY) / max(1e-4, abs(prevY - nextY));
         vec3 cp = mix(p, nextP, k);
         float cr = length(cp.xz);
-        if (cr > DISC_IN && cr < 24.0) {
+        if (cr > DISC_IN && cr < 22.0) {
           float farWeight = smoothstep(-2.0, 2.5, dot(cp - ro, rd) - dot(-ro, rd));
-          float archMask = farWeight * smoothstep(crit * 0.96, crit * 1.24, b) * lensBlend * (1.0 - smoothstep(10.0, 24.0, cr));
+          float archMask = farWeight * smoothstep(crit * 0.96, crit * 1.24, b) * lensBlend * (1.0 - smoothstep(9.0, 22.0, cr));
           if (archMask > 0.005) {
-            vec4 ls = evalDiscLayer(cp, cr, 0.0, totalT * footScale, tAnim, ro);
-            float la = ls.a * archMask * (1.0 - lensedAlpha);
-            lensedArc += ls.rgb * la * 1.2;
+            float ld, lc, lphi; vec3 le;
+            evalVolume(cp, cr, totalT * footScale, tAnim, ro, ld, le, lc, lphi);
+            float la = clamp(ld * archMask, 0.0, 1.0) * (1.0 - lensedAlpha);
+            lensedArc += le * la * 1.1;
             lensedAlpha = clamp(lensedAlpha + la, 0.0, 1.0);
           }
         }
@@ -540,7 +517,6 @@ void main() {
     }
     skyRay = basis * normalize(d);
     float gap = abs(b - crit);
-    // Razor-sharp champagne/blue-white Einstein photon ring matching space.glsl!
     float ringSharp = exp(-gap / (0.048 * uRs)) * 2.45 + exp(-gap / (0.20 * uRs)) * 0.42;
     float outerCorona = exp(-max(0.0, b - crit) / (2.5 * uRs)) * (hitBH ? 0.0 : 0.48);
     photonRing = (ringSharp * (hitBH ? 0.22 : 1.0) + outerCorona) * lensBlend;
@@ -553,7 +529,7 @@ void main() {
   float tCore = max(0.0, dot(-ro, rd));
   float maxRayT = hitBH ? tBH : 480.0;
 
-  vec2 torusBounds = hitSlab(ro.y, rd.y, 34.0);
+  vec2 torusBounds = hitSlab(ro.y, rd.y, 40.0);
   vec2 tSph = hitSphere(ro, rd, TORUS_OUT + 8.0);
   if (torusBounds.y > 0.0 && tSph.y > 0.0) {
     torusBounds = vec2(max(torusBounds.x, tSph.x), min(torusBounds.y, tSph.y));
@@ -565,7 +541,6 @@ void main() {
   float nearSign = ro.y >= 0.0 ? 1.0 : -1.0;
   float farSign = -nearSign;
 
-  // Deep cold neutral cosmic sky with crisp pinpoint stars.
   float coreGlare = exp(-b * 0.032);
   vec3 bg = sampleSky(skyRay, mix(0.95, 0.24, coreGlare));
   float band = exp(-abs(rd.y) * 9.0);
@@ -574,19 +549,14 @@ void main() {
   vec3 col = vec3(0.0);
   float trans = 1.0;
 
-  // (a) Foreground dust clouds when flying outside the torus.
   if (torusBounds.y > 0.0 && torusBounds.x < min(tCore, maxRayT)) {
     float tf1 = min(torusBounds.y, max(0.0, tCore - 40.0));
     if (tf1 > torusBounds.x) marchTorus(ro, rd, torusBounds.x, tf1, tAnim, max(4, qTor / 2), col, trans);
   }
 
-  // (b) Near relativistic jet rises cleanly above the disc & core.
   marchJetCone(ro, rd, nearSign, maxRayT, tAnim, qJet, col, trans, 0.0);
+  marchDisc3D(ro, rd, maxRayT, footScale, tAnim, qDisc, col, trans);
 
-  // (c) Razor-sharp stratified accretion disc (blazing ivory core -> smoky bronze sea).
-  marchDisc(ro, rd, maxRayT, footScale, tAnim, qLayers, col, trans);
-
-  // (d) Crisp photon ring & velvety pitch-black horizon shadow.
   if (b < 19.0 * uRs) {
     vec3 ringCol = mix(vec3(0.90, 0.96, 1.15), vec3(1.00, 0.91, 0.78), clamp((b - crit) * 0.45, 0.0, 1.0));
     col += ringCol * photonRing * (hitBH ? max(trans, 0.04) : trans) * 0.88;
@@ -599,17 +569,14 @@ void main() {
     trans *= 1.0 - lensedAlpha * 0.85;
   }
 
-  // (e) Counter-jet softly penetrates smoky bronze outer lanes behind the disc.
   if (!hitBH) {
     marchJetCone(ro, rd, farSign, maxRayT, tAnim, qJet, col, trans, 0.30);
   }
 
-  // (f) Dark backlit outer dusty torus.
   if (!hitBH && torusBounds.y > 0.0) {
     marchTorus(ro, rd, max(torusBounds.x, tCore * 0.38), torusBounds.y, tAnim, qTor, col, trans);
   }
 
-  // Restrained core atmospheric scatter (keeps dark cosmic blacks deep and clean!).
   if (!hitBH) {
     float halo = exp(-max(0.0, b - crit) * 0.09) * 0.11 + exp(-b * 0.025) * 0.028;
     vec3 haloCol = mix(vec3(0.76, 0.50, 0.28), vec3(0.42, 0.64, 0.82), smoothstep(0.08, 0.62, abs(rd.y)));
@@ -618,7 +585,6 @@ void main() {
 
   col += bg * trans;
 
-  // Real depth write for the black hole shadow sphere.
   float depth = 1.0;
   if (hitBH) {
     float zView = max(uCamNear, tBH * max(0.001, dot(worldRay, camFwd)));
