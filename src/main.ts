@@ -205,16 +205,18 @@ async function start(){
       recordUntil=0
       if(fly){flight.autopilot();rig.change(0)}
       sound.event(fly?'approach':'signal')
-      catalog.close()
+      closeCatalog()
     })
   }
   el('signals').onclick=showSignals
-  el('catalogClose').onclick=()=>catalog.close()
-  catalog.onclose=()=>{
-    keys.clear()
+  // The dialog close event runs later and can swallow a fresh steering key.
+  function closeCatalog(){
+    catalog.close()
     if(recapture&&!panel.open&&!guidePanel.open)canvas.requestPointerLock?.()?.catch(()=>{})
     recapture=false
   }
+  el('catalogClose').onclick=closeCatalog
+  catalog.oncancel=e=>{e.preventDefault();closeCatalog()}
   function reset(){
     if(catalog.open){recapture=false;catalog.close()}
     flight=new Flight()
