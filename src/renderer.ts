@@ -227,7 +227,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   reveal.transparent=true
   const blurMat=pass(blur,{source:null,stepSize:new T.Vector2()})
   const finalMat=pass(post,{hdr:main.texture,pixel:new T.Vector2(),
-    uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,
+    uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,uMotion:0,uDiffract:.45,
     ...Object.fromEntries(bloom.map((v,i)=>['b'+i,v.texture]))})
   function applyView(){
     const s=VIEWS[bhView]!,u=skyMat.uniforms,p=finalMat.uniforms
@@ -546,6 +546,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       draw(level,blurMat)
       prev=level
     }
+    finalMat.uniforms.uMotion.value=rig.reduced?0:M.clamp(f.boost*.85,0,1)
+    finalMat.uniforms.uDiffract.value=phase===5?.65:phase===6?.55:phase===0?.38:.28
     if(phase===5){
       finalMat.uniforms.uExposure.value=.96
       finalMat.uniforms.uBloom.value=.62
