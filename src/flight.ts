@@ -119,10 +119,43 @@ export class Flight {
   }
   get target(){return this.world===0?this.system.bodies[this.selected]:sites[this.world][this.selected]}
   get crossing(){return this.world===0?fallTime:arrivalTime}
-  cycleSite(){
-    if(this.transit||this.landing)return
+  get signals(){return this.world===0?this.system.bodies:sites[this.world]}
+  selectSite(index:number){
+    if(this.transit||this.landing||!Number.isInteger(index)||index< -1||index>=this.signals.length)return false
     this.auto=false
-    this.selected=(this.selected+2)%(sites[this.world].length+1)-1
+    this.selected=index
+    return true
+  }
+  cycleSite(){
+    this.selectSite((this.selected+2)%(this.signals.length+1)-1)
+  }
+  private get transferSpeed(){return this.world===0?TRANSFER:this.world===5?38:this.world===6?24:6.7}
+  private get transferAccel(){return this.world===0?96:this.world===5?34:9}
+  private approachSpeed(distance:number){
+    const braking=this.world===0?112:this.world===5?28:this.world===6?18:9
+    return clamp(distance*1.35,0,Math.min(this.transferSpeed,Math.sqrt(braking*Math.max(0,distance))))
+  }
+  // Estimate in the target frame. No prediction through a detour or a W gate.
+  approachSeconds(index:number){
+    const body=this.signals[index]
+    if(!body||this.world===1)return null
+    const to=body.p.clone().sub(this.p)
+    let d=to.length()-body.stop
+    const v=this.v.clone()
+    if(!this.world)v.sub(this.system.bodies[index].velocity)
+    let speed=v.dot(to.normalize())
+    if(v.addScaledVector(to,-speed).length()>this.transferAccel*.5)return null
+    if(!this.world&&[well,...this.system.bodies].some(b=>{
+      if(b===body||!b.radius)return false
+      const diff=b.p.clone().sub(this.p), along=diff.dot(to)
+      return along>0&&along<d&&diff.addScaledVector(to,-along).length()<b.radius+.75
+    }))return null
+    for(let i=0;i<2400;i++){
+      if(d<.06&&Math.abs(speed)<.1)return Math.round(i/20)
+      speed+=clamp((this.approachSpeed(d)-speed)*5,-this.transferAccel,this.transferAccel)/20
+      d-=speed/20
+    }
+    return null
   }
   autopilot(){
     if(this.transit||this.landing)return
@@ -224,13 +257,11 @@ export class Flight {
     }
     if(this.auto){
       const remaining=distance-this.target.stop
-      const autoMax=spatial?TRANSFER:this.world===5?38:this.world===6?24:6.7
-      const autoAccel=spatial?112:this.world===5?28:this.world===6?18:9
-      const speed=clamp(remaining*1.35,0,Math.min(autoMax,Math.sqrt(autoAccel*Math.max(0,remaining))))
+      const speed=this.approachSpeed(remaining)
       const target=to.normalize().multiplyScalar(speed)
       const drift=spatial?this.system.bodies[this.selected].velocity:null
       if(drift)target.add(drift)
-      accel.copy(target.sub(this.v).multiplyScalar(5).clampLength(0,spatial?96:this.world===5?34:9))
+      accel.copy(target.sub(this.v).multiplyScalar(5).clampLength(0,this.transferAccel))
       this.engine=M.damp(this.engine,clamp(speed,0,1),10,dt)
       if(remaining<.06&&(drift?this.v.distanceTo(drift):this.v.length())<.1){
         if(spatial)this.escort=this.selected

@@ -149,3 +149,30 @@ body.touch footer{justify-content:center;pointer-events:none}
 .touchRound.boost{border-color:var(--amber);color:#ffe3bd;background:radial-gradient(circle at 50% 35%,#3a2812cc,#0d0905cc);box-shadow:0 0 22px #f7c48822,0 4px 18px #0006}
 .touchBtn.held,.touchBtn:active{transform:scale(.94);border-color:var(--amber);color:#fff;background:#3a2812cc}
 body.touch #interface.hidden ~ #touch{display:none}
+
+#signals{gap:7px;padding:0 12px;border:1px solid #ffffff44;font-size:12px;letter-spacing:.06em}
+#catalog{width:min(560px,95vw);padding:0;max-height:92dvh;background:linear-gradient(130deg,#171e27f7,#090c11fa)}
+#catalog[open]{display:flex;flex-direction:column}
+.catalogHead,.catalogFoot,.signalRow{display:flex;align-items:center}
+.catalogHead,.catalogFoot{gap:14px;padding:10px 20px;justify-content:space-between}
+.catalogHead{border-bottom:1px solid var(--rule)}
+.catalogHead strong{font-size:18px;font-weight:500;letter-spacing:.04em}
+#catalogClose{font:24px var(--mono);width:32px;height:32px;border-radius:50%}
+#catalogCount{margin-right:auto}
+#signalList{overflow:auto;overscroll-behavior:contain;padding:0 12px 10px;scrollbar-width:thin}
+.signalGroup{font:11px var(--mono);letter-spacing:.18em;text-transform:uppercase;padding:16px 9px 7px;color:var(--amber)}
+.signalRow{border-radius:7px;padding-right:8px;gap:8px}
+.signalRow:focus-within,.signalRow:hover{background:#ffffff0b}
+.signalRow button{border-radius:5px}
+.signalRow button:first-child{flex:1;min-width:0;display:grid;grid-template-columns:54px 1fr auto;text-align:left;gap:14px;padding:6px 9px;font:15px "Segoe UI",sans-serif}
+.signalRow button:focus-visible{outline:1px solid var(--amber)}
+.signalRow button[aria-pressed=true]{color:var(--amber);background:#f7c4880e}
+.signalRow i{background-size:54px auto;height:36px;border-radius:4px;text-align:center;line-height:36px;color:var(--amber);background-color:#0006}
+.signalRow span:last-child{text-align:right;font:13px var(--mono)}
+#catalog small,.catalogFoot{display:block;color:#aab5c3;font:12px "Segoe UI",sans-serif}
+.catalogFoot{display:flex;border-top:1px solid var(--rule);white-space:pre-wrap}
+.signalRow button:last-child,#catalogClear{border:1px solid #ffffff29;padding:7px 12px;font-size:12px;color:var(--amber);border-radius:18px}
+#catalogClear:disabled{opacity:.35}
+@media(max-width:900px),(pointer:coarse){#signals span{display:none}#signals{padding:0;border:none}}
+@media(max-width:500px){.signalRow i,.catalogFoot span{display:none}.signalRow button:first-child{grid-template-columns:1fr auto;gap:5px}.signalRow button:last-child{padding:7px}.signalRow{gap:0}#signalList{padding:0 4px}}
+

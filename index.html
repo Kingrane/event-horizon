@@ -13,6 +13,7 @@
       <div class="brand"><img src="/mark.svg" alt="" width="47">EVENT HORIZON</div>
       <nav>
         <button id="bhView" title="Вид чёрной дыры 1 / 2 (V)" data-title-ru="Вид чёрной дыры 1 / 2 (V)" data-title-en="Black hole view 1 / 2 (V)" aria-label="Переключить вид чёрной дыры" data-aria-ru="Переключить вид чёрной дыры" data-aria-en="Switch black hole view">Вид 1</button>
+        <button id="signals" data-title-ru="Сигналы (Tab)" data-title-en="Signals (Tab)" aria-label="Signals" data-aria-ru="Сигналы" data-aria-en="Signals"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12 20 4"/></svg><span data-ru="Сигналы" data-en="Signals">Сигналы</span></button>
         <button id="routes" title="Маршруты и измерения (U)" data-title-ru="Маршруты и измерения (U)" data-title-en="Routes and dimensions (U)" aria-label="Маршруты и измерения" data-aria-ru="Маршруты и измерения" data-aria-en="Routes and dimensions"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span data-ru="Маршруты" data-en="Routes">Маршруты</span></button>
         <button id="lang" title="Сменить язык" data-title-ru="Сменить язык" data-title-en="Switch language" aria-label="Сменить язык" data-aria-ru="Сменить язык" data-aria-en="Switch language">RU</button>
         <button id="sound" title="Звук (M)" data-title-ru="Звук (M)" data-title-en="Sound (M)" aria-label="Включить звук" data-aria-ru="Включить звук" data-aria-en="Enable sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="m16 10 5 5m0-5-5 5"/></svg></button>
@@ -69,6 +70,11 @@
     <label><span data-ru="Графика" data-en="Rendering">Графика</span><select id="quality"><option data-ru="Адаптивное" data-en="Adaptive">Адаптивное</option><option data-ru="Производительность" data-en="Performance">Производительность</option><option data-ru="Сбалансированное" data-en="Balanced">Сбалансированное</option><option data-ru="Высокое" data-en="High">Высокое</option></select></label>
     <label><span data-ru="Меньше движения" data-en="Reduced motion">Меньше движения</span><input type="checkbox" id="reduced"></label>
     <div class="actions"><button id="reset" data-ru="Сбросить полёт" data-en="Reset flight">Сбросить полёт</button><button id="resume" data-ru="Продолжить" data-en="Resume">Продолжить</button></div>
+  </dialog>
+  <dialog id="catalog" aria-labelledby="catalogTitle">
+    <div class="catalogHead"><strong id="catalogTitle" data-ru="Сигналы" data-en="Signals">Сигналы</strong><small id="catalogCount"></small><button id="catalogClose" aria-label="Esc">×</button></div>
+    <div id="signalList"></div>
+    <div class="catalogFoot"><button id="catalogClear" data-ru="Снять цель" data-en="Clear target">Снять цель</button><span data-ru="↑ ↓ Выбор   ·   Enter Цель   ·   J Лететь" data-en="↑ ↓ Browse   ·   Enter Target   ·   J Approach">↑ ↓ Выбор   ·   Enter Цель   ·   J Лететь</span></div>
   </dialog>
   <dialog id="guidePanel">
     <div class="guideHead">

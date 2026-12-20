@@ -1,4 +1,5 @@
 import './style.css'
+import {openCatalog} from './catalog.ts'
 import { MathUtils as M, Vector3 } from 'three'
 import { sites, siteName, siteLog, WHITE_W, FRACTAL_W } from './system.ts'
 import { Flight, forward, modes } from './flight.ts'
@@ -9,6 +10,7 @@ import { t, getLang, toggleLang, onLang } from './i18n.ts'
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
 const canvas=el<HTMLCanvasElement>('flight'), panel=el<HTMLDialogElement>('panel'), guidePanel=el<HTMLDialogElement>('guidePanel')
+const catalog=el<HTMLDialogElement>('catalog')
 const loading=el('loading')
 const keys=new Set<string>(), empty=new Set<string>()
 const cameraNamesRu=['Погоня','Орбитальная','Пролёт','Масштаб','Свободная']
@@ -48,7 +50,7 @@ async function start(){
   const coarse=matchMedia('(pointer: coarse)').matches||matchMedia('(hover: none)').matches
   const stick={x:0,y:0,id:null as number|null}
   const touchAction=(code:string)=>{
-    if(panel.open||guidePanel.open||flight.transit)return
+    if(panel.open||guidePanel.open||catalog.open||flight.transit)return
     if(!sound.context&&!muted)toggleSound()
     if(code==='KeyN'){sound.event('signal');flight.cycleSite();recordUntil=0;if(!flight.target)tell(t('Навигация отключена','Navigation off'))}
     if(code==='KeyR'){
@@ -117,7 +119,7 @@ async function start(){
       e.preventDefault()
       if(btn.setPointerCapture)btn.setPointerCapture(e.pointerId)
       if(code==='KeyN'||code==='KeyR'||code==='KeyJ'||code==='KeyC'){touchAction(code);return}
-      if(flight.transit||panel.open||guidePanel.open)return
+      if(flight.transit||panel.open||guidePanel.open||catalog.open)return
       if(!sound.context&&!muted)toggleSound()
       keys.add(code)
       btn.classList.add('held')
@@ -191,7 +193,30 @@ async function start(){
       guidePanel.showModal()
     }
   }
+  let recapture=false
+  function showSignals(){
+    if(panel.open||guidePanel.open||catalog.open||flight.transit)return
+    if(flight.landing){tell(t('Сначала завершите взлёт','Finish takeoff first'));return}
+    keys.clear();releaseStick();rig.drag=false
+    recapture=document.pointerLockElement===canvas
+    if(recapture)document.exitPointerLock()
+    openCatalog(catalog,flight,(index,fly)=>{
+      if(!flight.selectSite(index))return
+      recordUntil=0
+      if(fly){flight.autopilot();rig.change(0)}
+      sound.event(fly?'approach':'signal')
+      catalog.close()
+    })
+  }
+  el('signals').onclick=showSignals
+  el('catalogClose').onclick=()=>catalog.close()
+  catalog.onclose=()=>{
+    keys.clear()
+    if(recapture&&!panel.open&&!guidePanel.open)canvas.requestPointerLock?.()?.catch(()=>{})
+    recapture=false
+  }
   function reset(){
+    if(catalog.open){recapture=false;catalog.close()}
     flight=new Flight()
     rig.change(0);rig.follow.identity()
     lastWorld=0;recordUntil=0;notice=0
@@ -213,9 +238,15 @@ async function start(){
   const quality=el<HTMLSelectElement>('quality')
   quality.onchange=()=>view.setQuality(quality.selectedIndex)
   window.addEventListener('keydown',e=>{
+    if(catalog.open||e.defaultPrevented)return
+    if(e.code==='Tab'&&!panel.open&&!guidePanel.open&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+      e.preventDefault()
+      if(!e.repeat)showSignals()
+      return
+    }
     if(e.code==='KeyP'&&!e.repeat){pause();return}
     if(e.code==='KeyU'&&!e.repeat){toggleGuide();return}
-    if(panel.open||guidePanel.open||e.altKey||e.metaKey)return
+    if(panel.open||guidePanel.open||catalog.open||e.altKey||e.metaKey)return
     if(['Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(e.code))e.preventDefault()
     if(e.ctrlKey&&['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE'].includes(e.code))e.preventDefault()
     if(e.repeat)return
@@ -297,12 +328,12 @@ async function start(){
   }
   window.addEventListener('mouseup',e=>{if(e.button===2)rig.drag=false})
   window.addEventListener('mousemove',e=>{
-    if(stick.id===null&&!panel.open&&!guidePanel.open&&!flight.transit&&(document.pointerLockElement===canvas||rig.drag||e.buttons===1))
+    if(stick.id===null&&!panel.open&&!guidePanel.open&&!catalog.open&&!flight.transit&&(document.pointerLockElement===canvas||rig.drag||e.buttons===1))
       rig.mouse(e.movementX,e.movementY,flight)
   })
   let wheel=0
   canvas.onwheel=e=>{
-    if(flight.transit||panel.open||guidePanel.open)return
+    if(flight.transit||panel.open||guidePanel.open||catalog.open)return
     e.preventDefault()
     const delta=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?200:1)
     if(rig.drag||e.buttons===2||rig.mode===1||rig.mode===4||flight.world){
@@ -395,13 +426,13 @@ async function start(){
   function loop(now:number){
     if(stopped)return
     const delta=(now-last)/1000;last=now
-    const dt=panel.open||guidePanel.open||document.hidden?0:Math.min(.1,delta)
+    const dt=panel.open||guidePanel.open||catalog.open||document.hidden?0:Math.min(.1,delta)
     if(dt>0){
       time+=dt;acc+=dt
       while(acc>=1/120){
         const prev=flight.transit
         const steerKeys=rig.mode===4?empty:keys
-        if(stick.id!==null&&!panel.open&&!guidePanel.open&&!flight.transit){
+        if(stick.id!==null&&!panel.open&&!guidePanel.open&&!catalog.open&&!flight.transit){
           const dead=.12
           const curve=(v:number)=>{
             const a=Math.abs(v)

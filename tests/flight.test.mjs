@@ -345,3 +345,27 @@ test('Rime descent follows the planet, holds on touchdown and can reverse',()=>{
   assert.equal(f.escort,9)
   assert.ok(Math.abs(alt()-orbit)<.01)
 })
+
+test('direct navigation shares cycle state and respects transition locks',()=>{
+  const f=new Flight()
+  assert.ok(f.selectSite(10))
+  assert.equal(f.target.id,'ochre')
+  f.autopilot()
+  assert.equal(f.selectSite(11),false)
+  assert.ok(f.auto)
+  assert.ok(f.selectSite(9))
+  assert.equal(f.target.id,'rime')
+  assert.equal(f.auto,false)
+  f.cycleSite()
+  assert.equal(f.target.id,'ochre')
+  f.cycleSite()
+  assert.equal(f.selected,-1)
+  f.transit=1
+  assert.equal(f.selectSite(2),false)
+  f.transit=0;f.world=1
+  assert.ok(f.selectSite(5))
+  assert.equal(f.target.id,'binaryGate')
+  assert.equal(f.approachSeconds(5),null)
+  assert.equal(f.selectSite(6),false)
+})
+
