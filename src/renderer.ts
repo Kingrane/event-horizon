@@ -519,11 +519,11 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       prev=level
     }
     if(phase===5){
-      finalMat.uniforms.uExposure.value=.90
-      finalMat.uniforms.uBloom.value=.56
-      finalMat.uniforms.uBloomThr.value=1.05
-      finalMat.uniforms.uContrast.value=1.08
-      finalMat.uniforms.uSat.value=1.12
+      finalMat.uniforms.uExposure.value=.96
+      finalMat.uniforms.uBloom.value=.62
+      finalMat.uniforms.uBloomThr.value=1.0
+      finalMat.uniforms.uContrast.value=1.02
+      finalMat.uniforms.uSat.value=.95
     }
     draw(null,finalMat)
     const bpp=half===T.HalfFloatType?8:4

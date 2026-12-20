@@ -178,23 +178,23 @@ export function applyQuasarLighting(
   const discGlow = 1 / (1 + Math.abs(height) * 0.032)
   const jetGlow = Math.min(1.8, 30 / Math.max(10, jetDist))
 
-  // Warm blazing gold-champagne core & disc key light.
+  // Warm blazing champagne-bronze core & disc key light.
   sun.position.copy(_dir).addScaledVector(QUASAR_AXIS, -Math.sign(height || 1) * 0.22).normalize().multiplyScalar(28)
-  sun.color.setRGB(1.0, 0.80, 0.54)
-  sun.intensity = 2.4 + coreGain * 1.35 + flicker * 0.8
+  sun.color.setRGB(1.0, 0.85, 0.68)
+  sun.intensity = 2.4 + coreGain * 1.25 + flicker * 0.6
 
-  // Cold electric turquoise-cyan jet rim light contrasting across Kepler's ceramic hull.
+  // Cool desaturated ice-teal jet rim light contrasting subtly across Kepler's ceramic hull.
   rim.position.copy(_jetDir).multiplyScalar(26)
-  rim.color.setRGB(0.22, 0.82, 1.0)
-  rim.intensity = 1.85 + jetGlow * 1.85 + flicker * 0.5
+  rim.color.setRGB(0.46, 0.72, 0.92)
+  rim.intensity = 1.65 + jetGlow * 1.35 + flicker * 0.4
 
-  // Molten-amber bounce from underneath when soaring above the plasma ocean.
+  // Muted bronze-amber bounce from underneath when soaring above the plasma ocean.
   bounce.position.copy(QUASAR_AXIS).multiplyScalar(-sign * 22)
-  bounce.color.setRGB(0.95, 0.44, 0.14)
-  bounce.intensity = 0.95 * discGlow + (planarR < 155 ? 0.45 : 0.08)
+  bounce.color.setRGB(0.86, 0.56, 0.30)
+  bounce.intensity = 0.82 * discGlow + (planarR < 155 ? 0.38 : 0.06)
 
-  ambient.color.setHex(0x6bbbe8)
-  ambient.groundColor.setHex(0x4a220c)
-  ambient.intensity = 0.58
+  ambient.color.setHex(0x88b0cc)
+  ambient.groundColor.setHex(0x3e281a)
+  ambient.intensity = 0.56
   scene.environmentIntensity = 0.44 + Math.min(0.32, coreGain * 0.18)
 }
