@@ -49,7 +49,7 @@ try{
   }else{
     for(let i=0;i<5;i++)await page.keyboard.press('n')
   }
-  const route=outerOnly?['eos','nereid','cirrus']:['station','lyra','cinder','drift','sable','eos','nereid','cirrus']
+  const route=outerOnly?['eos','nereid','cirrus','valkyrie','rime']:['station','lyra','cinder','drift','sable','eos','nereid','cirrus','valkyrie','rime']
   for(const name of route){
     await page.keyboard.press('n')
     await page.keyboard.press('j')
@@ -66,7 +66,7 @@ try{
   }
   await page.keyboard.press('p')
   const log=await page.locator('#entries').textContent()
-  for(const name of ['Eos','Nereid','Cirrus'])assert.ok(log.includes(name),log)
+  for(const name of ['Eos','Nereid','Cirrus','Valkyrie','Rime'])assert.ok(log.includes(name),log)
   if(!outerOnly)assert.ok(log.includes('Kestrel')&&log.includes('Lyra')&&log.includes('Cinder')&&log.includes('Drift')&&log.includes('Sable'),log)
   assert.deepEqual(errors,[])
 } finally {

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Flight, mu, start, forward} from '../src/flight.ts'
+import {illumination} from '../src/eclipse.ts'
+import {Flight, mu, start, forward, normal} from '../src/flight.ts'
 import {MASS} from '../src/scale.ts'
 import {rocks, resolveContacts, giant, moons, moonPosition, whiteExit, returnGate, WHITE_W, fractalExit, FRACTAL_W, quasarExit, binaryExit} from '../src/system.ts'
 import {fractalReturn} from '../src/fractal.ts'
@@ -222,9 +223,9 @@ test('sweep resamples a late recording with attitude, engine and station paralla
   assert.notDeepEqual(data.slice(4096,4099),data.slice(-4,-1))
   h.texture.dispose()
 })
-test('Eos carries its planets and all three scans can be reached in sequence',()=>{
+test('Eos carries its planets and all outer scans can be reached in sequence',()=>{
   const f=new Flight(),idle=new Set()
-  for(const i of [5,6,7]){
+  for(const i of [5,6,7,8,9]){
     f.selected=i
     f.autopilot()
     const start=f.clock
@@ -235,7 +236,7 @@ test('Eos carries its planets and all three scans can be reached in sequence',()
     assert.ok(f.v.distanceTo(f.target.velocity)<.12)
     f.scan()
     assert.ok(f.discoveries.has(f.target.id))
-    for(const [j,r] of [[6,104],[7,192]]){
+    for(const [j,r] of [[6,104],[7,192],[9,279]]){
       const orbit=f.system.bodies[j]
       assert.ok(Math.abs(orbit.p.distanceTo(f.system.bodies[5].p)-r)<1e-6)
       const before=orbit.p.clone(),velocity=orbit.velocity.clone()
@@ -295,4 +296,19 @@ test('binary gate opens at any W, orbits two black holes, supports orbit assist 
   assert.ok(f.transit>0 && f.dest===0)
   fly(f,6)
   assert.equal(f.world,0)
+})
+
+test('finite disc and Eos cast umbra and penumbra at moving planets',()=>{
+  const {system}=new Flight()
+  for(const i of [1,6,7,9]){
+    const {p,radius}=system.bodies[i],stellar=i!==1
+    const radial=p.clone()
+    if(stellar)radial.sub(system.bodies[5].p)
+    radial.normalize()
+    const tangent=radial.clone().cross(p.clone().set(0,1,0)).normalize()
+    const sample=x=>illumination(p.clone().addScaledVector(radial,2.75*radius).addScaledVector(tangent,x*radius),system,normal,stellar)
+    assert.ok(sample(0)<.01)
+    assert.ok(sample(1)>0&&sample(1)<1)
+    assert.ok(sample(3)>.98)
+  }
 })

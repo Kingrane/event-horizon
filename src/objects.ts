@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { ringAxis as axis } from './eclipse.ts'
 import noise from './noise.glsl?raw'
 import planet from './planet.glsl?raw'
 import { bendGeometry } from './projection.ts'
@@ -61,7 +62,6 @@ void main(){
   float lit=smoothstep(-.04,.04,incidence*dot(axis,sunDir));
   gl_FragColor=vec4(c*mix(.19,.76,lit)*moonLight(localP,sunDir),opacity);
 }`
-const axis=new V(-.25,1,-.32).normalize()
 
 // One draw per material for the truss, pressurised modules and broken solar wings.
 function outpost(beacon=false){
@@ -223,7 +223,10 @@ export class Objects {
     this.stream=stream
     this.planets=[gas,cracked]
     this.sable=surface(sites[0][4].p,sites[0][4].radius,4)
-    this.eos=sites[0].slice(5,8).map((body,i)=>surface(body.p,body.radius,5+i))
+    this.eos=[5,6,7,9].map(i=>surface(sites[0][i].p,sites[0][i].radius,i))
+    const cirrusAir=makeAtmosphere(1.038,0x83deff,0xd1c4f6,.87,grain,this.now)
+    this.eos[2].add(cirrusAir)
+    cirrusAir.material.uniforms.sunDir=this.eos[2].material.uniforms.sunDir
     // 03.2 Rayleigh/Mie atmospheres on Nereid (eos[1]) and Vulcan/Cinder (cracked).
     const nerAtmo=makeAtmosphere(1.055,0x4da8ff,0xffb878,1.25,grain,this.now)
     this.eos[1].add(nerAtmo)
@@ -258,7 +261,7 @@ export class Objects {
     // 04.3 Detached tumbling fractured crust slabs beside Vulcan/Cinder.
     this.vulcanSlabs=makeVulcanFragments(ember,sites[0][2].radius)
     // 05.2 Long-period comet drifting cleanly in outer space (far from BH hero view).
-    this.cometGroup=makeComet(sites[0][8].p,this.now)
+    this.cometGroup=makeComet(sites[0][8].p,grain,this.now)
     this.primary.add(gas,this.sable,cracked,stream,this.relay,...this.satellites,this.ringDebris.group,this.vulcanSlabs,this.cometGroup)
     this.beyond.add(surface(ice,2.23,3),this.refuge)
     // White Hole landmarks: miniature real 3D Schwarzschild geodesic black hole
@@ -446,10 +449,11 @@ export class Objects {
       this.vulcanSlabs.position.copy(system.bodies[2].p)
       this.vulcanSlabs.rotation.y=time*.024
       this.cometGroup.position.copy(system.bodies[8].p)
+      this.cometGroup.children[1].quaternion.setFromUnitVectors(new V(0,1,0),this.cometGroup.position.clone().normalize())
       this.cometGroup.children[0].rotation.set(time*.06,time*.09,time*.04)
       this.stream.rotation.y=system.streamAngle
       this.eos.forEach((m,i)=>{
-        m.position.copy(system.bodies[5+i].p)
+        m.position.copy(system.bodies[m.material.uniforms.kind.value].p)
         if(i)m.material.uniforms.sunDir.value.copy(system.bodies[5].p).sub(m.position).normalize()
       })
       this.sable.position.copy(system.bodies[4].p)

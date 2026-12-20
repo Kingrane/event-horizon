@@ -76,6 +76,8 @@ export function bendGeometry(root:T.Group,lens:Lens){
         `)
       }else{
         code=code.replace('gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);','gl_Position=projectBody((modelMatrix*vec4(position,1.)).xyz);')
+          .replace(/gl_Position\s*=\s*projectionMatrix\s*\*\s*viewMatrix\s*\*\s*wp;/,'gl_Position=projectBody(wp.xyz);')
+          .replace('gl_Position=projectionMatrix*mv;', 'gl_Position=projectBody(modelMatrix[3].xyz+transpose(mat3(viewMatrix))*vec3(position.xy,0.));')
           .replace('gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);','gl_Position=projectBody(worldPos);')
       }
       shader.vertexShader=projection+'\n'+code

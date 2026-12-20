@@ -21,7 +21,7 @@ export const fractalExit=new V(11.5,-1.5,-17.5)
 export const quasarExit=new V(0.0,4.8,-22.0)
 export const binaryExit=new V(-9.2,4.4,-16.0)
 export const WHITE_W=-0.5, FRACTAL_W=0.5
-export const sol=new V(-1080,-224,510)
+export const sol=new V(-1260,-261,595)
 export const sites:Site[][]=[
  [
   site('relay','Kestrel  ·  Тихая станция','Kestrel  ·  Silent station',station,.53,1.48,
@@ -50,7 +50,10 @@ export const sites:Site[][]=[
     'Polar static cuts out every 143 seconds. In the gaps, a beacon from Nereid.'),
   site('comet','Валькирия  ·  Комета','Valkyrie  ·  Comet',new V(-340,142,315),0.55,5.4,
     'Долгопериодическая комета теряет лёд под излучением ядра. Внутри голубого ионного хвоста фиксируется слабая несущая.',
-    'A long-period comet sheds ice under the core’s radiation. A faint carrier rides inside its blue ion tail.')
+    'A long-period comet sheds ice under the core’s radiation. A faint carrier rides inside its blue ion tail.'),
+  site('rime','Иней  ·  Соляные разломы','Rime  ·  Salt fractures',sol.clone(),5.6,17,
+    'Под белой коркой движется рассол. Окислы железа обводят края древних разломов.',
+    'Brine moves beneath the white crust. Iron oxides trace the edges of ancient fractures.')
  ],
  [
   site('gate','Апертура  ·  Выход','Aperture  ·  Exit',exit,0,0,
@@ -176,9 +179,9 @@ export class Orrery {
       const body=this.bodies[i]
       // Local circular orbits in an inclined plane, carried by Eos.
       // Use the analytic derivative for station keeping and rendezvous.
-      if(i===6||i===7){
-        const star=this.bodies[5],r=i===6?104:192,rate=Math.sqrt(1620/r**3)
-        const a=t*rate+(i===6?2.36:4.09),x=r*Math.cos(a),z=r*Math.sin(a)
+      if(i===6||i===7||i===9){
+        const star=this.bodies[5],r=i===6?104:i===7?192:279,rate=Math.sqrt(1620/r**3)
+        const a=t*rate+(i===6?2.36:i===7?4.09:.51),x=r*Math.cos(a),z=r*Math.sin(a)
         body.p.set(x,.28*z,.96*z).add(star.p)
         body.velocity.set(-z,.28*x,.96*x).multiplyScalar(rate).add(star.velocity)
         continue

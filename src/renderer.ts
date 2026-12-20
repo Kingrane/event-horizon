@@ -7,6 +7,7 @@ import { StarField,makeWorld } from './world.ts'
 import { Lens } from './lens.ts'
 import { makeShip } from './engine.ts'
 import { geodesicScale } from './projection.ts'
+import { illumination } from './eclipse.ts'
 import { Orrery } from './system.ts'
 import { MASS,SHIP_UNIT } from './scale.ts'
 import { Flight, normal, forward, right, up } from './flight.ts'
@@ -366,7 +367,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       rim.color.setHex(0xffcb91)
       scene.environmentIntensity+=proximity*.45*VIEWS[bhView]!.reflect
       const eos=f.system.bodies[5].p.clone().sub(f.p)
-      const localSun=1-M.smoothstep(eos.length(),180,375)
+      const localSun=1-M.smoothstep(eos.length(),316,495)
       if(localSun>0){
         sun.position.lerp(eos.normalize().multiplyScalar(23),localSun)
         sun.color.lerp(new T.Color(0xffebce),localSun)
@@ -379,8 +380,26 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       bounce.position.copy(lava?ember:giant).sub(f.p)
       bounce.color.setHex(lava?0xff5423:0x9fcfff)
       bounce.intensity=lava?Math.min(5.,29/(hot*hot)):Math.min(2.,720/(cold*cold))
-      const eclipse=Math.max(0,bounce.position.normalize().dot(dir))
-      sun.intensity*=1-.88*M.smoothstep(eclipse,.88,1.)*M.clamp(bounce.intensity,0,1)
+      const discLight=localSun<1?illumination(f.p,f.system,disk,false):1
+      const starLight=localSun>0?illumination(f.p,f.system,disk,true):1
+      const light=M.lerp(discLight,starLight,localSun)
+      sun.intensity*=.025+.975*light
+      rim.intensity*=.16+.84*light
+      ambient.intensity*=.33+.67*light
+      scene.environmentIntensity*=.19+.81*light
+      if(localSun>0){
+        let nearest=6
+        for(const i of [7,9]){
+          if(f.p.distanceTo(f.system.bodies[i].p)/f.system.bodies[i].radius<
+             f.p.distanceTo(f.system.bodies[nearest].p)/f.system.bodies[nearest].radius)nearest=i
+        }
+        const body=f.system.bodies[nearest]
+        bounce.position.subVectors(body.p,f.p)
+        bounce.color.setHex(nearest===6?0x63baff:nearest===7?0x79efe8:0xffae80)
+        bounce.intensity=localSun*2.7*(body.radius/bounce.position.length())**2
+      }
+      bounce.position.normalize()
+      bounce.intensity*=.15+.85*light
     }else if(phase===3){
       scene.environmentIntensity=.82
       sun.color.setHex(0xfff6e8)

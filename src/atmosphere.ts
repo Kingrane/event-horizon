@@ -52,12 +52,15 @@ export function makeAtmosphere(
         float rim = clamp(dot(n, viewDir), 0.0, 1.0);
         float scatter = pow(1.0 - rim, 4.6) * smoothstep(0.0, 0.22, rim) * uDensity * 1.45;
         // Sun-facing Mie forward scatter vs warm terminator sunset band!
-        float sunFacing = dot(normalize(vLocal), normalize(sunDir));
+        float sunFacing = dot(normalize(n - viewDir * min(rim,.999)), normalize(sunDir));
         float dayMask = smoothstep(-0.32, 0.45, sunFacing);
-        float sunsetBand = exp(-pow((sunFacing + 0.05) / 0.28, 2.0));
+        float twilight = (sunFacing + 0.05) / 0.28;
+        float sunsetBand = exp(-twilight*twilight);
+        float forward = pow(max(0.0,dot(viewDir,sunDir)),8.0);
+        scatter *= 0.78 + 0.78*forward;
         float mist = 0.85 + 0.30 * noise3(normalize(vLocal) * 6.5 + vec3(time * 0.015, 0.0, 0.0));
-        vec3 col = mix(uDay, uSunset, sunsetBand * 0.72) * scatter * (dayMask * 0.92 + sunsetBand * 0.55) * mist;
-        gl_FragColor = vec4(col, clamp(scatter * dayMask * 0.9, 0.0, 0.9));
+        vec3 col = mix(uDay, uSunset, sunsetBand * 0.53) * scatter * (dayMask * 0.92 + sunsetBand * 0.55) * mist;
+        gl_FragColor = vec4(col, clamp(scatter * (dayMask + sunsetBand * 0.32) * 0.9, 0.0, 0.9));
       }
     `
   })

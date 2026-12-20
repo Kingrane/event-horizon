@@ -20,12 +20,29 @@ try {
       const f=sim.flight,v=view.rig
       const scalar=Number(name.replace(/[^0-9.]/g,''))||0
       view.setView(name.startsWith('alt')?2:1)
-      if(['eos','nereid','cirrus'].includes(name)){
-        f.selected=['eos','nereid','cirrus'].indexOf(name)+5
+      if(['eos','nereid','cirrus','valkyrie','rime'].includes(name)){
+        f.selected=['eos','nereid','cirrus','valkyrie','rime'].indexOf(name)+5
         const dir=f.target.p.clone().sub(f.p).normalize()
         f.p.copy(f.target.p).addScaledVector(dir,-f.target.stop)
         f.escort=f.selected
         f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),dir)
+      }
+      if(name==='rimeDay'){
+        f.selected=9
+        const dir=f.target.p.clone().sub(f.system.bodies[5].p).normalize()
+        dir.y+=.62
+        dir.normalize()
+        f.p.copy(f.target.p).addScaledVector(dir,-f.target.stop)
+        f.escort=9
+        f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),dir)
+      }
+      if(name.startsWith('shadow')){
+        f.selected=1
+        const radial=f.target.p.clone().normalize()
+        const tangent=radial.clone().cross(f.v.clone().set(0,1,0)).normalize()
+        f.p.copy(f.target.p).addScaledVector(radial,55).addScaledVector(tangent,scalar)
+        f.escort=1
+        f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),radial.negate())
       }
       if(name.startsWith('lyra')){
         f.selected=1
@@ -74,6 +91,22 @@ try {
     },{name,r:MASS})
     await page.keyboard.press('h')
     await page.waitForTimeout(940)
+    if(name==='shadowFlight'){
+      await page.evaluate(()=>{sim.flight.thrustIndex=5;sim.view.setQuality(3)})
+      await page.keyboard.down('d')
+      const flight=await page.evaluate(async()=>{
+        const f=sim.flight,start=f.p.clone(),begin=performance.now()
+        let frames=0
+        while(performance.now()-begin<4900){
+          await new Promise(requestAnimationFrame)
+          frames++
+        }
+        return {distance:start.distanceTo(f.p),fps:1000*frames/(performance.now()-begin)}
+      })
+      await page.keyboard.up('d')
+      console.log(flight)
+      if(flight.distance<45)throw Error('Failed to cross Lyra shadow')
+    }
     if(name.startsWith('weave')){
       await page.keyboard.down('w')
       await page.keyboard.down('x')

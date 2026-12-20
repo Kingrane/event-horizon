@@ -1,4 +1,5 @@
 import * as T from 'three'
+import noise from './noise.glsl?raw'
 import { random } from './system.ts'
 
 /**
@@ -96,6 +97,8 @@ export class RingDebrisField {
     this.group.position.copy(planetPos)
     this.group.quaternion.copy(this.axisQuat)
 
+    const light = planetPos.clone().negate().normalize().applyQuaternion(this.invQuat)
+    const tint = new T.Color()
     const cell = 14.0
     const baseX = Math.floor(this.localCam.x / cell) * cell
     const baseZ = Math.floor(this.localCam.z / cell) * cell
@@ -124,16 +127,24 @@ export class RingDebrisField {
         this.dummy.scale.setScalar(0)
       } else {
         const edgeFade = Math.min(1, Math.min(r - rMin, rMax - r) * 0.5)
-        const camFade = Math.min(1, Math.max(0, 1 - Math.hypot(dx, dz, this.localCam.y) / 9.2))
+        const camFade = 1 - T.MathUtils.smoothstep(Math.hypot(x-this.localCam.x, z-this.localCam.z, this.localCam.y), 4, 7)
         this.rel.set(x, s.y + Math.sin(time * s.speed * 0.4 + i) * 0.04, z)
         this.dummy.position.copy(this.rel)
         this.dummy.rotation.set(time * s.spin.x, time * s.spin.y + i, time * s.spin.z)
-        this.dummy.scale.setScalar(s.scale * edgeFade * (0.25 + 0.75 * camFade))
+        const along = Math.min(0,this.rel.dot(light))
+        const impact = Math.sqrt(Math.max(0,this.rel.lengthSq()-along*along))
+        const visibility = T.MathUtils.smoothstep(impact,this.planetRadius+along*.17,this.planetRadius-along*.17+.001)
+        tint.setScalar(.085+.915*visibility)
+        if(s.ice) this.iceMesh.setColorAt(iIce,tint)
+        else this.rockMesh.setColorAt(iRock,tint)
+        this.dummy.scale.setScalar(s.scale * edgeFade * camFade)
       }
       this.dummy.updateMatrix()
       if (s.ice) this.iceMesh.setMatrixAt(iIce++, this.dummy.matrix)
       else this.rockMesh.setMatrixAt(iRock++, this.dummy.matrix)
     }
+    if(this.iceMesh.instanceColor)this.iceMesh.instanceColor.needsUpdate=true
+    if(this.rockMesh.instanceColor)this.rockMesh.instanceColor.needsUpdate=true
     this.iceMesh.instanceMatrix.needsUpdate = true
     this.rockMesh.instanceMatrix.needsUpdate = true
   }
@@ -190,32 +201,42 @@ export function makeVulcanFragments(center: T.Vector3, radius: number): T.Group 
  * 05.2 COMETS — Detailed irregular icy-carbon nucleus + active sublimation dust coma
  * + curved warm amber dust tail + straight pale-blue ionized gas tail pointing away from heat!
  */
-export function makeComet(position: T.Vector3, timeUniform: { value: number }): T.Group {
+export function makeComet(position: T.Vector3, grain: T.Texture, timeUniform: { value: number }): T.Group {
   const g = new T.Group()
   g.position.copy(position)
 
   // Irregular pitted icy nucleus.
-  const nGeo = new T.IcosahedronGeometry(0.45, 3)
+  const nGeo = new T.IcosahedronGeometry(0.45, 10)
   const np = nGeo.attributes.position
   const v = new T.Vector3()
   for (let i = 0; i < np.count; i++) {
     v.fromBufferAttribute(np, i)
-    const bump = 0.72 + 0.32 * Math.sin(v.x * 5.2) * Math.cos(v.y * 4.1) + 0.14 * Math.sin(v.z * 9.3)
+    const bump = 0.72 + .055*Math.sin(v.x*32)*Math.cos(v.z*47)*Math.sin(v.y*34) + 0.32 * Math.sin(v.x * 5.2) * Math.cos(v.y * 4.1) + 0.14 * Math.sin(v.z * 9.3)
     v.set(v.x * 1.45, v.y * 0.82, v.z * 0.92).multiplyScalar(bump)
     np.setXYZ(i, v.x, v.y, v.z)
   }
   nGeo.computeVertexNormals()
   const nucleus = new T.Mesh(
     nGeo,
-    new T.MeshStandardMaterial({ color: 0x8ea0b2, roughness: 0.82, metalness: 0.08 })
+    new T.ShaderMaterial({
+      uniforms:{grain:{value:grain}},
+      vertexShader:`varying vec3 rock,N;
+        void main(){ rock=position;N=mat3(modelMatrix)*normal;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader:noise+`varying vec3 rock,N;uniform mat4 modelMatrix;
+        void main(){
+          float pore=fbm(rock*48.);
+          float frost=fbm(rock*9.+pore*.62);
+          vec3 albedo=mix(vec3(.032,.025,.023),vec3(.69,.78,.85),smoothstep(.41,.72,frost));
+          float mu=max(0.,dot(normalize(N),-normalize(modelMatrix[3].xyz)));
+          gl_FragColor=vec4(albedo*(.39+1.23*pore)*(.047+mu),1.);
+        }`
+    })
   )
   g.add(nucleus)
 
-  // Glowing translucent coma envelope + twin sublimation tails oriented away from origin/heat.
-  const away = position.clone().normalize()
-  const tailQuat = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), away)
   const tails = new T.Group()
-  tails.quaternion.copy(tailQuat)
+
 
   // Straight pale-blue ionized plasma tail (additive soft cone, zero harsh borders).
   const ionMat = new T.ShaderMaterial({
@@ -234,7 +255,7 @@ export function makeComet(position: T.Vector3, timeUniform: { value: number }): 
       }`
   })
   // Flip cone so narrow apex originates INSIDE the icy coma and flares outward!
-  const ionGeo = new T.ConeGeometry(4.2, 54, 24, 1, true)
+  const ionGeo = new T.ConeGeometry(4.2, 54, 32, 24, true)
   ionGeo.rotateX(Math.PI)
   ionGeo.translate(0, 27, 0)
   tails.add(new T.Mesh(ionGeo, ionMat))
@@ -255,7 +276,7 @@ export function makeComet(position: T.Vector3, timeUniform: { value: number }): 
         gl_FragColor=vec4(col*limb*wisp*fade*.62,limb*fade*.4);
       }`
   })
-  const dustGeo = new T.ConeGeometry(7.2, 38, 24, 1, true)
+  const dustGeo = new T.ConeGeometry(7.2, 38, 32, 24, true)
   dustGeo.rotateX(Math.PI)
   dustGeo.translate(0, 19, 0)
   const dustMesh = new T.Mesh(dustGeo, dustMat)
@@ -266,7 +287,7 @@ export function makeComet(position: T.Vector3, timeUniform: { value: number }): 
   const comaMat = new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv*2.-1.; vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.); mv.xy+=position.xy; gl_Position=projectionMatrix*mv; }`,
-    fragmentShader: `varying vec2 vUv; void main(){ float r=length(vUv); if(r>1.)discard; float g=exp(-r*r*9.); gl_FragColor=vec4(vec3(.88,.94,1.08)*g*1.3,g); }`
+    fragmentShader: `varying vec2 vUv; void main(){ float r=length(vUv); if(r>1.)discard; float g=exp(-r*r*9.); gl_FragColor=vec4(vec3(.42,.63,.88)*g*.24,g); }`
   })
   tails.add(new T.Mesh(new T.PlaneGeometry(5.6, 5.6), comaMat))
   g.add(tails)
