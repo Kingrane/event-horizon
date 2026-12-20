@@ -99,6 +99,12 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   float swirl=noise3(vec3(d*4.,fil*9.));
   float hot=fbm(vec3(d*r*.99,fil*14.+swirl*.78));
   float wisps=noise3(vec3(d*23.,fil*53.+hot*2.));
+  // Differential rotation tears the edge of each opaque sheet into
+  // a narrow hot skin. Sample at two depths to keep structure in parallax.
+  float shear=fil+.052*(knots-.5)+.028*altitude*(curl-.3);
+  float front=noise3(vec3(d*(6.+3.*ragged),shear*18.-tt*.058));
+  float fracture=front+.34*(wisps-.5)+.21*(curl-.5);
+  float skin=exp(-abs(fracture-.52)*31.)*smoothstep(.38,.66,hot);
   float strands=hot*.51+swirl*.23+(wisps*.14+curl*.12)*uDetail;
   float micro=filigree(pos,r,tt,grainSize,altitude);
   float structure=mix(.28,.92,nearGas);
@@ -137,7 +143,10 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   }
   radiance+=vec3(.78,.51,.29)*max(0.,curl-.46)*edge*.43;
   float grainHeat=clamp(.24+1.6*strands+.6*(curl-.52),.28,1.25);
-  radiance*=grainHeat*vec3(1.,.96,.89);
+  float opacityBand=smoothstep(.29,.64,fracture)*(.3+.7*ragged);
+  radiance*=grainHeat*vec3(1.,.96,.89)*(1.12-.46*opacityBand);
+  radiance+=skin*edge*heat*mix(vec3(2.7,2.1,1.36),vec3(3.9,.97,.14),ragged);
+  radiance+=vec3(.34,.21,.115)*heat*edge*(.35+.65*curl)*(1.-ragged);
   radiance+=vec3(1.31,.375,.047)*ridge*ragged*max(.0,eddy-.45)*2.1;
   radiance*=uGlow;
   float lum=dot(radiance,vec3(.299,.587,.114));
@@ -373,15 +382,15 @@ void main(){
   float fine=abs(q-critical*(1.+.0017));
   float ring=exp(-gap/max(.00049,aa*.5))*min(1.,.00164/aa);
   ring+=.10*exp(-fine/max(.00022,aa*.43))*smoothstep(.13,.41,critical);
-  float halo=exp(-gap/(critical*.062));
+  float halo=exp(-gap/(critical*.048));
   float visible=1.-smoothstep(1.06,1.72,length(eye));
   vec3 milk=vec3(1.,.95,.84);
   float core=smoothstep(0.,.42,ratio);
   c*=mix(1.,1.-.55*uBlack,core);
-  c=c*transmission+light+vec3(.98,.88,.72)*halo*.055*uHalo*transmission*(1.-body.a)*(1.-visible);
-  c+=milk*ring*1.75*uRing*transmission*(1.-body.a)*(1.-visible);
+  c=c*transmission+light+vec3(.98,.88,.72)*halo*.145*uHalo*transmission*(1.-body.a)*(1.-visible);
+  c+=milk*ring*3.25*uRing*transmission*(1.-body.a)*(1.-visible);
   float aura=.013*exp(-gap/(critical*.23));
-  c+=vec3(1.,.65,.43)*aura*transmission;
+  c+=vec3(1.,.69,.49)*aura*transmission*(1.-body.a);
   if(uBlack>0.){
     float core=smoothstep(0.,.6,ratio);
     c*=1.-uBlack*(1.-core)*.85;

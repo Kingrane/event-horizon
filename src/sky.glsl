@@ -4,13 +4,14 @@ vec3 stars(vec2 p,float density,float gain) {
   vec3 k=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
   k+=dot(k,k.yzx+33.33);
   vec3 h=fract((k.xxy+k.yzz)*k.zyx);
+  float footprint=fwidth(p.y);
   if(h.z>density) return vec3(0);
-  vec2 d=(fract(p)-.25-h.xy*.5);
+  vec2 d=fract(p)-.12-h.xy*.76;
   float l=length(d);
   float lum=pow(h.z/density,14.);
-  float w=.023+.014*lum;
+  float w=max(.021+.012*lum,.43*footprint);
   float profile=exp(-l*l/(w*w))+.015*exp(-l*17.);
-  profile+=lum*.07*exp(-min(abs(d.x),abs(d.y))*190.-l*9.);
+  profile+=lum*.023*exp(-min(abs(d.x),abs(d.y))*190.-l*9.);
   vec3 col=mix(vec3(.48,.68,1.),vec3(1.,.72,.47),smoothstep(.2,.8,h.x));
   return col*(profile*(.15+lum*gain));
 }
@@ -24,21 +25,28 @@ void main() {
   float band=exp(-abs(lane)*6.);
   float nebula=fbm(p*7.+clouds*3.);
   float clumps=fbm(p*18.+dust*4.);
-  float extinction=smoothstep(.22,.62,dust*.7+nebula*.3);
-  float gas=pow(max(0.,clouds+.45*(nebula-.5)+.2*(clumps-.5)),3.)*extinction;
-  vec3 tint=mix(vec3(.33,.47,.74),vec3(.94,.58,.32),smoothstep(.4,.68,dust+.09*dir.x));
+  // Two populations of unresolved stars behind cold absorbing dust.
+  float bulge=pow(max(0.,dot(dir,normalize(vec3(.78,.15,-.6)))),6.);
   float veil=fbm(p*34.+nebula*3.);
-  float dustLane=exp(-abs(lane+.062*(veil-.5))*25.);
-  vec3 c=vec3(.0023,.0032,.0053)+tint*(.001+gas*(.021+band*.104));
-  c+=vec3(.55,.65,.82)*band*.11*pow(veil,4.)*(.25+nebula);
-  c*=1.-dustLane*(1.-extinction)*.65;
+  float cloudlets=fbm(p*72.+vec3(veil,clouds,nebula)*3.);
+  float core=exp(-abs(lane+.05*(clumps-.5))*15.);
+  float column=exp(-abs(lane+.105*(dust-.5)+.055*(veil-.5))*34.);
+  float knots=smoothstep(.22,.74,.36*clumps+.4*nebula+.24*veil);
+  vec3 extinction=exp(-vec3(1.7,2.4,3.3)*column*(.24+1.6*knots));
+  float field=(.22+1.3*knots)*(.45+cloudlets)*(.42+clouds);
+  vec3 warm=vec3(1.,.79,.58)*(.006+.044*bulge);
+  vec3 cold=vec3(.46,.61,.89)*(.004+.014*nebula);
+  vec3 c=vec3(.0019,.00235,.0036);
+  c+=(warm*band+cold*(band+.82*core))*field*extinction;
+  c+=vec3(.65,.77,1.)*.002*pow(veil,3.);
+  // Integer longitude periods keep the atlas seam continuous.
   vec2 coord=uv0*vec2(4096.,2048.);
-  float field=.2+.8*band;
-  c+=stars(coord/5.,.71,1.3)*(.57+field*.49);
-  c+=stars(coord/10.,.37,1.94)*(.61+.55*field);
-  c+=stars(coord/23.,.1,3.1)*.52;
-  c+=stars(coord/46.,.058,4.);
-  c+=stars(coord/83.,.037,8.5)*.8;
-  c+=stars(coord/4.,.66,.56)*band*(.22+gas);
+  float area=cos(angle.y);
+  coord+=vec2(noise3(dir*78.),noise3(dir*78.+37.))*3.2;
+  vec3 background=stars(coord/4.,.49,.78)+stars(coord/8.,.48,1.42);
+  c+=background*extinction*area*(.12+band*(.41+field*.63)+core*.52);
+  c+=stars(coord/16.,.24,2.4)*area*(.58+.57*band);
+  c+=stars(coord/32.,.14,4.6)*area;
+  c+=stars(coord/64.,.052,9.)*area;
   gl_FragColor=vec4(c,1.);
 }

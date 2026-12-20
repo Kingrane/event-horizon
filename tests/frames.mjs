@@ -18,6 +18,7 @@ try {
       const f=sim.flight,v=view.rig
       const scalar=Number(name.replace(/[^0-9.]/g,''))||0
       view.setView(name.startsWith('alt')?2:1)
+      if(name==='galaxy')f.rot.setFromAxisAngle(f.v.clone().set(0,1,0),-1.08)
       if(/^(ref|alt|dive)/.test(name))f.p.set(0,0,r*scalar)
       if(name.startsWith('skim')||name.startsWith('under')||name.startsWith('above')){
         const h=name.startsWith('above')?2.45:name.startsWith('under')?-.31:.095
