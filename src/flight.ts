@@ -4,7 +4,7 @@ import { MathUtils as M, Matrix4, Quaternion, Vector3 as V } from 'three'
 import {SurfaceFlight,surfaceSteps,surfaceBoost,surfaceCruise,belly,type LandingSite} from './surface-flight.ts'
 import {SURFACE_IDS} from './surface-profiles.ts'
 import {fromBasin} from './basin-frame.ts'
-import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, supernovaExit, tesseractExit, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
+import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, supernovaExit, tesseractExit, vesperReturn, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
 import { fractalSpawn, fractalReturn } from './fractal.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
 import { supernovaSpawn, supernovaReturn } from './supernova.ts'
@@ -91,7 +91,7 @@ export class Flight {
     const arrival=new Orrery()
     arrival.at(this.clock+6)
     const bodyPos=arrival.bodies[this.selected].p
-    const light=this.selected===2||this.selected===4?bodyPos.clone().negate().normalize():arrival.bodies[5].p.clone().sub(bodyPos).normalize()
+    const light=this.selected===1||this.selected===2||this.selected===4?bodyPos.clone().negate().normalize():arrival.bodies[5].p.clone().sub(bodyPos).normalize()
     const bend=origin.clone().cross(light)
     if(bend.lengthSq()<1e-8)bend.copy(origin).cross(Math.abs(origin.y)<.9?up:right)
     bend.normalize()
@@ -177,9 +177,9 @@ export class Flight {
     this.selectSite((this.selected+2)%(this.signals.length+1)-1)
   }
   private get transferSpeed(){return this.world===0?TRANSFER:this.world===7?260:this.world===5?38:this.world===6?24:6.7}
-  private get transferAccel(){return this.world===0?96:this.world===7?190:this.world===5?34:9}
+  private get transferAccel(){return this.world===0?138:this.world===7?190:this.world===5?34:9}
   private approachSpeed(distance:number){
-    const braking=this.world===0?112:this.world===7?220:this.world===5?28:this.world===6?18:9
+    const braking=this.world===0?160:this.world===7?220:this.world===5?28:this.world===6?18:9
     return clamp(distance*1.35,0,Math.min(this.transferSpeed,Math.sqrt(braking*Math.max(0,distance))))
   }
   // Estimate in the target frame. No prediction through a detour or a W gate.
@@ -372,6 +372,7 @@ export class Flight {
     const enterFractal=this.world===1&&this.w>=FRACTAL_W&&this.p.distanceTo(fractalExit)<1.85
     const enterQuasar=this.world===1&&this.p.distanceTo(quasarExit)<1.85
     const enterSupernova=this.world===1&&this.p.distanceTo(supernovaExit)<1.85
+    const leaveVesper=this.world===2&&this.p.distanceTo(vesperReturn)<2.2
     const leaveWhite=this.world===3&&this.p.distanceTo(returnGate)<1.85
     const leaveFractal=this.world===4&&this.p.distanceTo(fractalReturn)<1.95
     const leaveQuasar=this.world===5&&this.p.distanceTo(quasarReturn)<2.2
@@ -383,7 +384,7 @@ export class Flight {
     const tessToFractal=this.world===7&&this.p.distanceTo(tesseractToFractal)<TESSERACT_PORTAL_RADIUS
     const tessToQuasar=this.world===7&&this.p.distanceTo(tesseractToQuasar)<TESSERACT_PORTAL_RADIUS
     const tessToSupernova=this.world===7&&this.p.distanceTo(tesseractToSupernova)<TESSERACT_PORTAL_RADIUS
-    if(enterTess||returnToContinuum||tessToCont||tessToVesper||tessToWhite||tessToFractal||tessToQuasar||tessToSupernova||enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterSupernova||leaveWhite||leaveFractal||leaveQuasar||leaveSupernova) {
+    if(enterTess||returnToContinuum||tessToCont||tessToVesper||tessToWhite||tessToFractal||tessToQuasar||tessToSupernova||enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterSupernova||leaveVesper||leaveWhite||leaveFractal||leaveQuasar||leaveSupernova) {
       this.tracking=false
       this.cruising=false;this.escort=-1
       this.entry.copy(this.rot)

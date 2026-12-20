@@ -16,7 +16,7 @@ function site(id:string,name:string,nameEn:string,p:V,radius:number,stop:number,
 export const siteName=(s:Site)=>getLang()==='en'?s.nameEn:s.name
 export const siteLog=(s:Site)=>getLang()==='en'?s.logEn:s.log
 export const giant=new V(-655,126,-795), ember=new V(558,-111,-82), station=new V(241,91,633)
-export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
+export const exit=new V(6,2,-23), ice=new V(9,-1.7,3), vesperReturn=new V(10,4.5,16)
 export const whiteExit=new V(-11,-1.5,-18), returnGate=new V(-9.5,2.2,-12), relicShard=new V(11,2.8,9)
 export const fractalExit=new V(11.5,-1.5,-17.5)
 export const quasarExit=new V(0.0,4.8,-22.0)
@@ -92,7 +92,10 @@ export const sites:Site[][]=[
     '“Kepler, we have your signal. We have been waiting nine years.” A crew manifest follows. Everyone is alive.'),
   site('star','Vesper  ·  Пульсар','Vesper  ·  Pulsar',new V(),.97,4.7,
     'Маяк заимствует ритм у этого пульсара. Сообщение прошло обе системы за один удар.',
-    'The beacon borrows its cadence from this pulsar. The message has crossed both systems in a single beat.')
+    'The beacon borrows its cadence from this pulsar. The message has crossed both systems in a single beat.'),
+  site('vesperReturn','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',vesperReturn,0,0,
+    'Обратная петля из системы Vesper к горизонту событий первой системы.',
+    'A fold from the Vesper system back to the primary system event horizon.')
  ],
  [
   site('returnFold','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',returnGate,0,0,

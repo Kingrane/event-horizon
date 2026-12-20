@@ -356,10 +356,11 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     const progress=t/f.crossing
     const returning=!!t&&f.world===7&&f.dest===1
     const leavingTess=!!t&&f.world===7&&f.dest!==1
-    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4,leavingQuasar=!!t&&f.world===5,leavingSupernova=!!t&&f.world===6
+    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingVesper=!!t&&f.world===2,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4,leavingQuasar=!!t&&f.world===5,leavingSupernova=!!t&&f.world===6
     const toWhite=(leaving||leavingTess)&&f.dest===3, toFractal=(leaving||leavingTess)&&f.dest===4, toQuasar=(leaving||leavingTess)&&f.dest===5, toSupernova=(leaving||leavingTess)&&f.dest===6
     const interlace=returning?M.smoothstep(progress,.025,.97):entering&&f.dest===1?M.smoothstep(progress,.46,.985):leaving?1-M.smoothstep(progress,.025,.97):+(f.world===1)
-    if(f.world===1||entering||returning)playback(f)
+    // Skip expensive 640x360 Continuum archive playback when diving directly into the Tesseract.
+    if(f.world===1||(entering&&f.dest===1)||returning)playback(f)
     rig.update(f,dt,keys)
     ship.quaternion.copy(f.rot).multiply(new Q().setFromAxisAngle(forward,-f.bank))
     animate(time,f.engine,f.boost)
@@ -372,7 +373,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
-    const phase=leaving||leavingTess?f.dest:(leavingWhite||leavingFractal||leavingQuasar||leavingSupernova)?0:entering&&progress>.52&&f.dest===7?7:f.world
+    const phase=leaving||leavingTess?f.dest:(leavingVesper||leavingWhite||leavingFractal||leavingQuasar||leavingSupernova)?0:entering&&progress>.62&&f.dest===7?7:f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -505,11 +506,11 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     rim.intensity*=1-.97*dark
     ambient.intensity*=1-.81*dark
     scene.environmentIntensity*=1-.96*dark
-    if(leavingWhite||leavingFractal||leavingQuasar||leavingSupernova){
+    if(leavingVesper||leavingWhite||leavingFractal||leavingQuasar||leavingSupernova){
       const open=M.smoothstep(progress,.05,1)
-      sun.color.setHex(leavingFractal?0xffdfb4:leavingQuasar?0xffd6a0:leavingSupernova?0xd8eeff:0xfff6e8).lerp(new T.Color(0xffd5a5),open)
-      rim.color.setHex(leavingFractal?0x7fc4ff:leavingQuasar?0x72b8df:leavingSupernova?0xff6c8a:0xa8d8ff).lerp(new T.Color(0xffcb91),open)
-      scene.environmentIntensity=M.lerp(leavingFractal?.62:leavingQuasar?.64:leavingSupernova?.62:.82,.38,open)
+      sun.color.setHex(leavingVesper?0x9fe5ff:leavingFractal?0xffdfb4:leavingQuasar?0xffd6a0:leavingSupernova?0xd8eeff:0xfff6e8).lerp(new T.Color(0xffd5a5),open)
+      rim.color.setHex(leavingVesper?0x89bbff:leavingFractal?0x7fc4ff:leavingQuasar?0x72b8df:leavingSupernova?0xff6c8a:0xa8d8ff).lerp(new T.Color(0xffcb91),open)
+      scene.environmentIntensity=M.lerp(leavingVesper?.45:leavingFractal?.62:leavingQuasar?.64:leavingSupernova?.62:.82,.38,open)
       gpu.setRenderTarget(bodies)
       gpu.setClearColor(0,0)
       gpu.clear()
@@ -518,7 +519,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       u.critical.value=lens.angle
       u.warp.value=rig.reduced?0:(1-progress)*.65
     }
-    if(!phase&&!entering&&!leavingWhite&&!leavingFractal&&!leavingQuasar&&!leavingSupernova){
+    if(!phase&&!entering&&!leavingVesper&&!leavingWhite&&!leavingFractal&&!leavingQuasar&&!leavingSupernova){
       gpu.setRenderTarget(bodies)
       gpu.setClearColor(0,0)
       gpu.clear()
@@ -551,7 +552,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       tu.uW.value=f.w
       tu.time.value=time
       tu.reduced.value=+rig.reduced
-      tu.uQuality.value=u.quality.value
+      tu.uQuality.value=entering?Math.min(u.quality.value,3.5):u.quality.value
       tu.uCamNear.value=cam.near
       tu.uCamFar.value=cam.far
       tu.uPixels.value=target.height

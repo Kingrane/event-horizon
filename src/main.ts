@@ -37,6 +37,23 @@ async function start(){
   langBtn.textContent=getLang().toUpperCase()
   langBtn.onclick=()=>toggleLang()
   const ticks=el('ticks')
+  // Minimal HUD labels floating directly above each of the 6 Tesseract portals.
+  const portalLayer=document.createElement('div')
+  portalLayer.id='portalLabels'
+  Object.assign(portalLayer.style,{position:'fixed',inset:'0',pointerEvents:'none',zIndex:'4'})
+  el('interface').appendChild(portalLayer)
+  const portalTags=sites[7].map(()=>{
+    const tag=document.createElement('span')
+    Object.assign(tag.style,{
+      position:'absolute',transform:'translate(-50%,-100%)',whiteSpace:'nowrap',
+      font:'600 10px/1 "Inter",system-ui,sans-serif',letterSpacing:'.16em',textTransform:'uppercase',
+      color:'rgba(246,232,206,.92)',padding:'4px 8px',borderRadius:'999px',
+      background:'rgba(10,12,16,.62)',border:'1px solid rgba(255,216,156,.34)',
+      textShadow:'0 1px 4px rgba(0,0,0,.85)',display:'none'
+    })
+    portalLayer.appendChild(tag)
+    return tag
+  })
   for(let i=-12;i<=12;i++){
     const tick=document.createElement('i')
     tick.textContent=String((i*30+360)%360).padStart(3,'0')
@@ -272,7 +289,7 @@ async function start(){
         rig.change(0)
         sound.event('approach')
         recordUntil=0
-      }else tell(t('Выберите Иней, Cinder, Sable или Нереиду и подлетите на J','Select Rime, Cinder, Sable or Nereid and approach with J'))
+      }else tell(t('Выберите Лиру, Иней, Cinder, Sable или Нереиду и подлетите на J','Select Lyra, Rime, Cinder, Sable or Nereid and approach with J'))
     }
     if(flight.landing&&['KeyN','KeyJ','KeyT','KeyO','KeyI'].includes(e.code))return
     if(e.code==='KeyN'){
@@ -407,6 +424,27 @@ async function start(){
     target.style.left=(pt.x+1)*50+'%';target.style.top=(1-pt.y)*50+'%'
     target.style.transform='translate(-50%,-50%) rotate(45deg)'
     const invView=rig.camera.quaternion.clone().invert()
+    const showPortals=f.world===7&&!f.transit&&hud
+    portalLayer.style.display=showPortals?'block':'none'
+    if(showPortals){
+      const camWorld=f.p.clone().addScaledVector(rig.camera.position,.72)
+      sites[7].forEach((s,i)=>{
+        const tag=portalTags[i]
+        const rel=s.p.clone().sub(camWorld)
+        const dist=rel.length()
+        rel.y+=30
+        rel.applyQuaternion(invView)
+        const p=rel.clone().applyMatrix4(rig.camera.projectionMatrix)
+        if(rel.z>=0||Math.abs(p.x)>1.02||Math.abs(p.y)>1.02||dist>1100){
+          tag.style.display='none';return
+        }
+        tag.textContent=siteName(s).split(/\s*·\s*/)[0]
+        tag.style.display='block'
+        tag.style.left=(p.x+1)*50+'%'
+        tag.style.top=(1-p.y)*50+'%'
+        tag.style.opacity=String(M.clamp(1.25-dist/1100,.35,1))
+      })
+    }
     const heading=dir.applyQuaternion(invView).applyMatrix4(rig.camera.projectionMatrix)
     aim.style.left=(1+heading.x)*50+'%'
     aim.style.top=(1-heading.y)*50+'%'

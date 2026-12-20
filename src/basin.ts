@@ -112,7 +112,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           float facing=max(0.,dot(n,lightDir));
           col=rego*(.72+.55*grit)*(vec3(.032,.038,.052)+vec3(2.3,1.88,1.38)*facing*shadow);
           col=mix(col,vec3(.06,.065,.075),haze*.28);
-        }else{
+        }else if(kind<3.5){
           // Nereid: serene turquoise ocean at y=0 with sandy shores and green-slate islands
           float waterMask=1.-smoothstep(.08,1.2,local.y);
           float sandMask=smoothstep(.4,2.8,local.y)*(1.-smoothstep(4.,12.,local.y));
@@ -125,6 +125,15 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           vec3 litWater=deepWater*(vec3(.12,.18,.26)+vec3(1.5,1.35,1.15)*max(.2,lightDir.y))+vec3(1.2,1.15,1.05)*spec*.65;
           col=mix(litLand,litWater,waterMask);
           col=mix(col,vec3(.24,.39,.52),haze*.78);
+        }else{
+          // Lyra: soaring sapphire & pearl upper cloud deck beneath the giant rings
+          float swirl=fbm(local*vec3(.008,.02,.004)+salt*.55);
+          float bands=.5+.5*sin(local.z*.0045+swirl*3.2);
+          vec3 cloudBase=mix(vec3(.12,.26,.46),vec3(.46,.66,.86),clamp(bands*.55+swirl*.45,0.,1.));
+          cloudBase=mix(cloudBase,vec3(.82,.89,.97),smoothstep(.55,.95,bands*swirl+.25));
+          float facing=max(0.,dot(n,lightDir));
+          col=cloudBase*(.82+.24*grit)*(vec3(.14,.22,.34)+vec3(1.85,1.55,1.25)*facing*shadow);
+          col=mix(col,vec3(.26,.46,.70),haze*.82);
         }
         gl_FragColor=vec4(col,blend*(1.-smoothstep(2400.,3150.,d)));
       }`

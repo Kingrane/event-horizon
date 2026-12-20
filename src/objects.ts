@@ -5,7 +5,7 @@ import planet from './planet.glsl?raw'
 import { bendGeometry } from './projection.ts'
 import type { Lens } from './lens.ts'
 import { Debris } from './debris.ts'
-import { sites, giant, station, ember, ice, returnGate, relicShard, moonPosition, moons,type Orrery } from './system.ts'
+import { sites, giant, station, ember, ice, vesperReturn, returnGate, relicShard, moonPosition, moons,type Orrery } from './system.ts'
 import { fractalReturn, fractalCore, fractalEcho, FRACTAL_SHIP_SCALE } from './fractal.ts'
 import { quasarReturn } from './quasar.ts'
 import { supernovaReturn } from './supernova.ts'
@@ -312,10 +312,8 @@ export class Objects {
     this.beyond.add(surface(ice,2.23,3),this.refuge)
     // White Hole landmarks: miniature real 3D Schwarzschild geodesic black hole
     // sharing the primary black hole's champagne/bronze palette and double-arch optics.
-    const foldGroup=new T.Group()
-    foldGroup.position.copy(returnGate)
     const foldMat=new T.ShaderMaterial({
-      uniforms:{time:this.now},transparent:true,depthWrite:false,depthTest:true,side:T.DoubleSide,
+      uniforms:{grain:{value:grain},time:this.now},transparent:true,depthWrite:false,depthTest:true,side:T.DoubleSide,
       vertexShader:`varying vec2 uv0;
         void main(){
           uv0=uv*2.-1.;
@@ -412,9 +410,21 @@ export class Objects {
           gl_FragColor=vec4(col*outerFade,alpha);
         }`
     })
-    const foldCore=new T.Mesh(new T.PlaneGeometry(6.8,6.8),foldMat)
-    foldCore.renderOrder=4
-    foldGroup.add(foldCore)
+    const returnRingMat=new T.MeshBasicMaterial({color:new T.Color(0xffc978).multiplyScalar(1.25)})
+    const makeReturnFold=(pos:T.Vector3,size:number,ringRadius:number)=>{
+      const g=new T.Group()
+      g.position.copy(pos)
+      const core=new T.Mesh(new T.PlaneGeometry(size,size),foldMat)
+      core.renderOrder=4
+      core.frustumCulled=false
+      const ring=new T.Mesh(new T.TorusGeometry(ringRadius,Math.max(.04,ringRadius*.022),12,64),returnRingMat)
+      ring.rotation.x=Math.PI*.12
+      g.add(core,ring)
+      return g
+    }
+    const vFold=makeReturnFold(vesperReturn,7.2,3.0)
+    this.beyond.add(vFold)
+    const foldGroup=makeReturnFold(returnGate,7.4,3.1)
     const shardGroup=new T.Group()
     shardGroup.position.copy(relicShard)
     const shardMat=new T.MeshStandardMaterial({color:0xb8c2d0,metalness:.72,roughness:.30})
@@ -435,11 +445,7 @@ export class Objects {
     this.whiteGroup.add(foldGroup,shardGroup)
     // Fractal Vault landmarks: shared geodesic mini black hole for the return
     // fold + two brass/opal harmonic lattice nodes framed inside the arches.
-    const fFold=new T.Group()
-    fFold.position.copy(fractalReturn)
-    const fFoldCore=new T.Mesh(new T.PlaneGeometry(5.2,5.2),foldMat)
-    fFoldCore.renderOrder=4
-    fFold.add(fFoldCore)
+    const fFold=makeReturnFold(fractalReturn,6.0,2.5)
     const makeRelic=(pos:T.Vector3,tint:number)=>{
       const g=new T.Group()
       g.position.copy(pos)
@@ -462,17 +468,9 @@ export class Objects {
     this.fractalParts=[fNodeA,fNodeB]
     this.fractalGroup.add(fFold,fNodeA,fNodeB)
     // Quasar return fold reuses the shared geodesic mini black hole.
-    const qFold=new T.Group()
-    qFold.position.copy(quasarReturn)
-    const qFoldCore=new T.Mesh(new T.PlaneGeometry(7.2,7.2),foldMat)
-    qFoldCore.renderOrder=4
-    qFold.add(qFoldCore)
+    const qFold=makeReturnFold(quasarReturn,14.0,5.8)
     this.quasarGroup.add(qFold)
-    const sFold=new T.Group()
-    sFold.position.copy(supernovaReturn)
-    const sFoldCore=new T.Mesh(new T.PlaneGeometry(6.8,6.8),foldMat)
-    sFoldCore.renderOrder=4
-    sFold.add(sFoldCore)
+    const sFold=makeReturnFold(supernovaReturn,14.0,5.8)
     this.supernovaGroup.add(sFold)
     // Six monumental 3D portals inside the Tesseract hub (world 7).
     const makeTessPortal=(pos:T.Vector3,cInner:number,cOuter:number)=>{
@@ -535,8 +533,8 @@ export class Objects {
     const camera=this.camera
     camera.position.copy(eye);camera.quaternion.copy(cam.quaternion)
     camera.aspect=cam.aspect;camera.fov=cam.fov
-    camera.near=world===4?cam.near*FRACTAL_SHIP_SCALE:world===7?cam.near:.001
-    camera.far=world===4?cam.far*FRACTAL_SHIP_SCALE:world===7?cam.far:4800
+    camera.near=world===4?cam.near*FRACTAL_SHIP_SCALE:(world===5||world===6||world===7)?cam.near:.001
+    camera.far=world===4?cam.far*FRACTAL_SHIP_SCALE:(world===5||world===6||world===7)?cam.far:4800
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     if(world===0){

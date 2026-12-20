@@ -1,12 +1,14 @@
 import { makeElevation, type Elevation } from './rime-height.ts'
 
-// 0 = Rime (untouched original), 1 = Cinder (volcanic), 2 = Sable (cratered moon), 3 = Nereid (ocean islands).
-export const SURFACE_IDS = new Set(['rime', 'ember', 'sable', 'nereid'])
+// 0 = Rime (untouched original), 1 = Cinder (volcanic), 2 = Sable (cratered moon),
+// 3 = Nereid (ocean islands), 4 = Lyra (upper cloud deck).
+export const SURFACE_IDS = new Set(['rime', 'ember', 'sable', 'nereid', 'giant'])
 
 export function surfaceKindForId(id: string | undefined): number {
   if (id === 'ember') return 1
   if (id === 'sable') return 2
   if (id === 'nereid') return 3
+  if (id === 'giant') return 4
   return 0
 }
 
@@ -73,6 +75,19 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
       const bowl = -smooth((0.36 - cr) / 0.24) * 34 + Math.exp(-Math.pow((cr - 0.34) / 0.06, 2)) * 28
       const h = (ridge * ridge * 195 + (base - 0.45) * 90 + bowl) * smooth((d - 65) / 720)
       return Math.fround(h)
+    }
+  }
+
+  if (kind === 4) {
+    // Lyra: sweeping banded cloud billows floating high in the sapphire atmosphere.
+    return (east: number, south: number) => {
+      const d = Math.hypot(east, south)
+      const x = east * 0.0012, y = south * 0.0012
+      const swell = fbm(x * 1.15, y * 0.55, 211, 4)
+      const puff = fbm(x * 3.8 + swell * 0.6, y * 2.4, 241, 4)
+      const bands = 0.5 + 0.5 * Math.sin(south * 0.0014 + swell * 2.4)
+      const h = (swell * 110 + bands * 55 + (puff - 0.45) * 42) * smooth((d - 80) / 620)
+      return Math.fround(Math.max(0, h))
     }
   }
 

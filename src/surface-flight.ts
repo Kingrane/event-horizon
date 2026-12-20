@@ -33,9 +33,9 @@ export class SurfaceFlight {
     const scale=M.clamp(multiplier,surfaceSteps[0],surfaceSteps[surfaceSteps.length-1])
     const lift=Number(keys.has('Space'))-Number(keys.has('ControlLeft')||keys.has('ControlRight'))
     this.heading+=yaw
-    this.pitch=M.clamp(this.pitch+pitch,-.65,.65)
+    this.pitch=M.clamp(this.pitch+pitch,-1.48,1.48)
     const strafe=axis('KeyD','KeyA')
-    this.bank=M.damp(this.bank,M.clamp(axis('KeyQ','KeyE')*.52-strafe*.17+yaw/dt*.14,-.7,.7),5,dt)
+    this.bank=M.damp(this.bank,M.clamp(axis('KeyQ','KeyE')*1.48-strafe*.22+yaw/dt*.14,-1.55,1.55),5,dt)
     this.orientation.setFromAxisAngle(up,this.heading)
       .multiply(this.rotation.setFromAxisAngle(right,this.pitch))
     this.desired.set(strafe*.72,0,axis('KeyS','KeyW')).clampLength(0,1)
@@ -67,7 +67,7 @@ export class SurfaceFlight {
     const floor=ground(p.x,-p.z)
     let safe=floor
     for(const [x,z] of hull)safe=Math.max(safe,ground(p.x+x,-p.z+z))
-    safe+=belly+Math.abs(this.bank)*25+Math.abs(this.pitch)*31
+    safe+=belly+Math.min(.7,Math.abs(this.bank))*25+Math.min(.7,Math.abs(this.pitch))*31
     // The furthest sample is nearly a kilometre ahead at maximum boost.
     // Keep nearby ridges in the prediction even after that sample passes.
     const samples=1+Math.min(3,Math.floor(Math.hypot(v.x,v.z)/450))
