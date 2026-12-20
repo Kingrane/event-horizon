@@ -2,6 +2,8 @@ varying vec2 uv0;
 uniform sampler2D hdr, b0, b1, b2, b3, b4, b5;
 uniform vec2 pixel;
 uniform float uExposure, uBloom, uBloomThr, uContrast, uSat, uGamma;
+uniform sampler2D metered;
+uniform float uUltra;
 uniform float uMotion, uDiffract;
 float L(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 src(vec2 p){return texture2D(hdr,p).rgb;}
@@ -61,7 +63,9 @@ float triDither(vec2 coord){
 
 void main() {
   vec2 p=uv0;
-  vec3 c=radialSample(p,antialias(p))*uExposure;
+  float adaptation=1.;
+  if(uUltra>0.)adaptation=mix(1.,2.*texture2D(metered,vec2(.5)).r,uUltra);
+  vec3 c=radialSample(p,antialias(p))*uExposure*adaptation;
   float lum=L(c);
 
   // Physically weighted multi-octave bloom: bright cores get crisp halation without washing blacks.
@@ -70,7 +74,8 @@ void main() {
     texture2D(b4,p).rgb*.118+texture2D(b5,p).rgb*.135;
   float glowLum=L(glow);
   float gate=uBloomThr<=0.001?1.:smoothstep(uBloomThr-.08,uBloomThr+.75,max(lum,glowLum*1.35));
-  glow*=uBloom*gate;
+  // Limit the broad veil in shadows, preserve short-range halation.
+  glow*=uBloom*gate*adaptation*mix(1.,.58+.32*smoothstep(.005,.24,glowLum),uUltra);
   c+=glow*.155+microDiffraction(p);
 
   // Gentle lens vignette keeping shadows deep & neutral.

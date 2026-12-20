@@ -175,4 +175,3 @@ body.touch #interface.hidden ~ #touch{display:none}
 #catalogClear:disabled{opacity:.35}
 @media(max-width:900px),(pointer:coarse){#signals span{display:none}#signals{padding:0;border:none}}
 @media(max-width:500px){.signalRow i,.catalogFoot span{display:none}.signalRow button:first-child{grid-template-columns:1fr auto;gap:5px}.signalRow button:last-child{padding:7px}.signalRow{gap:0}#signalList{padding:0 4px}}
-

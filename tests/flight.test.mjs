@@ -369,3 +369,15 @@ test('direct navigation shares cycle state and respects transition locks',()=>{
   assert.equal(f.selectSite(6),false)
 })
 
+import {PlanetLight} from '../src/incident-light.ts'
+
+test('planetshine follows angular area and phase independently of ship shadow',()=>{
+  const f=new Flight(),light=new PlanetLight(),body=f.system.bodies[1]
+  const axis=body.p.clone().normalize().negate()
+  const at=d=>light.update(body.p.clone().addScaledVector(axis,d*body.radius),{bodies:[body]}).strength
+  const full=at(2)
+  assert.ok(full>1&&light.direction.dot(axis)<-.999)
+  assert.ok(Math.abs(at(4)*4-full)<1e-6)
+  assert.ok(at(-2)<full*.02)
+  assert.equal(at(30),0)
+})

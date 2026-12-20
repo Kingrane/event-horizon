@@ -61,12 +61,31 @@ export async function makeShip() {
   patina.magFilter=T.LinearFilter
   patina.generateMipmaps=true
   patina.needsUpdate=true
+  const hullLight={
+    hullSky:{value:null as T.Texture|null},hullPlane:{value:new T.Vector2()},hullGain:{value:0}
+  }
   ship.traverse(node=>{
     if(!(node instanceof T.Mesh))return
     node.castShadow=node.receiveShadow=true
     const mat=node.material as T.MeshStandardMaterial
     mat.onBeforeCompile=shader=>{
       shader.uniforms.patina={value:patina}
+      Object.assign(shader.uniforms,hullLight)
+      shader.fragmentShader='uniform sampler2D hullSky;uniform vec2 hullPlane;uniform float hullGain;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        // Project a reflected view ray into the pre-ship HDR image. Fade at
+        // the frustum edge so the existing environment takes over offscreen.
+        if(hullGain>0.0){
+          vec3 eyeDir=normalize(vViewPosition);
+          vec3 ray=reflect(-eyeDir,normal);
+          vec2 uv=ray.xy/(max(.001,-ray.z)*hullPlane);
+          float coverage=1.-smoothstep(.62,1.,max(abs(uv.x),abs(uv.y)));
+          float grazing=pow(1.-clamp(dot(eyeDir,normal),0.,1.),5.);
+          vec3 reflected=textureLod(hullSky,.5+.5*uv,roughnessFactor*4.5).rgb;
+          vec3 fresnel=mix(vec3(.055),diffuseColor.rgb,metalnessFactor);
+          outgoingLight+=reflected*mix(fresnel,vec3(1.),grazing)*coverage*hullGain*(1.-.72*roughnessFactor);
+        }
+        #include <opaque_fragment>
+      `)
       shader.vertexShader='varying vec3 localPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPos=position;')
       shader.fragmentShader='varying vec3 localPos; uniform sampler2D patina;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
@@ -108,7 +127,7 @@ export async function makeShip() {
   jets.boundingSphere=new T.Sphere(new T.Vector3(0,0,11),15)
   const lamp=new T.PointLight(0x4894ff,2,6)
   lamp.position.set(0,.4,4.9);ship.add(lamp)
-  return {ship,patina, animate:(time:number,power:number,boost:number)=>{
+  return {ship,patina,hullLight, animate:(time:number,power:number,boost:number)=>{
     uniforms.time.value=time; uniforms.power.value=power; uniforms.boost.value=boost
     for(let i=0;i<9;i++){
       transform.position.set(...engines[Math.floor(i/3)])

@@ -8,6 +8,7 @@
 
 | Тема | Кадры |
 | --- | --- |
+| Навигация | [Каталог сигналов](../art/flight/catalog.jpg) |
 | Горизонт | [Подлёт](../art/flight/approach.jpg) · [Над диском](../art/flight/skim5.jpg) · [Под диском](../art/flight/under5.jpg) · [Небо](../art/flight/galaxy.jpg) |
 | Лира | [Кольца сверху](../art/flight/lyra-top.jpg) · [Снизу](../art/flight/lyra-below.jpg) · [Полутень](../art/flight/shadow20.jpg) |
 | Соседи | [Станция](../art/flight/station.jpg) · [Cinder](../art/flight/cinder.jpg) · [Пояс](../art/flight/drift.jpg) · [Sable](../art/flight/sable.jpg) · [Валькирия](../art/flight/valkyrie.jpg) |

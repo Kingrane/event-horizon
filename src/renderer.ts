@@ -8,6 +8,7 @@ import { StarField,makeWorld } from './world.ts'
 import { Lens } from './lens.ts'
 import { makeShip } from './engine.ts'
 import { geodesicScale } from './projection.ts'
+import { PlanetLight } from './incident-light.ts'
 import { illumination } from './eclipse.ts'
 import { Orrery } from './system.ts'
 import { MASS,SHIP_UNIT } from './scale.ts'
@@ -152,7 +153,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       exposure:1.07,bloom:1.25,bloomThr:0,contrastP:1,satP:1,gamma:2.2}
   ]
   let bhView=1
-  const [{ship,animate,patina},{grain,environment,tilt}]=await Promise.all([makeShip(),makeWorld()])
+  const [{ship,animate,patina,hullLight},{grain,environment,tilt}]=await Promise.all([makeShip(),makeWorld()])
   scene.environment=environment
   scene.environmentRotation.copy(tilt)
   scene.environmentIntensity=.38
@@ -166,6 +167,11 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const rim=new T.DirectionalLight(0xffecd4,2.1)
   const ambient=new T.HemisphereLight(0xd6e3ff,0x55567c,.86)
   const bounce=new T.DirectionalLight()
+  const planetLight=new PlanetLight()
+  const probe=rt(256,144)
+  probe.texture.generateMipmaps=true
+  probe.texture.minFilter=T.LinearMipmapLinearFilter
+  hullLight.hullSky.value=probe.texture
   scene.add(sun,rim,ambient,bounce)
   const lens=new Lens()
   const objects=new Objects(grain,environment,lens)
@@ -230,7 +236,26 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }`,{layer:layer.texture,amount:0,leaving:0,motion:0,plane:skyMat.uniforms.plane.value})
   reveal.transparent=true
   const blurMat=pass(blur,{source:null,stepSize:new T.Vector2()})
-  const finalMat=pass(post,{hdr:main.texture,pixel:new T.Vector2(),
+  // Meter the coarsest HDR octave on the GPU. Keep adaptation in two
+  // single-pixel targets so no synchronous readback stalls the flight.
+  let history=rt(),nextExposure=rt(),meterReady=false
+  const meter=pass(`
+    uniform sampler2D frameLight,previous;
+    uniform float elapsed,resetMeter;
+    void main(){
+      float sum=0.;
+      for(int y=0;y<6;y++)for(int x=0;x<10;x++){
+        vec3 c=texture2D(frameLight,(vec2(float(x),float(y))+.5)/vec2(10.,6.)).rgb;
+        sum+=log(.045+min(1.6,dot(c,vec3(.2126,.7152,.0722))));
+      }
+      float average=exp(sum/60.)-.045;
+      float target=clamp(pow(.15/(.075+average),.36),.56,1.08);
+      float old=texture2D(previous,vec2(.5)).r*2.;
+      float adaptation=1.-exp(-elapsed*(target<old?3.2:1.15));
+      float exposure=mix(old,target,max(adaptation,resetMeter));
+      gl_FragColor=vec4(.5*exposure,0.,0.,1.);
+    }`,{frameLight:bloom[5].texture,previous:null,elapsed:0,resetMeter:1})
+  const finalMat=pass(post,{metered:null,uUltra:0,hdr:main.texture,pixel:new T.Vector2(),
     uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,uMotion:0,uDiffract:.45,
     ...Object.fromEntries(bloom.map((v,i)=>['b'+i,v.texture]))})
   function applyView(){
@@ -310,6 +335,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     applyView()
     stars.advance(rt=>draw(rt,background))
     skyMat.uniforms.sky.value=stars.texture
+    const ultra=quality===4
     const t=f.transit
     const progress=t/f.crossing
     const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4,leavingQuasar=!!t&&f.world===5,leavingBinary=!!t&&f.world===6
@@ -402,6 +428,17 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
       bounce.position.normalize()
       bounce.intensity*=.15+.85*light
+      if(ultra){
+        const fill=planetLight.update(f.p,f.system)
+        bounce.color.copy(fill.color)
+        bounce.position.copy(fill.direction)
+        bounce.intensity=fill.strength
+        // Ease the static studio fill down as the planet fills the sky.
+        const coverage=M.smoothstep(fill.strength,0,.65)
+        ambient.intensity*=.72-.28*coverage
+        rim.intensity*=.88-.25*coverage
+        scene.environmentIntensity*=.78
+      }
     }else if(phase===3){
       scene.environmentIntensity=.82
       sun.color.setHex(0xfff6e8)
@@ -574,6 +611,15 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
         surface.lightDir.value.copy(sun.position).normalize().applyQuaternion(basin.quaternion.clone().invert())
       }
     }
+    hullLight.hullGain.value=0
+    if(ultra&&ship.visible&&phase===0&&!t&&!basin.visible){
+      blurMat.uniforms.source.value=main.texture
+      blurMat.uniforms.stepSize.value.set(.38/probe.width,.38/probe.height)
+      draw(probe,blurMat)
+      gpu.setRenderTarget(main)
+      hullLight.hullPlane.value.copy(u.plane.value)
+      hullLight.hullGain.value=1.65*(1-dark)
+    }
     gpu.render(scene,cam)
     let prev=main
     for(const level of bloom){
@@ -597,9 +643,21 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       finalMat.uniforms.uContrast.value=1.03
       finalMat.uniforms.uSat.value=.94
     }
+    const adapt=ultra&&phase===0&&!t
+    if(adapt){
+      meter.uniforms.previous.value=history.texture
+      meter.uniforms.elapsed.value=dt
+      meter.uniforms.resetMeter.value=+!meterReady
+      draw(nextExposure,meter)
+      const temp=history;history=nextExposure;nextExposure=temp
+      finalMat.uniforms.metered.value=history.texture
+    }
+    meterReady=adapt
+    // Restore the authored exposure before crossing the horizon.
+    finalMat.uniforms.uUltra.value=adapt?M.smoothstep(unit,1.2,2.6):0
     draw(null,finalMat)
     const bpp=half===T.HalfFloatType?8:4
-    const targetBytes=(main.width*main.height*(bpp*7/3+8)+(layer.width*layer.height+640*360*2)*(bpp+4)+4096*2048*bpp*4/3+1024*1024*8)
+    const targetBytes=(ultra?probe.width*probe.height*bpp*4/3:0)+(main.width*main.height*(bpp*7/3+8)+(layer.width*layer.height+640*360*2)*(bpp+4)+4096*2048*bpp*4/3+1024*1024*8)
     diagnostics.end(gpu,dt,main.width,main.height,quality,stars.complete,targetBytes)
     if(!quality && !document.hidden && dt>0 && dt<.2) {
       elapsed+=dt;frames++
@@ -621,8 +679,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
     })
     for(const res of resources)res.dispose()
-    for(const res of [quad.geometry,main,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
+    for(const res of [quad.geometry,main,probe,meter,history,nextExposure,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
       background,skyMat,fractalMat,quasarMat,quasarTex,quasarVol,binaryMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
-  return {rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}
+  return {rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1,1][n])},get scale(){return scale}}
 }

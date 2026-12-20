@@ -1,6 +1,6 @@
 import type { WebGLRenderer } from 'three'
 type TimerExtension={TIME_ELAPSED_EXT:number,GPU_DISJOINT_EXT:number}
-const preset=['Adaptive','Performance','Balanced','High']
+const preset=['Adaptive','Performance','Balanced','High','Ultra']
 export class Diagnostics {
   private gl:WebGL2RenderingContext
   private ext:TimerExtension|null
