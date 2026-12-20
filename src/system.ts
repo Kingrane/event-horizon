@@ -47,7 +47,10 @@ export const sites:Site[][]=[
     'Oxygen and methane coexist. Reflectance shifts in the shallows. Possible biosphere.'),
   site('cirrus','Циррус  ·  Ледяной гигант','Cirrus  ·  Ice giant',sol.clone(),18,57,
     'Радиошум полярных бурь прерывается каждые 143 секунды. В паузах слышен маяк Нереиды.',
-    'Polar static cuts out every 143 seconds. In the gaps, a beacon from Nereid.')
+    'Polar static cuts out every 143 seconds. In the gaps, a beacon from Nereid.'),
+  site('comet','Валькирия  ·  Комета','Valkyrie  ·  Comet',new V(-340,142,315),0.55,5.4,
+    'Долгопериодическая комета теряет лёд под излучением ядра. Внутри голубого ионного хвоста фиксируется слабая несущая.',
+    'A long-period comet sheds ice under the core’s radiation. A faint carrier rides inside its blue ion tail.')
  ],
  [
   site('gate','Апертура  ·  Выход','Aperture  ·  Exit',exit,0,0,
@@ -173,7 +176,7 @@ export class Orrery {
       const body=this.bodies[i]
       // Local circular orbits in an inclined plane, carried by Eos.
       // Use the analytic derivative for station keeping and rendezvous.
-      if(i>5){
+      if(i===6||i===7){
         const star=this.bodies[5],r=i===6?104:192,rate=Math.sqrt(1620/r**3)
         const a=t*rate+(i===6?2.36:4.09),x=r*Math.cos(a),z=r*Math.sin(a)
         body.p.set(x,.28*z,.96*z).add(star.p)

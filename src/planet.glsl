@@ -20,34 +20,63 @@ void main(){
   float f=fbm(p*4.);
   vec3 color=vec3(0.),emission=vec3(0.),rim=vec3(0.);
   if(kind==5.){
-    float cell=fbm(p*54.+f*5.+time*.17);
-    float spots=fbm(p*10.+2.5*f);
-    float penumbra=smoothstep(.22,.38,spots+.1*(cell-.5));
-    float granules=smoothstep(.28,.65,cell);
-    float limb=.14+.86*pow(1.-fres,1.15);
-    vec3 surface=mix(vec3(1.,.26,.045),vec3(1.,.64,.27),granules);
-    gl_FragColor=vec4(surface*limb*(.21+penumbra*(1.15+2.9*granules)),1.);
+    // 06.1 Stellar Surface: multi-scale convection granulation, magnetic sunspot
+    // umbra/penumbra filaments, active chromospheric flares, and limb darkening.
+    float macro=fbm(p*6.5+vec3(0.,time*.04,0.));
+    float cell=ridges(p*38.+f*3.8+vec3(time*.09,-time*.07,time*.05));
+    float micro=noise3(p*115.+cell*4.2+time*.22);
+    float spots=fbm(p*9.2+2.6*f+vec3(time*.008,0.,0.));
+    float umbra=smoothstep(.16,.27,spots+.06*(cell-.5));
+    float penumbra=smoothstep(.24,.42,spots+.10*(cell-.5));
+    float flare=pow(max(0.,macro*cell),4.2)*smoothstep(.35,.72,spots);
+    float granules=smoothstep(.22,.78,cell*.72+micro*.28);
+    float limb=pow(max(.04,1.-fres),.72);
+    vec3 coolSpot=vec3(.22,.035,.006);
+    vec3 photo=mix(vec3(.92,.28,.045),vec3(1.18,.78,.42),granules);
+    vec3 chromo=vec3(1.35,.55,.16)*flare*2.2;
+    vec3 surface=mix(coolSpot,photo,mix(.14,1.,umbra)*(.52+.48*penumbra))+chromo;
+    // Slight warm crimson chromospheric rim around the limb!
+    surface+=vec3(.95,.22,.05)*pow(fres,3.2)*.48;
+    gl_FragColor=vec4(surface*(.22+1.02*limb),1.);
     return;
   }
   if(kind==6.){
-    // Wind and ocean surface rotate at different speeds.
-    float height=fbm(p*2.7+vec3(f,f*.34,0.)+8.)+.16*(ridges(p*18.)-.5);
-    float land=smoothstep(.493,.505,height);
-    float slope=ridges(p*34.);
-    float polar=smoothstep(.78,.93,abs(p.y)+.2*(f-.5));
-    vec3 sea=mix(vec3(.003,.028,.084),vec3(.012,.29,.27),smoothstep(.42,.51,height));
-    vec3 terrain=mix(vec3(.034,.12,.046),vec3(.33,.21,.103),smoothstep(.53,.71,height+.16*(slope-.5)));
-    terrain=mix(terrain,vec3(.86,.85,.77),smoothstep(.69,.78,height+.15*(slope-.5)));
-    color=mix(mix(sea,terrain,land),vec3(.75,.85,.93),polar);
+    // 04.2 NEREID + 03.4 Ocean Rendering + 03.3 Cloud deck with surface shadows!
+    float height=fbm(p*2.8+vec3(f,f*.34,0.)+8.)+.15*(ridges(p*18.)-.5);
+    // Primarily deep ocean world with subtle submerged shelves & tiny volcanic archipelagos.
+    float land=smoothstep(.545,.562,height);
+    float slope=ridges(p*36.);
+    float polar=smoothstep(.76,.93,abs(p.y)+.18*(f-.5));
+    float shelf=smoothstep(.45,.548,height);
+    vec3 deepSea=vec3(.005,.026,.068);
+    vec3 shallow=vec3(.018,.22,.28);
+    vec3 sea=mix(deepSea,shallow,shelf*.75);
+    // Multi-scale animated wave normal perturbation for live ocean specular glints!
+    float w1=noise3(p*68.+vec3(time*.35,0.,-time*.22));
+    float w2=noise3(p*148.+vec3(-time*.55,time*.28,0.));
+    vec3 waveN=normalize(n+vec3(w1-.5,w2-.5,(w1+w2-1.)*.5)*.065*(1.-land));
+    vec3 terrain=mix(vec3(.042,.11,.052),vec3(.28,.19,.11),smoothstep(.56,.72,height+.14*(slope-.5)));
+    terrain=mix(terrain,vec3(.82,.84,.82),smoothstep(.72,.82,height+.12*(slope-.5)));
+    color=mix(mix(sea,terrain,land),vec3(.76,.85,.92),polar);
+    // Swirling upper cloud deck + cyclone + subtle shadow cast onto the ocean below!
     vec3 air=p;
-    float wind=.008*time+.21*sin(p.y*8.)+.45*(f-.5);
+    float wind=.012*time+.24*sin(p.y*9.)+.48*(f-.5);
     air.xz=mat2(cos(wind),sin(wind),-sin(wind),cos(wind))*air.xz;
-    float cloud=fbm(air*6.+1.8*fbm(air*13.+time*.014));
-    float coverage=smoothstep(.515,.725,cloud)*.89;
-    color=mix(color,vec3(.74,.805,.85),coverage);
-    float glint=pow(max(0.,dot(reflect(-sunDir,n),view)),95.);
-    emission=vec3(1.,.78,.53)*2.1*glint*(1.-coverage)*(1.-land)*smoothstep(.0,.24,mu);
-    rim=vec3(.16,.42,.85)*pow(fres,2.7)*smoothstep(-.32,.45,mu);
+    float cloudA=fbm(air*5.4+1.9*fbm(air*12.+time*.016));
+    float cloudSh=fbm((air+sunDir*.018)*5.4+1.9*fbm((air+sunDir*.018)*12.+time*.016));
+    float coverage=smoothstep(.48,.74,cloudA)*.90;
+    float shadowMask=1.-.55*smoothstep(.48,.74,cloudSh)*(1.-coverage*.5);
+    // Subtle storm lightning inside dense convective cyclone cores.
+    float bolt=pow(max(0.,sin(time*17.+p.x*41.)*cos(time*11.+p.z*29.)),24.)*smoothstep(.68,.84,cloudA)*smoothstep(.15,-.2,mu);
+    color*=shadowMask;
+    color=mix(color,vec3(.82,.86,.90)*(.82+.18*clamp(mu+.2,0.,1.)),coverage);
+    // Ocean Fresnel reflection & crisp shimmering sun/disk specular glint.
+    float fOcean=pow(1.-max(0.,dot(view,waveN)),4.2)*(1.-coverage)*(1.-land);
+    color+=vec3(.12,.26,.48)*fOcean*smoothstep(-.25,.45,mu)*.85;
+    float glint=pow(max(0.,dot(reflect(-sunDir,waveN),view)),110.);
+    emission=vec3(1.,.82,.60)*2.4*glint*(1.-coverage)*(1.-land)*smoothstep(-.02,.28,mu);
+    emission+=vec3(.62,.84,1.2)*bolt*1.6;
+    rim=vec3(.18,.46,.88)*pow(fres,2.8)*smoothstep(-.32,.48,mu);
   }else if(kind==7.){
     float lat=dot(n,normalize(vec3(.36,.88,.29)));
     float shear=lat+.017*sin(35.*lat+f*7.)+.12*(f-.5);
@@ -59,38 +88,49 @@ void main(){
     color=mix(color,vec3(.87,.86,.75),smoothstep(.56,.82,bands+.35*(crest-.5)+spiral*.27));
     rim=vec3(.1,.31,.52)*pow(fres,3.)*smoothstep(-.35,.27,mu);
   }else if(kind==0.){
+    // 04.1 AURELIA (Lyra): rich champagne/cream/bronze/ochre convective bands,
+    // swirling giant anticyclone, subtle polar aurora veil, ring & moon shadows!
     float lat=dot(n,axis);
     float jet=.047*sin(lat*18.+.3*time)+.2*lat;
     p.xz=mat2(cos(jet),sin(jet),-sin(jet),cos(jet))*p.xz;
     float cyclone=length((p-vec3(.27,-.23,.94))*vec3(1.,2.2,1.));
-    float flow=exp(-cyclone*7.)*3.;
+    float flow=exp(-cyclone*7.)*3.2;
     float swirl=fbm(p*17.+f*4.+vec3(time*.03,lat*17.,flow*9.));
     float y=lat+.028*(f-.5)+.043*(swirl-.5)+.009*sin(cyclone*70.+time*.27)*flow;
-    float bands=noise3(vec3(5.,y*16.,.2))*.75+noise3(vec3(1.,y*74.,3.))*.25;
+    float bands=noise3(vec3(5.,y*16.,.2))*.72+noise3(vec3(1.,y*74.,3.))*.28;
     float foam=fbm(vec3(p.xz*43.,y*174.+swirl*6.));
-    float front=clamp(bands*.9+.57*(foam-.44)+.35*(swirl-.5),0.,1.);
-    color=mix(vec3(.042,.07,.095),vec3(.32,.43,.48),smoothstep(.1,.57,front));
-    color=mix(color,vec3(.92,.78,.57),smoothstep(.55,.88,front));
-    color*=.41+.32*foam;
-    color=mix(color,vec3(.43,.2,.08),.67*exp(-cyclone*cyclone*80.));
+    float front=clamp(bands*.9+.58*(foam-.44)+.36*(swirl-.5),0.,1.);
+    color=mix(vec3(.062,.048,.038),vec3(.38,.27,.18),smoothstep(.08,.48,front));
+    color=mix(color,vec3(.78,.60,.40),smoothstep(.44,.76,front));
+    color=mix(color,vec3(.96,.88,.76),smoothstep(.72,.96,front));
+    color*=.46+.36*foam;
+    color=mix(color,vec3(.48,.22,.10),.68*exp(-cyclone*cyclone*75.));
     color*=moonLight(n,sunDir);
     float tilt=dot(axis,sunDir);
     float shadow=-lat/(abs(tilt)<.0001?.0001:tilt);
     float rad=length(n+sunDir*shadow);
     float width=fwidth(rad);
     if(shadow>0. && rad<2.26)color*=.18+.82*exp(-ringDepth(rad,width)/max(.08,abs(tilt)));
-    rim=vec3(.19,.42,.71)*pow(fres,3.)*smoothstep(-.4,.51,mu);
+    // Subtle shimmering polar aurora oval on the dark high-latitude limbs.
+    float aurBand=exp(-pow((abs(lat)-.84)/.055,2.));
+    float aurWave=smoothstep(.35,.85,noise3(vec3(p.xz*11.,time*.28)));
+    emission=mix(vec3(.12,.58,.48),vec3(.24,.56,.92),aurWave)*aurBand*aurWave*.45*smoothstep(.25,-.35,mu);
+    rim=vec3(.26,.48,.76)*pow(fres,2.9)*smoothstep(-.4,.52,mu);
   } else if(kind==1.){
-    vec3 plate=p*4.3+f*1.65;
-    float fissure=abs(fbm(plate)-.53);
-    float stone=ridges(p*27.+f*2.);
-    float lava=1.-smoothstep(.008,.065,fissure+.025*(stone-.53));
-    float vein=exp(-abs(noise3(p*19.+stone*.87)-.52)*46.);
-    float pulse=fbm(p*6.+time*.06);
-    color=mix(vec3(.018,.012,.011),vec3(.33,.19,.12),stone*stone);
-    emission=vec3(1.,.092,.004)*(lava*.52+vein*.18)*pulse*1.8;
-    emission+=vec3(1.9,.52,.085)*pow(lava,5.)*smoothstep(.22,.62,pulse);
-    rim=vec3(1.,.135,.018)*pow(fres,4.)*.52;
+    // 04.3 VULCAN (Cinder): fractured basalt crust, glowing multi-tier magma canyons,
+    // incandescent inner rifts, and drifting fiery ash haze.
+    vec3 plate=p*4.1+f*1.75;
+    float fissure=abs(fbm(plate)-.52);
+    float stone=ridges(p*30.+f*2.2);
+    float lava=1.-smoothstep(.008,.075,fissure+.026*(stone-.52));
+    float vein=exp(-abs(noise3(p*21.+stone*.92)-.52)*44.);
+    float pulse=fbm(p*6.4+time*.075);
+    float ash=smoothstep(.42,.82,fbm(p*8.5-vec3(0.,time*.04,0.)));
+    color=mix(vec3(.020,.013,.011),vec3(.36,.20,.12),stone*stone);
+    color=mix(color,vec3(.08,.045,.035),ash*.38);
+    emission=vec3(1.,.11,.006)*(lava*.62+vein*.22)*pulse*1.9;
+    emission+=vec3(2.2,.68,.12)*pow(lava,4.5)*smoothstep(.18,.62,pulse);
+    rim=vec3(1.,.18,.025)*pow(fres,3.6)*(.45+.35*ash);
   } else {
     float mountains=ridges(p*11.+f*1.45);
     float frost=fbm(p*37.+mountains*2.);

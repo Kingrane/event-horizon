@@ -8,6 +8,8 @@ import { sites, giant, station, ember, ice, returnGate, relicShard, moonPosition
 import { fractalReturn, fractalCore, fractalEcho, FRACTAL_SHIP_SCALE } from './fractal.ts'
 import { quasarReturn } from './quasar.ts'
 import { binaryReturn } from './binary.ts'
+import { makeAtmosphere } from './atmosphere.ts'
+import { RingDebrisField, makeVulcanFragments, makeComet } from './rings.ts'
 const V=T.Vector3
 const vertexShader=`
 varying vec3 localP;
@@ -149,6 +151,10 @@ export class Objects {
   private quasarGroup=new T.Group()
   private binaryGroup=new T.Group()
   private debris:Debris
+  private ringDebris:RingDebrisField
+  private vulcanSlabs:T.Group
+  private cometGroup:T.Group
+  private atmos:T.Mesh<T.SphereGeometry,T.ShaderMaterial>[]=[]
   private planets:T.Mesh[]=[]
   private stream:T.LineSegments
   private eos:T.Mesh<T.SphereGeometry,T.ShaderMaterial>[]
@@ -172,6 +178,9 @@ export class Objects {
       return mesh
     }
     const gas=surface(giant,sites[0][1].radius,0)
+    const gasAtmo=makeAtmosphere(1.045,0x82b8ee,0xe8b07a,1.05,grain,this.now)
+    gas.add(gasAtmo)
+    this.atmos.push(gasAtmo)
     const ring=new T.Mesh(new T.RingGeometry(1.22,2.27,224,12).rotateX(-Math.PI/2)
       .applyQuaternion(new T.Quaternion().setFromUnitVectors(new V(0,1,0),axis)),
       new T.ShaderMaterial({vertexShader,fragmentShader:noise+ringProfile+rings,transparent:true,side:T.DoubleSide,
@@ -214,7 +223,14 @@ export class Objects {
     this.stream=stream
     this.planets=[gas,cracked]
     this.sable=surface(sites[0][4].p,sites[0][4].radius,4)
-    this.eos=sites[0].slice(5).map((body,i)=>surface(body.p,body.radius,5+i))
+    this.eos=sites[0].slice(5,8).map((body,i)=>surface(body.p,body.radius,5+i))
+    // 03.2 Rayleigh/Mie atmospheres on Nereid (eos[1]) and Vulcan/Cinder (cracked).
+    const nerAtmo=makeAtmosphere(1.055,0x4da8ff,0xffb878,1.25,grain,this.now)
+    this.eos[1].add(nerAtmo)
+    this.atmos.push(nerAtmo)
+    const vulAtmo=makeAtmosphere(1.06,0xff5a1f,0xffa64d,0.85,grain,this.now)
+    cracked.add(vulAtmo)
+    this.atmos.push(vulAtmo)
     // An optically thin limb, projected and depth-tested with the photosphere.
     const corona=new T.Mesh(new T.SphereGeometry(1,96,64),new T.ShaderMaterial({
       vertexShader,transparent:true,depthWrite:false,side:T.BackSide,
@@ -237,7 +253,13 @@ export class Objects {
     corona.scale.setScalar(1.6)
     this.eos[0].add(corona)
     this.primary.add(...this.eos)
-    this.primary.add(gas,this.sable,cracked,stream,this.relay,...this.satellites)
+    // 03.5 3D fly-through ring boulders around Aurelia/Lyra (frustum & distance gated).
+    this.ringDebris=new RingDebrisField(sites[0][1].radius,axis)
+    // 04.3 Detached tumbling fractured crust slabs beside Vulcan/Cinder.
+    this.vulcanSlabs=makeVulcanFragments(ember,sites[0][2].radius)
+    // 05.2 Long-period comet drifting cleanly in outer space (far from BH hero view).
+    this.cometGroup=makeComet(sites[0][8].p,this.now)
+    this.primary.add(gas,this.sable,cracked,stream,this.relay,...this.satellites,this.ringDebris.group,this.vulcanSlabs,this.cometGroup)
     this.beyond.add(surface(ice,2.23,3),this.refuge)
     // White Hole landmarks: miniature real 3D Schwarzschild geodesic black hole
     // sharing the primary black hole's champagne/bronze palette and double-arch optics.
@@ -420,6 +442,11 @@ export class Objects {
     camera.updateMatrixWorld()
     if(world===0){
       this.debris.update(camera,time,system)
+      this.ringDebris.update(eye,system.bodies[1].p,time)
+      this.vulcanSlabs.position.copy(system.bodies[2].p)
+      this.vulcanSlabs.rotation.y=time*.024
+      this.cometGroup.position.copy(system.bodies[8].p)
+      this.cometGroup.children[0].rotation.set(time*.06,time*.09,time*.04)
       this.stream.rotation.y=system.streamAngle
       this.eos.forEach((m,i)=>{
         m.position.copy(system.bodies[5+i].p)
@@ -432,6 +459,10 @@ export class Objects {
         m.position.copy(system.bodies[i+1].p)
         ;(m.material as T.ShaderMaterial).uniforms.sunDir.value.copy(m.position).normalize().negate()
       })
+      // Sync Rayleigh/Mie atmospheric sun vectors with their parent bodies.
+      this.atmos[0].material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
+      this.atmos[1].material.uniforms.sunDir.value.copy(system.bodies[5].p).sub(system.bodies[6].p).normalize()
+      this.atmos[2].material.uniforms.sunDir.value.copy(system.bodies[2].p).normalize().negate()
       const ring=this.planets[0].children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
       ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
     }
