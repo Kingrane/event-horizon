@@ -14,8 +14,10 @@ import noise from './noise.glsl?raw'
 import sky from './sky.glsl?raw'
 import space from './space.glsl?raw'
 import fractal from './fractal.glsl?raw'
+import quasarFrag from './quasar.glsl?raw'
 import post from './post.glsl?raw'
 import { FRACTAL_WORLD_SCALE, FRACTAL_SHIP_SCALE, fractalSpawn, clampFractalCamera } from './fractal.ts'
+import { createQuasarNoiseTexture, createQuasarMaterial, applyQuasarLighting, quasarSpawn } from './quasar.ts'
 
 const V=T.Vector3, Q=T.Quaternion, M=T.MathUtils
 const vert=`varying vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
@@ -197,6 +199,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       uCamNear:{value:cam.near},uCamFar:{value:cam.far},uQuality:{value:4}
     }
   })
+  const quasarTex=createQuasarNoiseTexture()
+  const quasarMat=createQuasarMaterial(noise,quasarFrag,grain,quasarTex,stars.texture)
   const reveal=pass(`
     varying vec2 uv0;
     uniform sampler2D layer;
@@ -232,7 +236,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     u.uSpeed.value=s.speed;u.uHot.value=s.hot;u.uGlow.value=s.glow;u.uLegacy.value=s.legacy
     p.uExposure.value=s.exposure;p.uBloom.value=s.bloom;p.uBloomThr.value=s.bloomThr
     p.uContrast.value=s.contrastP;p.uSat.value=s.satP;p.uGamma.value=s.gamma
-    ambient.intensity=.86*s.ambient
+    ambient.color.setHex(0xd6e3ff);ambient.groundColor.setHex(0x55567c);ambient.intensity=.86*s.ambient
   }
   function setView(n:number){bhView=n;applyView()}
   applyView()
@@ -300,8 +304,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     skyMat.uniforms.sky.value=stars.texture
     const t=f.transit
     const progress=t/f.crossing
-    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4
-    const toWhite=leaving&&f.dest===3, toFractal=leaving&&f.dest===4
+    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4,leavingQuasar=!!t&&f.world===5
+    const toWhite=leaving&&f.dest===3, toFractal=leaving&&f.dest===4, toQuasar=leaving&&f.dest===5
     const interlace=entering?M.smoothstep(progress,.46,.985):leaving?1-M.smoothstep(progress,.025,.97):+(f.world===1)
     if(f.world===1||entering)playback(f)
     rig.update(f,dt,keys)
@@ -315,7 +319,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
-    const phase=leaving?(toWhite?3:toFractal?4:2):(leavingWhite||leavingFractal)?0:f.world
+    const phase=leaving?(toWhite?3:toFractal?4:toQuasar?5:2):(leavingWhite||leavingFractal||leavingQuasar)?0:f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -386,6 +390,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       rim.color.setHex(0x7fc4ff)
       sun.intensity=3.0
       rim.intensity=1.65
+    }else if(phase===5){
+      applyQuasarLighting(f.p,time,rig.reduced,sun,rim,bounce,ambient,scene)
     }else{
       rim.color.setHex(0x89bbff)
       sun.position.copy(dir).multiplyScalar(24)
@@ -403,21 +409,21 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       const open=M.smoothstep(progress,.02,1)
       sun.position.lerpVectors(new V(-11,14,-4),new V(0,8,-21),open)
       rim.position.lerpVectors(new V(6,8,2),new V(9,-17,-22),open)
-      sun.intensity=M.lerp(3.1+Math.sin(time*2.8),toWhite?3.4:2.74*(1+.22*Math.sin(time*6)),open)
-      rim.intensity=M.lerp(1.6,toWhite?1.9:1.45,open)
-      sun.color.setHex(0xffdaac).lerp(new T.Color(toWhite?0xfff6e8:toFractal?0xffdfb4:0x9fe5ff),open)
-      scene.environmentIntensity=M.lerp(.69,toWhite?.82:toFractal?.62:.45,open)
+      sun.intensity=M.lerp(3.1+Math.sin(time*2.8),toWhite?3.4:toQuasar?3.6:2.74*(1+.22*Math.sin(time*6)),open)
+      rim.intensity=M.lerp(1.6,toWhite?1.9:toQuasar?2.4:1.45,open)
+      sun.color.setHex(0xffdaac).lerp(new T.Color(toWhite?0xfff6e8:toFractal?0xffdfb4:toQuasar?0xffd6a0:0x9fe5ff),open)
+      scene.environmentIntensity=M.lerp(.69,toWhite?.82:toFractal?.62:toQuasar?.66:.45,open)
       scene.environmentRotation.z=tilt.z-.63*(1+open)
     }
     sun.intensity*=1-.96*dark
     rim.intensity*=1-.97*dark
     ambient.intensity*=1-.81*dark
     scene.environmentIntensity*=1-.96*dark
-    if(leavingWhite||leavingFractal){
+    if(leavingWhite||leavingFractal||leavingQuasar){
       const open=M.smoothstep(progress,.05,1)
-      sun.color.setHex(leavingFractal?0xffdfb4:0xfff6e8).lerp(new T.Color(0xffd5a5),open)
-      rim.color.setHex(leavingFractal?0x7fc4ff:0xa8d8ff).lerp(new T.Color(0xffcb91),open)
-      scene.environmentIntensity=M.lerp(leavingFractal?.62:.82,.38,open)
+      sun.color.setHex(leavingFractal?0xffdfb4:leavingQuasar?0xffd6a0:0xfff6e8).lerp(new T.Color(0xffd5a5),open)
+      rim.color.setHex(leavingFractal?0x7fc4ff:leavingQuasar?0x58d4ff:0xa8d8ff).lerp(new T.Color(0xffcb91),open)
+      scene.environmentIntensity=M.lerp(leavingFractal?.62:leavingQuasar?.64:.82,.38,open)
       gpu.setRenderTarget(bodies)
       gpu.setClearColor(0,0)
       gpu.clear()
@@ -426,7 +432,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       u.critical.value=lens.angle
       u.warp.value=rig.reduced?0:(1-progress)*.65
     }
-    if(!phase&&!entering&&!leavingWhite&&!leavingFractal){
+    if(!phase&&!entering&&!leavingWhite&&!leavingFractal&&!leavingQuasar){
       gpu.setRenderTarget(bodies)
       gpu.setClearColor(0,0)
       gpu.clear()
@@ -436,6 +442,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     if(leaving){
       if(toFractal){
         eye.copy(fractalSpawn).add(new V(0,0,10*(1-progress)**2))
+      }else if(toQuasar){
+        eye.copy(quasarSpawn).add(new V(0,18*(1-progress)**2,34*(1-progress)**2))
       }else{
         eye.set(0,0,24+17*(1-progress)**2)
       }
@@ -458,6 +466,24 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       // Preserve main's real gl_FragDepth so portals, relics, AND Kepler are occluded by fractal pillars!
       geodesicScale.value=1
       objects.draw(gpu,cam,eye,4,f.clock,lens.angle,f.system)
+    }else if(phase===5){
+      const qu=quasarMat.uniforms
+      qu.sky.value=stars.texture
+      qu.frame.value.copy(u.frame.value)
+      qu.plane.value.copy(u.plane.value)
+      qu.eye.value.copy(eye)
+      qu.time.value=time
+      qu.reduced.value=+rig.reduced
+      qu.uQuality.value=u.quality.value
+      qu.uCamNear.value=cam.near
+      qu.uCamFar.value=cam.far
+      gpu.setRenderTarget(main)
+      gpu.setClearColor(0x020306,1)
+      gpu.clear(true,true,false)
+      draw(main,quasarMat)
+      geodesicScale.value=1
+      objects.draw(gpu,cam,eye,5,f.clock,lens.angle,f.system)
+      gpu.clearDepth()
     }else if(phase!==1){
       draw(main,skyMat)
       gpu.clearDepth()
@@ -492,6 +518,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       draw(level,blurMat)
       prev=level
     }
+    if(phase===5){
+      finalMat.uniforms.uExposure.value=.90
+      finalMat.uniforms.uBloom.value=.56
+      finalMat.uniforms.uBloomThr.value=1.05
+      finalMat.uniforms.uContrast.value=1.08
+      finalMat.uniforms.uSat.value=1.12
+    }
     draw(null,finalMat)
     const bpp=half===T.HalfFloatType?8:4
     const targetBytes=(main.width*main.height*(bpp*7/3+8)+(layer.width*layer.height+640*360*2)*(bpp+4)+4096*2048*bpp*4/3+1024*1024*8)
@@ -517,7 +550,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     })
     for(const res of resources)res.dispose()
     for(const res of [quad.geometry,main,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
-      background,skyMat,fractalMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
+      background,skyMat,fractalMat,quasarMat,quasarTex,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}
 }

@@ -6,6 +6,7 @@ import type { Lens } from './lens.ts'
 import { Debris } from './debris.ts'
 import { sites, giant, station, ember, ice, returnGate, relicShard, moonPosition, moons,type Orrery } from './system.ts'
 import { fractalReturn, fractalCore, fractalEcho, FRACTAL_SHIP_SCALE } from './fractal.ts'
+import { quasarReturn } from './quasar.ts'
 const V=T.Vector3
 const vertexShader=`
 varying vec3 localP;
@@ -144,6 +145,7 @@ export class Objects {
   private whiteParts:T.Object3D[]=[]
   private fractalGroup=new T.Group()
   private fractalParts:T.Object3D[]=[]
+  private quasarGroup=new T.Group()
   private debris:Debris
   private planets:T.Mesh[]=[]
   private stream:T.LineSegments
@@ -386,12 +388,19 @@ export class Objects {
     const fNodeB=makeRelic(fractalEcho,0xffb45c)
     this.fractalParts=[fNodeA,fNodeB]
     this.fractalGroup.add(fFold,fNodeA,fNodeB)
+    // Quasar return fold reuses the shared geodesic mini black hole.
+    const qFold=new T.Group()
+    qFold.position.copy(quasarReturn)
+    const qFoldCore=new T.Mesh(new T.PlaneGeometry(7.2,7.2),foldMat)
+    qFoldCore.renderOrder=4
+    qFold.add(qFoldCore)
+    this.quasarGroup.add(qFold)
     this.debris=new Debris(grain)
     this.primary.add(this.debris.group)
     this.edge=bendGeometry(this.primary,lens)
     this.occluder.renderOrder=-10
     this.scene.environment=environment;this.scene.environmentIntensity=.21
-    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.fractalGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
+    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.fractalGroup,this.quasarGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number,system:Orrery){
     const camera=this.camera
@@ -418,7 +427,7 @@ export class Objects {
       const ring=this.planets[0].children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
       ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
     }
-    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3;this.fractalGroup.visible=world===4
+    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3;this.fractalGroup.visible=world===4;this.quasarGroup.visible=world===5
     if(world===3){
       this.whiteParts[0].rotation.set(time*.09,time*.16,time*.06)
     }
@@ -438,13 +447,13 @@ export class Objects {
     })
     this.light.position.copy(eye).negate().normalize()
     this.relay.rotation.y=.27+Math.sin(time*.039)*.15
-    this.light.color.setHex(world===0?0xffdca9:world===3?0xfff5e4:world===4?0xffdfba:0x98cfff)
+    this.light.color.setHex(world===0?0xffdca9:world===3?0xfff5e4:world===4?0xffdfba:world===5?0xffdca8:0x98cfff)
     // Match the White Hole's apparent optical shadow radius (sqrt(27)/2 * rs = 3.897)
     // so objects behind its glowing horizon are properly occluded instead of showing through.
     const whiteDist=eye.length()
     const whiteOcc=Math.min(whiteDist*.99,1.5*Math.sqrt(27)/2*Math.sqrt(Math.max(.01,1-1.5/Math.max(1.51,whiteDist))))
-    this.occluder.scale.setScalar(world===2?.97:world===3?whiteOcc:Math.min(whiteDist*.998,Math.sin(critical)*whiteDist))
-    this.occluder.visible=world===2||world===3
+    this.occluder.scale.setScalar(world===2?.97:world===3?whiteOcc:world===5?Math.min(whiteDist*.99,2.598*Math.sqrt(Math.max(.01,1-1/Math.max(1.01,whiteDist)))):Math.min(whiteDist*.998,Math.sin(critical)*whiteDist))
+    this.occluder.visible=world===2||world===3||world===5
     this.edge.value=critical
     gpu.render(this.scene,camera)
   }

@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight, mu, start, forward} from '../src/flight.ts'
 import {MASS} from '../src/scale.ts'
-import {rocks, resolveContacts, giant, moons, moonPosition, whiteExit, returnGate, WHITE_W, fractalExit, FRACTAL_W} from '../src/system.ts'
+import {rocks, resolveContacts, giant, moons, moonPosition, whiteExit, returnGate, WHITE_W, fractalExit, FRACTAL_W, quasarExit} from '../src/system.ts'
 import {fractalReturn} from '../src/fractal.ts'
+import {quasarReturn, quasarSpawn} from '../src/quasar.ts'
 import {Lens, criticalImpact} from '../src/lens.ts'
 function fly(f, seconds, ...buttons) {
   const keys=new Set(buttons)
@@ -251,4 +252,23 @@ test('Lyra moons stay in the cleared lane or beyond the rings throughout their o
     assert.ok(Math.abs(r-moon.d)<1e-9)
     assert.ok(Math.abs(r-34.25)+moon.r<.081*20 || r-moon.r>2.25*20)
   }
+})
+
+test('quasar gate is open at any W, spawns above the disc with orbit support, and returns to world 0',()=>{
+  const f=new Flight()
+  f.world=1; f.selected=4; f.w=0; f.p.copy(quasarExit); f.v.setScalar(0)
+  fly(f,.2)
+  assert.ok(f.transit>0 && f.dest===5)
+  fly(f,6)
+  assert.equal(f.world,5)
+  assert.ok(f.p.distanceTo(quasarSpawn)<.01)
+  assert.ok(f.p.y>50 && f.gm>0)
+  f.toggleOrbit()
+  assert.equal(f.orbit,true)
+  f.p.copy(quasarReturn); f.v.setScalar(0)
+  fly(f,.2)
+  assert.ok(f.transit>0 && f.dest===0)
+  fly(f,6)
+  assert.equal(f.world,0)
+  assert.equal(f.p.z,start)
 })

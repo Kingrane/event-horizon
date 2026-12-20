@@ -2,7 +2,7 @@
 // world indices so the same recording is found on a return flight.
 uniform sampler2D historyMap;
 uniform mat3 latticeFrame;
-uniform vec3 gates[3];
+uniform vec3 gates[4];
 uniform float slice,weave;
 varying vec3 surfacePoint,facet,trace;
 varying vec4 alloy;
@@ -44,10 +44,11 @@ void main(){
   vec2 offset=base.xy-eye.xy;
   float clearance=smoothstep(1.38,2.85,length(offset));
   float distanceFade=1.-smoothstep(12.,17.,length(base-eye));
-  // Give the three portals room along the entire length of each plate.
+  // Give the four portals room along the entire length of each plate.
   float gap=length((transpose(basis)*gates[0]).xy-base.xy);
   gap=min(gap,length((transpose(basis)*gates[1]).xy-base.xy));
   gap=min(gap,length((transpose(basis)*gates[2]).xy-base.xy));
+  gap=min(gap,length((transpose(basis)*gates[3]).xy-base.xy));
   float amount=weave*clearance*distanceFade*smoothstep(.9,2.12,gap);
   if(amount<.001 || group<.21){
     gl_Position=vec4(2.,2.,2.,1.);

@@ -5,7 +5,7 @@ import junctions from './junctions.glsl?raw'
 import foliation from './foliation.glsl?raw'
 import sweep from './sweep.glsl?raw'
 import { buildSweep,History } from './sweep.ts'
-import { exit, whiteExit, fractalExit, WHITE_W, FRACTAL_W } from './system.ts'
+import { exit, whiteExit, fractalExit, quasarExit, WHITE_W, FRACTAL_W } from './system.ts'
 import type { Flight } from './flight.ts'
 
 export class Continuum {
@@ -20,6 +20,8 @@ export class Continuum {
   private whiteRings:T.Mesh[]=[]
   private fractalGate=new T.Group()
   private fractalRings:T.Mesh[]=[]
+  private quasarGate=new T.Group()
+  private quasarRings:T.Mesh[]=[]
   private aperture={value:1}
   private whiteOpen={value:0}
   private fractalOpen={value:0}
@@ -27,7 +29,7 @@ export class Continuum {
   constructor(grain:T.Texture,ship:T.Group,station:T.Group,archive:T.Texture){
     const latticeFrame=new T.Matrix3().setFromMatrix4(
       new T.Matrix4().makeRotationFromEuler(new T.Euler(-.13,.24,.14)))
-    const uniforms={gates:{value:[exit,whiteExit,fractalExit]},latticeFrame:{value:latticeFrame},aperture:this.aperture,whiteOpen:this.whiteOpen,fractalOpen:this.fractalOpen,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
+    const uniforms={gates:{value:[exit,whiteExit,fractalExit,quasarExit]},latticeFrame:{value:latticeFrame},aperture:this.aperture,whiteOpen:this.whiteOpen,fractalOpen:this.fractalOpen,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
       elapsed:this.clock,historyMap:{value:this.history.texture}}
     const metalShader=new T.ShaderMaterial({vertexShader:sweep,fragmentShader:noise+metal,uniforms})
     const strands=this.strands=new T.Mesh(buildSweep(ship,station),metalShader)
@@ -54,10 +56,11 @@ export class Continuum {
     }))
     lattice.frustumCulled=false
     this.scene.add(lattice)
-    this.scene.add(strands,this.gate,this.whiteGate,this.fractalGate)
+    this.scene.add(strands,this.gate,this.whiteGate,this.fractalGate,this.quasarGate)
     this.gate.position.copy(exit)
     this.whiteGate.position.copy(whiteExit)
     this.fractalGate.position.copy(fractalExit)
+    this.quasarGate.position.copy(quasarExit)
     // An opening in the material. No key, alignment threshold or puzzle.
     const film=new T.ShaderMaterial({
       uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
@@ -264,8 +267,57 @@ export class Continuum {
     fRingB.rotation.x=Math.PI*.32
     this.fractalRings=[fRingA,fRingB]
     this.fractalGate.add(fCore,fRingA,fRingB)
+    // Quasar aperture: ultra-cheap analytic miniature quasar iris (blazing white-gold
+    // disc + twin piercing cyan-turquoise micro-jets, zero raymarching cost in Continuum).
+    const quasarIrisMat=new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:`varying vec2 uv0;
+        void main(){
+          uv0=uv*2.-1.;
+          vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.);
+          mv.xy+=position.xy;
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader:noise+`varying vec2 uv0; uniform float elapsed,aperture;
+        void main(){
+          float r=length(uv0);
+          if(r>1.)discard;
+          mat2 rot=mat2(.98,-.18,.18,.98);
+          vec2 p=rot*uv0;
+          float shadow=1.-smoothstep(.045,.072,length(p));
+          float swirl=noise3(vec3(p*vec2(5.,18.),elapsed*.7));
+          float disc=exp(-pow((abs(p.y)/.075),1.5))*exp(-abs(p.x)*2.4)*smoothstep(.05,.14,length(p));
+          disc*=(.55+.95*swirl);
+          float ring=exp(-pow((length(p)-.078)/.018,2.))*1.8;
+          float jWidth=.022+.12*abs(p.y);
+          float jet=exp(-pow(p.x/jWidth,2.))*smoothstep(.06,.16,abs(p.y))*(1.-smoothstep(.55,.98,abs(p.y)));
+          float jStreak=.6+.6*sin(abs(p.y)*34.-elapsed*5.5+swirl*3.);
+          float aura=exp(-r*3.8)*.36;
+          vec3 col=mix(vec3(.88,.48,.16),vec3(1.,.94,.82),clamp(ring*.8+disc*.5,0.,1.))*(disc*1.55+ring+aura);
+          col+=mix(vec3(.12,.62,.88),vec3(.78,.96,1.),exp(-abs(p.x)/(.014+.04*abs(p.y))))*jet*jStreak*1.55;
+          col*=1.-shadow*.96;
+          float fade=1.-smoothstep(.76,.99,r);
+          float a=clamp(max(shadow*.95,max(disc*.95,max(ring,jet*.85+aura)))*fade*aperture,0.,1.);
+          gl_FragColor=vec4(col*fade,a);
+        }`})
+    const qCore=new T.Mesh(new T.PlaneGeometry(5.2,5.2),quasarIrisMat)
+    qCore.renderOrder=5
+    const qRingMat=new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:`varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 uv0;uniform float elapsed,aperture;
+        void main(){
+          float pulse=.45+.55*sin(uv0.x*6.28318*7.-elapsed*2.6);
+          vec3 col=mix(vec3(.24,.78,.96),vec3(1.,.82,.52),pulse);
+          gl_FragColor=vec4(col*1.25,(.28+.44*pulse)*aperture);
+        }`})
+    const qRingA=new T.Mesh(new T.TorusGeometry(1.72,.020,10,72),qRingMat)
+    const qRingB=new T.Mesh(new T.TorusGeometry(2.14,.014,10,72),qRingMat)
+    qRingB.rotation.x=Math.PI*.38
+    this.quasarRings=[qRingA,qRingB]
+    this.quasarGate.add(qCore,qRingA,qRingB)
     // Billboard planes have one facing sheet, unlike the spherical aperture.
-    for(const core of [wCore,fCore])core.material.forceSinglePass=true
+    for(const core of [wCore,fCore,qCore])core.material.forceSinglePass=true
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,f:Flight,time:number,reduced:boolean,unfold=1){
     this.history.capture(f)
@@ -282,6 +334,7 @@ export class Continuum {
     this.gate.visible=this.aperture.value>.001
     this.whiteGate.visible=this.aperture.value>.001
     this.fractalGate.visible=this.aperture.value>.001
+    this.quasarGate.visible=this.aperture.value>.001
     const s=T.MathUtils.lerp(.72,1.18,open)
     this.whiteGate.scale.setScalar(s)
     this.fractalGate.scale.setScalar(T.MathUtils.lerp(.72,1.18,fOpen))
@@ -289,6 +342,8 @@ export class Continuum {
     this.whiteRings[1].rotation.set(-time*.17+Math.PI*.36,time*.19,time*.14)
     this.fractalRings[0].rotation.set(-time*.18,time*.24,time*.08)
     this.fractalRings[1].rotation.set(time*.15+Math.PI*.32,-time*.21,0)
+    this.quasarRings[0].rotation.set(time*.26,-time*.22,time*.10)
+    this.quasarRings[1].rotation.set(-time*.20+Math.PI*.38,time*.29,0)
     this.strands.rotation.set(.044,-.086,.027)
     gpu.render(this.scene,this.camera)
   }

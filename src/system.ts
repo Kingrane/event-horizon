@@ -3,6 +3,7 @@ import { Vector3 as V } from 'three'
 import {GRAVITY,TRANSFER} from './scale.ts'
 import {getLang} from './i18n.ts'
 import {fractalReturn,fractalCore,fractalEcho,resolveFractalContact} from './fractal.ts'
+import {quasarReturn,quasarCoreTarget,quasarJetNorth,quasarTorusRim} from './quasar.ts'
 
 export type Site={
   id:string; name:string; nameEn:string; log:string; logEn:string; p:V; radius:number; stop:number; w:number
@@ -16,6 +17,7 @@ export const giant=new V(-655,126,-795), ember=new V(558,-111,-82), station=new 
 export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
 export const whiteExit=new V(-11,-1.5,-18), returnGate=new V(-9.5,2.2,-12), relicShard=new V(11,2.8,9)
 export const fractalExit=new V(11.5,-1.5,-17.5)
+export const quasarExit=new V(0.0,4.8,-22.0)
 export const WHITE_W=-0.5, FRACTAL_W=0.5
 export const sol=new V(-1080,-224,510)
 export const sites:Site[][]=[
@@ -57,7 +59,10 @@ export const sites:Site[][]=[
     'Opens only in the past. Hold Z until W ≤ −0.50, then fly inside.',-.65),
   site('fractalGate','Чертог  ·  Фрактал','Vault  ·  Fractal',fractalExit,0,0,
     'Проход открывается в будущем. Удерживай X до W ≥ +0.50, затем влетай внутрь.',
-    'Opens in the future. Hold X until W ≥ +0.50, then fly inside.',.65)
+    'Opens in the future. Hold X until W ≥ +0.50, then fly inside.',.65),
+  site('quasarGate','Квазар  ·  Корона','Quasar  ·  Corona',quasarExit,0,0,
+    'Активное ядро сверхмассивной чёрной дыры с релятивистскими джетами. Проход открыт при любом W.',
+    'Active supermassive black hole core with relativistic jets. Open at any W.',0)
  ],
  [
   site('ice','Nix  ·  Ледяная луна','Nix  ·  Ice moon',ice,2.23,6,
@@ -91,6 +96,20 @@ export const sites:Site[][]=[
   site('fractalEcho','Эхо Hoskins  ·  Реликвия','Hoskins echo  ·  Relic',fractalEcho,.7,2.4,
     'След старой картографии за краем времени. Сигнал отражается от колонн, не теряя формы.',
     'A trace of old cartography beyond the edge of time. The signal bounces between pillars without losing shape.')
+ ],
+ [
+  site('quasarReturn','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',quasarReturn,0,0,
+    'Обратная петля к горизонту событий первой системы. Пролети внутрь, чтобы вернуться.',
+    'A fold back to the primary system event horizon. Fly inside to return.'),
+  site('quasarCore','Квазар  ·  Сингулярность','Quasar  ·  Core',quasarCoreTarget,1.6,14,
+    'Сверхмассивная чёрная дыра питает безграничный океан плазмы. Энергия ядра превышает свечение целой галактики.',
+    'A supermassive black hole feeds an endless ocean of plasma. The core outshines an entire galaxy.'),
+  site('quasarJetNorth','Северный джет  ·  Ударный фронт','North jet  ·  Shock front',quasarJetNorth,0,10,
+    'Магнитные жгуты плазмы разгоняются вдоль оси вращения. Ударные уплотнения уходят на десятки тысяч световых лет.',
+    'Braided magnetic filaments accelerate along the spin axis. Shock knots race outward for tens of thousands of light-years.'),
+  site('quasarTorus','Пылевой тор  ·  Внешняя стена','Dusty torus  ·  Outer wall',quasarTorusRim,0,18,
+    'Колоссальное кольцо межзвёздной пыли поглощает звёздный свет, вспыхивая золотом на обращённой к ядру кромке.',
+    'A colossal ring of interstellar dust swallows starlight while blazing molten gold along its inner rim.')
  ]
 ]
 export function random(seed:number){
