@@ -3,13 +3,13 @@ import * as T from 'three'
 const V = T.Vector3
 
 export const TESSERACT_WORLD = 7
-// Flight units -> voxel cell units (1 voxel cell = 90.91 flight units).
-// Monumental Interstellar scale: each laminated beam is ~39 flight units thick,
+// Flight units -> voxel cell units (1 voxel cell = 133.33 flight units).
+// Monumental Interstellar scale: each laminated beam is ~57 flight units thick,
 // dwarfing Kepler so the cathedral feels genuinely colossal.
-export const TESSERACT_SCALE = 0.011
+export const TESSERACT_SCALE = 0.0075
 export const TESSERACT_SHIP_SCALE = 0.72
-export const TESSERACT_PORTAL_RADIUS = 9.5
-export const TESSERACT_SHIP_RADIUS = 1.8
+export const TESSERACT_PORTAL_RADIUS = 13.5
+export const TESSERACT_SHIP_RADIUS = 3.4
 
 const fromVoxel = (x: number, y: number, z: number) =>
   new V(x / TESSERACT_SCALE, y / TESSERACT_SCALE, z / TESSERACT_SCALE)
@@ -86,8 +86,8 @@ function resolveAxisBox(
 ): boolean {
   if (Math.abs(mod2(cx) - mod2(cy)) < 0.5) return false
   const group = hash21(cx + axis * 37.17, cy + axis * 37.17)
-  const hw = THICKNESS + (group - 0.5) * 0.048
-  const hh = THICKNESS + (hash11(group * 71.0) - 0.5) * 0.042 + DEPTH_AMOUNT * 0.9
+  const hw = THICKNESS + (group - 0.5) * 0.048 + 0.004
+  const hh = THICKNESS + (hash11(group * 71.0) - 0.5) * 0.042 + DEPTH_AMOUNT * 1.28 + 0.004
   const hz = 0.5
 
   const ox = lp[0] - (cx + 0.5)
@@ -212,6 +212,14 @@ function applySlide(vel: T.Vector3, push: [number, number, number]) {
   }
 }
 
+const _camZero = new V()
+
+/** Keeps the Chase camera outside solid Tesseract walls when grazing a beam. */
+export function clampTesseractCamera(eye: T.Vector3) {
+  _camZero.set(0, 0, 0)
+  resolveTesseractCollision(eye, _camZero, 1.35)
+}
+
 const vert3 = `out vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
 
 export function createTesseractMaterial(
@@ -263,23 +271,26 @@ export function applyTesseractLighting(
   ambient: T.HemisphereLight,
   scene: T.Scene
 ) {
-  const pulse = reduced ? 0 : Math.sin(time * 2.1 + (pos.x + pos.y + pos.z) * 0.02) * 0.14
+  const pulse = reduced ? 0 : Math.sin(time * 1.6 + (pos.x + pos.y + pos.z) * 0.014) * 0.12
   const wTint = Math.max(-1, Math.min(1, w))
 
+  // Soft warm parchment-cream glow echoing the luminous intersection shafts.
   sun.position.copy(_lightKey).multiplyScalar(28)
-  sun.color.setRGB(1.0, 0.89 - wTint * 0.05, 0.70 + wTint * 0.10)
-  sun.intensity = 2.65 + pulse
+  sun.color.setRGB(0.95, 0.88 - wTint * 0.04, 0.76 + wTint * 0.08)
+  sun.intensity = 2.05 + pulse
 
+  // Cool dusty slate-steel rim light from the deep vertical corridors.
   rim.position.copy(_lightRim).multiplyScalar(26)
-  rim.color.setRGB(0.68, 0.84, 0.96)
-  rim.intensity = 1.65 - pulse * 0.4
+  rim.color.setRGB(0.64, 0.72, 0.80)
+  rim.intensity = 1.35 - pulse * 0.35
 
+  // Muted dusty-taupe bounce from laminated walls below.
   bounce.position.set(0.35, -1.0, 0.25).normalize().multiplyScalar(22)
-  bounce.color.setRGB(0.62, 0.46, 0.30)
-  bounce.intensity = 0.85
+  bounce.color.setRGB(0.46, 0.39, 0.31)
+  bounce.intensity = 0.72
 
-  ambient.color.setHex(0x8899a8)
-  ambient.groundColor.setHex(0x281e16)
-  ambient.intensity = 0.56
-  scene.environmentIntensity = 0.52
+  ambient.color.setHex(0x889099)
+  ambient.groundColor.setHex(0x2c2620)
+  ambient.intensity = 0.72
+  scene.environmentIntensity = 0.42
 }

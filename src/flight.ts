@@ -130,10 +130,10 @@ export class Flight {
   cycleSite(){
     this.selectSite((this.selected+2)%(this.signals.length+1)-1)
   }
-  private get transferSpeed(){return this.world===0?TRANSFER:this.world===7?120:this.world===5?38:this.world===6?24:6.7}
-  private get transferAccel(){return this.world===0?96:this.world===7?95:this.world===5?34:9}
+  private get transferSpeed(){return this.world===0?TRANSFER:this.world===7?175:this.world===5?38:this.world===6?24:6.7}
+  private get transferAccel(){return this.world===0?96:this.world===7?135:this.world===5?34:9}
   private approachSpeed(distance:number){
-    const braking=this.world===0?112:this.world===7?105:this.world===5?28:this.world===6?18:9
+    const braking=this.world===0?112:this.world===7?150:this.world===5?28:this.world===6?18:9
     return clamp(distance*1.35,0,Math.min(this.transferSpeed,Math.sqrt(braking*Math.max(0,distance))))
   }
   // Estimate in the target frame. No prediction through a detour or a W gate.
@@ -284,18 +284,18 @@ export class Flight {
         const damping=this.cruising?1.38:fast?.94:1.04
         this.v.multiplyScalar(Math.exp(-dt*damping))
       }
-      const normalDrive=this.world===7?22.0*this.throttle:this.world===5?6.5:this.world===6?5.5:2.05*this.throttle
+      const normalDrive=this.world===7?32.0*this.throttle:this.world===5?6.5:this.world===6?5.5:2.05*this.throttle
       // Shift always adds thrust, even on a high wheel setting.
       // Secondary dimensions get real Shift boost and safe B cruise too.
-      const boostDrive=spatial?Math.min(CRUISE,Math.max(BOOST,3.8*this.throttle))*.94:this.world===7?Math.max(85,26.0*this.throttle):this.world===5?22:this.world===6?18:this.world===4?9.5:8.8
-      const cruiseDrive=spatial?CRUISE*1.38:this.world===7?230:this.world===5?46:this.world===6?34:this.world===4?17.5:21.0
+      const boostDrive=spatial?Math.min(CRUISE,Math.max(BOOST,3.8*this.throttle))*.94:this.world===7?Math.max(125,38.0*this.throttle):this.world===5?22:this.world===6?18:this.world===4?9.5:8.8
+      const cruiseDrive=spatial?CRUISE*1.38:this.world===7?340:this.world===5?46:this.world===6?34:this.world===4?17.5:21.0
       const drive=this.cruising?cruiseDrive:fast?boostDrive:normalDrive
       accel.addScaledVector(thrust.normalize(),drive)
       if(brake) this.v.multiplyScalar(Math.exp(-dt*3.8))
     }
     // Velocity Verlet, including a second gravity evaluation at the end of the step.
     const gravityAt=(d:number)=>this.world===1||this.world===4||this.world===7||this.auto?0:this.gm/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
-    const maxSpeed=spatial?TRANSFER+5:this.world===7?260:this.world===5?42:this.world===6?30:this.world===4?13:16
+    const maxSpeed=spatial?TRANSFER+5:this.world===7?380:this.world===5?42:this.world===6?30:this.world===4?13:16
     this.v.addScaledVector(accel,dt*.5).clampLength(0,maxSpeed)
     this.p.addScaledVector(this.v,dt)
     this.v.addScaledVector(accel,dt*.5).addScaledVector(radial,gravityAt(r)*dt*.5)

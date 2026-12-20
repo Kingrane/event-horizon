@@ -26,7 +26,7 @@ import post from './post.glsl?raw'
 import { FRACTAL_WORLD_SCALE, FRACTAL_SHIP_SCALE, fractalSpawn, clampFractalCamera } from './fractal.ts'
 import { createQuasarNoiseTexture, createQuasarVolumeTexture, createQuasarMaterial, applyQuasarLighting, quasarSpawn } from './quasar.ts'
 import { createBinaryMaterial, binaryPositions, applyBinaryLighting, binarySpawn } from './binary.ts'
-import { createTesseractMaterial, applyTesseractLighting, TESSERACT_SHIP_SCALE } from './tesseract4d.ts'
+import { createTesseractMaterial, applyTesseractLighting, clampTesseractCamera, TESSERACT_SHIP_SCALE } from './tesseract4d.ts'
 
 const V=T.Vector3, Q=T.Quaternion, M=T.MathUtils
 const vert=`varying vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
@@ -354,6 +354,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     const eye=u.eye.value as T.Vector3
     worldEye.copy(f.p).addScaledVector(cam.position,f.world===4?FRACTAL_SHIP_SCALE:f.world===7?TESSERACT_SHIP_SCALE:f.world?.00018:SHIP_UNIT)
     if(f.world===4&&!t)clampFractalCamera(f.p,worldEye,worldEye)
+    if(f.world===7&&!t)clampTesseractCamera(worldEye)
     eye.copy(worldEye).multiplyScalar(f.world===0?1/MASS:1)
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
@@ -672,11 +673,12 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       finalMat.uniforms.uContrast.value=1.03
       finalMat.uniforms.uSat.value=.94
     }else if(phase===7){
-      finalMat.uniforms.uExposure.value=.94
-      finalMat.uniforms.uBloom.value=.52
-      finalMat.uniforms.uBloomThr.value=.98
-      finalMat.uniforms.uContrast.value=1.05
-      finalMat.uniforms.uSat.value=.98
+      // IMAX Interstellar desaturated charcoal-walnut shadows with luminous cream junction bloom.
+      finalMat.uniforms.uExposure.value=.98
+      finalMat.uniforms.uBloom.value=.76
+      finalMat.uniforms.uBloomThr.value=.80
+      finalMat.uniforms.uContrast.value=1.08
+      finalMat.uniforms.uSat.value=.78
     }
     const adapt=ultra&&phase===0&&!t
     if(adapt){
