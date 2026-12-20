@@ -62,6 +62,13 @@ try{
     await page.keyboard.press('h')
     await page.waitForTimeout(650)
     await shot(name)
+    if(name==='rime'&&process.argv.includes('--land')){
+      await page.keyboard.press('l')
+      await page.waitForFunction(()=>document.getElementById('assist').textContent==='Landed',null,{timeout:60000})
+      await shot('basin')
+      await page.keyboard.press('l')
+      await page.waitForFunction(()=>document.getElementById('assist').textContent.includes('Stabilized'),null,{timeout:45000})
+    }
     await page.keyboard.press('h')
   }
   await page.keyboard.press('p')

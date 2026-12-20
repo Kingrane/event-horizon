@@ -312,3 +312,36 @@ test('finite disc and Eos cast umbra and penumbra at moving planets',()=>{
     assert.ok(sample(3)>.98)
   }
 })
+
+test('Rime descent follows the planet, holds on touchdown and can reverse',()=>{
+  const f=new Flight()
+  assert.equal(f.toggleLanding(),false)
+  f.selected=9
+  assert.equal(f.toggleLanding(),false)
+  f.autopilot()
+  fly(f,25)
+  const alt=()=>f.p.distanceTo(f.target.p)-f.target.radius
+  const orbit=alt()
+  assert.ok(f.toggleLanding())
+  fly(f,6)
+  assert.ok(alt()<orbit)
+  f.toggleLanding()
+  fly(f,5)
+  assert.equal(f.landing,null)
+  assert.ok(Math.abs(alt()-orbit)<.01)
+  f.toggleLanding()
+  let previous=alt()
+  for(let i=0;i<3200;i++){
+    f.step(1/120,new Set())
+    assert.ok(alt()<=previous+1e-8 && alt()>0)
+    previous=alt()
+  }
+  assert.ok(alt()<1e-6)
+  assert.equal(f.landing.progress,1)
+  assert.ok(f.v.distanceTo(f.target.velocity)<.001)
+  assert.ok(f.toggleLanding())
+  fly(f,18)
+  assert.equal(f.landing,null)
+  assert.equal(f.escort,9)
+  assert.ok(Math.abs(alt()-orbit)<.01)
+})

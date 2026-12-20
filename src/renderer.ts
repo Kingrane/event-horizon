@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { makeSaltBasin } from './basin.ts'
 import { Continuum } from './continuum.ts'
 import { Objects } from './objects.ts'
 import beyond from './beyond.glsl?raw'
@@ -155,7 +156,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   scene.environment=environment
   scene.environmentRotation.copy(tilt)
   scene.environmentIntensity=.38
-  scene.add(ship)
+  const basin=makeSaltBasin(grain)
+  scene.add(ship,basin)
   const sun=new T.DirectionalLight(0xffd5a5,4.2)
   sun.castShadow=true
   Object.assign(sun.shadow.camera,{left:-7,right:7,bottom:-7,top:7,near:.1,far:65})
@@ -557,6 +559,20 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
         draw(main,reveal)
       }
       gpu.clearDepth()
+    }
+    basin.visible=false
+    if(f.landing){
+      const body=f.system.bodies[9]
+      const altitude=(f.p.distanceTo(body.p)-body.radius)/SHIP_UNIT
+      if(altitude<5200){
+        basin.visible=true
+        basin.quaternion.copy(f.landing.attitude)
+        basin.position.set(0,-altitude,0).applyQuaternion(basin.quaternion)
+        const surface=basin.material.uniforms
+        surface.blend.value=1-M.smoothstep(altitude,530,5200)
+        surface.height.value=altitude
+        surface.lightDir.value.copy(sun.position).normalize().applyQuaternion(basin.quaternion.clone().invert())
+      }
     }
     gpu.render(scene,cam)
     let prev=main

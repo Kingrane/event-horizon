@@ -1,11 +1,11 @@
-import { MathUtils as M, Quaternion, Vector3 as V } from 'three'
+import { MathUtils as M, Matrix4, Quaternion, Vector3 as V } from 'three'
 
 import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, binaryExit, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
 import { fractalSpawn, fractalReturn } from './fractal.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
 import { binarySpawn, binaryReturn } from './binary.ts'
 import { t } from './i18n.ts'
-import { MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
+import { SHIP_UNIT,MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
 export const normal = new V(-.117,1,.042).normalize()
 export const mu = GRAVITY
@@ -50,6 +50,56 @@ export class Flight {
     this.thrustIndex=clamp(this.thrustIndex+(up?1:-1),0,THRUST_STEPS.length-1)
   }
   escort=-1
+  landing: null | {
+    progress:number, rising:boolean, altitude:number, origin:V, bend:V, angle:number,
+    start:Quaternion, attitude:Quaternion
+  }=null
+  toggleLanding(){
+    if(this.landing){
+      this.landing.rising=!this.landing.rising
+      return true
+    }
+    if(this.world||this.transit||this.target?.id!=='rime')return false
+    const origin=this.p.clone().sub(this.target.p)
+    const altitude=origin.length()-this.target.radius
+    if(altitude>this.target.stop*1.5-this.target.radius||altitude<=0)return false
+    origin.normalize()
+    // Pick a terminator site with Eos just above the local horizon.
+    const arrival=new Orrery()
+    arrival.at(this.clock+25)
+    const light=arrival.bodies[5].p.clone().sub(arrival.bodies[9].p).normalize()
+    const bend=origin.clone().cross(light)
+    if(bend.lengthSq()<1e-8)bend.copy(origin).cross(Math.abs(origin.y)<.9?up:right)
+    bend.normalize()
+    this.auto=this.orbit=this.tracking=this.cruising=false
+    this.stabilised=true
+    this.escort=-1
+    this.landing={origin,altitude,bend,angle:origin.angleTo(light)-1.41,progress:0,rising:false,
+      start:this.rot.clone(),attitude:new Quaternion()}
+    return true
+  }
+  private descend(dt:number){
+    const l=this.landing!,body=this.system.bodies[9]
+    l.progress=clamp(l.progress+dt*(l.rising?-1/17:1/25),0,1)
+    const t=l.progress
+    const normal=l.origin.clone().applyAxisAngle(l.bend,l.angle*M.smootherstep(t,0,.49))
+    const height=M.lerp(l.altitude,SHIP_UNIT*1.45,(1-Math.exp(-16*M.smootherstep(t,0,1)))/(1-Math.exp(-16)))
+    const next=body.p.clone().addScaledVector(normal,body.radius+height)
+    this.v.subVectors(next,this.p).divideScalar(dt)
+    this.p.copy(next)
+    const heading=l.bend.clone().cross(normal)
+    l.attitude.setFromRotationMatrix(new Matrix4().lookAt(new V(),heading,normal))
+    const attitude=l.attitude.clone().multiply(new Quaternion().setFromAxisAngle(right,
+      -1.32*(1-M.smootherstep(t,.29,.69))))
+    this.rot.slerpQuaternions(l.start,attitude,M.smootherstep(t,0,.23))
+    this.engine=M.damp(this.engine,t===1?0:l.rising?.75:.22,5,dt)
+    this.bank=this.pitch=this.yaw=this.roll=this.boost=0
+    if(l.rising&&t===0){
+      this.landing=null
+      this.escort=9
+      this.v.copy(body.velocity)
+    }
+  }
   discoveries=new Set<string>()
   private pole = new V()
   recordTime(w=this.w){
@@ -70,12 +120,12 @@ export class Flight {
   get target(){return this.world===0?this.system.bodies[this.selected]:sites[this.world][this.selected]}
   get crossing(){return this.world===0?fallTime:arrivalTime}
   cycleSite(){
-    if(this.transit)return
+    if(this.transit||this.landing)return
     this.auto=false
     this.selected=(this.selected+2)%(sites[this.world].length+1)-1
   }
   autopilot(){
-    if(this.transit)return
+    if(this.transit||this.landing)return
     if(!this.target)this.selected=0
     this.escort=-1
     this.auto=!this.auto
@@ -102,6 +152,7 @@ export class Flight {
     this.pole.normalize()
   }
   steer(x:number,y:number) {
+    if(this.landing)return
     if(x||y)this.tracking=this.auto=false
     this.yaw = clamp(this.yaw-x*.0024,-.78,.78)
     this.pitch = clamp(this.pitch-y*.0024,-.78,.78)
@@ -117,6 +168,11 @@ export class Flight {
       this.rot.slerpQuaternions(this.entry,this.rest,M.smoothstep(this.transit/this.crossing,.08,.91))
       this.bank=M.damp(this.bank,0,4,dt)
       if(this.transit>=this.crossing)this.emerge()
+      return
+    }
+    if(this.landing){
+      this.descend(dt)
+      this.recordPath()
       return
     }
     const key=(name:string)=>+keys.has(name)
@@ -213,6 +269,10 @@ export class Flight {
     this.v.addScaledVector(accel,dt*.5).addScaledVector(radial,gravityAt(r)*dt*.5)
       .addScaledVector(this.p,-gravityAt(this.p.length())*dt*.5/Math.max(.001,this.p.length()))
     resolveContacts(this.p,this.v,this.world,this.clock,this.system)
+    this.recordPath()
+    this.checkTransit()
+  }
+  private recordPath(){
     if(!this.world&&this.clock-this.tape.at(-1)!.t>=this.sampleInterval){
       this.tape.push({p:this.p.clone(),q:this.rot.clone(),thrust:this.engine+this.boost,bank:this.bank,t:this.clock})
       if(this.tape.length>=8192){
@@ -224,6 +284,8 @@ export class Flight {
       this.trail.push(this.p.clone())
       if(this.trail.length>8192) this.trail=this.trail.filter((_,i)=>!(i%2))
     }
+  }
+  private checkTransit(){
     const enterBH=!this.world&&this.p.length()<=MASS
     const enterVesper=this.world===1&&this.p.distanceTo(exit)<1.55
     const enterWhite=this.world===1&&this.w<=WHITE_W&&this.p.distanceTo(whiteExit)<1.85

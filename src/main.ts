@@ -4,7 +4,7 @@ import { sites, siteName, siteLog, WHITE_W, FRACTAL_W } from './system.ts'
 import { Flight, forward, modes } from './flight.ts'
 import { createRenderer } from './renderer.ts'
 import { Sound } from './audio.ts'
-import { MASS,LIGHT_SPEED,BOOST } from './scale.ts'
+import { MASS,LIGHT_SPEED,BOOST,METRES_PER_UNIT } from './scale.ts'
 import { t, getLang, toggleLang, onLang } from './i18n.ts'
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
@@ -228,6 +228,14 @@ async function start(){
     if(e.code==='KeyF')fullscreen()
     if(e.code==='KeyH')hud=!hud
     if(flight.transit)return
+    if(e.code==='KeyL'){
+      if(flight.toggleLanding()){
+        rig.change(0)
+        sound.event('approach')
+        recordUntil=0
+      }else tell(t('Выберите Иней и подлетите на J','Select Rime and approach with J'))
+    }
+    if(flight.landing&&['KeyN','KeyJ','KeyT','KeyO','KeyI'].includes(e.code))return
     if(e.code==='KeyN'){
       sound.event('signal')
       flight.cycleSite()
@@ -325,8 +333,12 @@ async function start(){
     const wLocked=f.world===1&&f.selected===2&&f.w>WHITE_W
     const xLocked=f.world===1&&f.selected===3&&f.w<FRACTAL_W
     const axis=f.world===1?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'s   Z / X   ·   '):''
-    const hint=wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
-    el('navReadout').textContent=body?siteName(body)+'  /  '+(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4?'':' Rₛ')+'\n'+axis+hint:axis
+    const landing=f.landing
+    const metres=landing?Math.max(0,Math.round((dist-body.radius)*METRES_PER_UNIT-14.5)):0
+    const elevation=metres>=10000?Math.round(metres/1000)+t(' км',' km'):metres+t(' м',' m')
+    const hint=landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('L — взлёт','L to lift off')):
+      ready&&body?.id==='rime'?t('L — посадка · R — сканировать','L land · R scan'):wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
+    el('navReadout').textContent=body?siteName(body)+'  /  '+(landing?elevation:(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4?'':' Rₛ'))+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
     el('interface').classList.toggle('hidden',!hud||!!f.transit)
     el('notice').style.opacity=String(M.clamp(notice*2,0,1))
@@ -337,7 +349,7 @@ async function start(){
     el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
     el('throttle').style.width=2+Math.min(1,f.v.length()/BOOST)*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(Math.abs(f.gravity))*.5)*98+'%'
-    el('assist').textContent=f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.world===6?t('Двойная','Binary'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
+    el('assist').textContent=landing?(landing.rising?t('Взлёт','Ascent'):landing.progress===1?t('На поверхности','Landed'):t('Снижение','Descent')):f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.world===6?t('Двойная','Binary'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')

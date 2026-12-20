@@ -15,7 +15,7 @@ void main(){
   float mu=dot(n,sunDir);
   float fres=1.-clamp(dot(view,n),0.,1.);
   vec3 p=n;
-  float angle=time*(kind==0.?.024:.013);
+  float angle=kind==9.?0.:time*(kind==0.?.024:.013);
   p.xz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p.xz;
   float f=fbm(p*4.);
   vec3 color=vec3(0.),emission=vec3(0.),rim=vec3(0.);
@@ -94,6 +94,15 @@ void main(){
     vec3 crust=mix(vec3(.085,.124,.16),vec3(.83,.86,.81),basin);
     color=mix(crust,vec3(.38,.095,.028),rust)*(.47+.79*rock);
     color*=1.-.84*(1.-smoothstep(.002,.011+aa,gap))*.011/(.011+aa);
+    float footprint=length(fwidth(n));
+    float nearDetail=1.-smoothstep(.00006,.0008,footprint);
+    if(nearDetail>0.){
+      float hills=fbm(n*320.+salt*3.);
+      float scree=fbm(n*2400.+hills*2.);
+      float ravine=abs(noise3(n*660.+scree*.47)-.48);
+      color*=mix(vec3(1.),mix(vec3(.44,.31,.25),vec3(1.38),smoothstep(.21,.76,hills+.37*(scree-.5))),nearDetail);
+      color*=1.-.49*nearDetail*exp(-ravine*24.);
+    }
     float height=rock*.32+basin*.16-rust*.19;
     vec3 dx=dFdx(n),dy=dFdy(n);
     vec3 grad=dx*dFdx(height)/max(1e-8,dot(dx,dx))+dy*dFdy(height)/max(1e-8,dot(dy,dy));

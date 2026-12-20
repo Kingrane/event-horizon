@@ -27,6 +27,13 @@ try {
         f.escort=f.selected
         f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),dir)
       }
+      if(name.startsWith('land')){
+        f.selected=9
+        f.autopilot()
+        for(let i=0;i<4200&&f.auto;i++)f.step(1/120,new Set())
+        if(!f.toggleLanding())throw Error('Landing refused')
+        for(let i=0;i<scalar*120;i++)f.step(1/120,new Set())
+      }
       if(name==='rimeDay'){
         f.selected=9
         const dir=f.target.p.clone().sub(f.system.bodies[5].p).normalize()
