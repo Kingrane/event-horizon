@@ -318,6 +318,14 @@ void main(){
   float exitPhi=mix(t.x,t.y,fx);
   float theta=abs(exitPhi);
   if(t.x*t.y<0.) theta=max(abs(t.x),abs(t.y));
+  vec2 pick=.5+.5*uv/plane;
+  float objectDepth=texture2D(pathZ,pick).x*4.;
+  vec4 body=texture2D(matter,pick);
+  // Distant exterior views: rays already travelling outward cannot cross the disc.
+  if(rEye>16. && cosine<0. && body.a>.999){
+    gl_FragColor=vec4(body.rgb,1.);
+    return;
+  }
   vec3 skyRay=origin*cos(theta)+side*sin(theta);
   vec3 c=skyColor(skyRay);
   if(warp>.005) {
@@ -329,9 +337,6 @@ void main(){
   }
   // Finite sources and plasma share a monotone polar path coordinate.
   // The range term disambiguates radial rays (constant phi).
-  vec2 pick=.5+.5*uv/plane;
-  float objectDepth=texture2D(pathZ,pick).x*4.;
-  vec4 body=texture2D(matter,pick);
   if(q<critical && objectDepth>1.55){body=vec4(0.);objectDepth=4.;}
   float until=body.a>.998?objectDepth:9.;
   float px=2.*plane.x/pixels;
@@ -349,7 +354,7 @@ void main(){
   // Near the observer the layer separation is small enough that the
   // extra radial samples nearly coincide. Retain the two disk faces.
   float local=1.-smoothstep(6.7,10.,length(eye));
-  int layers=length(eye)<12. ? 3 : int(quality);
+  int layers=rEye<12. ? 3 : min(int(quality),rEye>18.?3:6);
   if(local>.5 && abs(h0)<.09 && length(eye)>1.22) {
     // At low altitude the first intersection can lie inside the photosphere.
     // Resolve nearby gas in physical space rather than stepping past the eye.

@@ -22,9 +22,9 @@ uniform float uRs, time, reduced, uQuality, uCamNear, uCamFar;
 const float DISC_IN = 2.05;
 const float DISC_OUT = 208.0;
 const float DISC_MAX_H = 26.0;
-const float TORUS_IN = 112.0;
+const float TORUS_IN = 43.0;
 const float TORUS_OUT = 338.0;
-const float TORUS_MAX_H = 74.0;
+const float TORUS_MAX_H = 96.0;
 const float JET_MAX_Y = 300.0;
 
 mat3 makeBasis(vec3 axis) {
@@ -411,7 +411,7 @@ void marchDisc3D(vec3 ro, vec3 rd, float maxRayT, float tAnim, int steps, inout 
       if (dens > 0.008) {
         float light = coreLight(p, r, tAnim, dens);
         float sigma = mix(0.18, 0.055, smoothstep(8.0, 145.0, r));
-        float camFade = smoothstep(3.0, 24.0, t);
+        float camFade=smoothstep(.45,8.,t);
         float a = (1.0 - exp(-dens * dt * sigma)) * camFade;
         acc += emit * light * (trans * a);
         trans *= 1.0 - a * 0.84;
@@ -424,16 +424,17 @@ void marchDisc3D(vec3 ro, vec3 rd, float maxRayT, float tAnim, int steps, inout 
 // carved by HUGE OPEN BLACK CANYONS with blazing razor-thin GOLDEN backlit rims!
 void marchTorus3D(vec3 ro, vec3 rd, float t0, float t1, float tAnim, int steps, inout vec3 acc, inout float trans) {
   if (t1 <= t0 || trans < 0.025) return;
-  float dt = (t1 - t0) / float(steps);
-  float drift = mod(tAnim * 0.007, 1.0);
-  float t = t0 + dt * 0.5;
+  float drift = tAnim*.004;
+  float span=t1-t0;
+  float dt=span/float(steps);
+  float t=t0+.5*dt;
   for (int i = 0; i < 22; i++) {
     if (i >= steps || trans < 0.025) break;
     vec3 p = ro + rd * t;
     float r = length(p.xz);
     if (r > TORUS_IN && r < TORUS_OUT) {
       float uR = (r - TORUS_IN) / (TORUS_OUT - TORUS_IN);
-      float hMax = mix(14.0, TORUS_MAX_H, smoothstep(0.0, 0.65, uR));
+      float hMax = mix(42., TORUS_MAX_H, smoothstep(0.,.44,uR));
       float yNorm = abs(p.y) / max(8.0, hMax);
       if (yNorm < 1.12) {
         // Gentle orbital rotation in 3D Cartesian space (ZERO wood-grain!).
@@ -443,7 +444,14 @@ void marchTorus3D(vec3 ro, vec3 rd, float t0, float t1, float tAnim, int steps, 
         float lobe = smoothstep(0.32, 0.72, vBig.r);
         float shape = smoothstep(0.0, 0.18, uR) * (1.0 - smoothstep(0.70, 1.0, uR))
                     * (1.0 - smoothstep(0.18 + 0.72 * vBig.r, 1.08, yNorm));
-        float baseCloud = shape * lobe;
+        // Dust rises from the inner rim, spreading outwards above and below the disc.
+        float h=abs(p.y);
+        float windRadius=54.+h*.89+13.*(vBig.b-.5);
+        float wall=1.-smoothstep(3.,28.,abs(r-windRadius));
+        float wind=wall*smoothstep(0.,.06,uR)*(1.-smoothstep(.62,1.05,yNorm));
+        vec3 advect=vec3(0.,-sign(p.y)*tAnim*.009,0.);
+        float curl=sampleVol(pOrb*.018+advect+vBig.rgb*.18).r;
+        float baseCloud=max(shape*lobe,wind*smoothstep(.22,.74,.56*curl+.44*vBig.r));
         if (baseCloud > 0.015) {
           float closeFade = 1.0 - smoothstep(42.0, 210.0, t);
           vec3 pDet = pOrb * 0.025 + (vBig.rgb - 0.5) * 0.24;
@@ -458,7 +466,8 @@ void marchTorus3D(vec3 ro, vec3 rd, float t0, float t1, float tAnim, int steps, 
             vec3 sOrb = vec3(rot2(sPos.xz, -tAnim * 0.008), sPos.y).xzy;
             float dCore = sampleVol(sOrb * 0.0088 + vec3(drift, 0.0, -drift * 0.45)).r;
             // Tight exponential self-shadow keeps 85%+ of cloud interiors DEEP VELVETY GRAPHITE (Ref 2)!
-            float sunVis = exp(-max(0.0, dCore - 0.16) * 7.8) * (0.22 + 0.78 * exp(-uR * 2.0));
+            float sunVis=exp(-max(0.,dCore-.22)*5.6)*(.25+.75*exp(-uR*2.));
+            sunVis+=wind*.19*smoothstep(.04,.44,vBig.r-dCore+.18);
 
             // Razor-sharp golden-amber backlit rims ONLY on the thin outer edges facing the core!
             float fwd = max(0.0, dot(rd, toCore));
@@ -468,13 +477,13 @@ void marchTorus3D(vec3 ro, vec3 rd, float t0, float t1, float tAnim, int steps, 
 
             // Deep dark charcoal-espresso interior (NEVER beige fog!).
             vec3 bodyCol = mix(vec3(0.002, 0.003, 0.006), vec3(0.012, 0.007, 0.006), vDet.b * 0.45);
-            vec3 rimCol = vec3(1.36, 0.64, 0.14) * sunVis * mie * (edge * 1.75 + lace * 2.4);
+            vec3 rimCol = vec3(1.04, 0.59, 0.29) * sunVis * mie * (edge * 1.75 + lace * 2.4);
             // Delicate icy sapphire-blue scatter on tall upper faces illuminated by the polar jets!
             float jetFace = smoothstep(0.30, 0.94, yNorm) * exp(-uR * 2.3);
-            vec3 jetKiss = vec3(0.10, 0.34, 0.92) * jetFace * (0.18 + 0.82 * vDet.g) * 0.55;
+            vec3 jetKiss = vec3(.16,.27,.39) * jetFace * (0.18 + 0.82 * vDet.g) * 0.55;
 
             float sigma = mix(0.062, 0.088, closeFade);
-            float camFadeT = smoothstep(3.0, 18.0, t);
+            float camFadeT=smoothstep(.35,6.,t)*(1.-.38*wind);
             float a = (1.0 - exp(-dens * dt * sigma)) * camFadeT;
             acc += (bodyCol + rimCol + jetKiss) * (trans * a);
             trans *= 1.0 - a * 0.96;
@@ -597,6 +606,7 @@ void main() {
     marchTorus3D(ro, rd, torusBounds.x, tf1, tAnim, qTorN, col, trans);
   }
 
+  vec3 foreground=col;
   // 2. Near relativistic jet (occluded cleanly by any dense foreground torus cloud!)
   marchJetCone(ro, rd, nearSign, maxRayT, tAnim, qJet, col, trans);
 
@@ -609,7 +619,7 @@ void main() {
     col += ringCol * photonRing * (hitBH ? max(trans, 0.04) : trans) * 1.12;
   }
   if (hitBH) {
-    col *= 0.025 + 0.975 * smoothstep(crit * 0.65, crit * 0.98, b);
+    col = mix(foreground,col,0.025+0.975*smoothstep(crit*.65,crit*.98,b));
     trans = 0.0;
   } else if (lensedAlpha > 0.0) {
     col += lensedArc * trans;

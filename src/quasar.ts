@@ -8,8 +8,8 @@ export const QUASAR_RS = 1.0
 // across the frame while remaining effortless to orbit and navigate.
 export const QUASAR_AXIS = new V(0.065, 1.0, -0.04).normalize()
 
-// High panoramic spawn ~33° above the disc plane, distance ~112 Rs.
-export const quasarSpawn = new V(16, 62, 92)
+// Approach between the lifted dust banks, with a clear line to the core.
+export const quasarSpawn = new V(11, 24, 66)
 // Return fold positioned cleanly off to the side so the hero arrival shot is unobstructed.
 export const quasarReturn = new V(-46, 56, 78)
 // Key exploration landmarks around the quasar.
@@ -319,8 +319,8 @@ export function applyQuasarLighting(
   const discGlow = 1 / (1 + Math.abs(height) * 0.028)
   const jetGlow = Math.min(2.4, 38 / Math.max(10, jetDist))
   // Flying inside the outer dusty torus dims direct core light while warming ambient scatter.
-  const inTorus = planarR > 128 && planarR < 318 && Math.abs(height) < 62
-    ? Math.max(0, Math.min(1, 1 - Math.abs(height) / 62)) * Math.max(0, Math.min(1, (planarR - 128) / 48))
+  const inTorus = planarR > 46 && planarR < 338 && Math.abs(height) < 82
+    ? Math.max(0, Math.min(1, 1 - Math.abs(height) / 82)) * T.MathUtils.smoothstep(planarR,46,124)*(1-T.MathUtils.smoothstep(planarR,270,338))
     : 0
   const cloudShadow = 1 - inTorus * 0.52
 

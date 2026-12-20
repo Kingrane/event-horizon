@@ -30,17 +30,57 @@ void main(){
     float penumbra=smoothstep(.24,.42,spots+.10*(cell-.5));
     float flare=pow(max(0.,macro*cell),4.2)*smoothstep(.35,.72,spots);
     float granules=smoothstep(.22,.78,cell*.72+micro*.28);
-    float limb=pow(max(.04,1.-fres),.72);
-    vec3 coolSpot=vec3(.22,.035,.006);
+    // Dark intergranular lanes and active regions drift with the star.
+    vec3 gran=p*154.+(macro-.5)*3.+vec3(time*.14,0.,0.);
+    float lane=abs(noise3(gran)-.49);
+    float resolved=1.-smoothstep(.3,1.3,length(fwidth(gran)));
+    granules=mix(granules,.22+.78*smoothstep(.018,.21,lane),.78*resolved);
+    float flux=fbm(p*3.1+macro*.67);
+    float field=spots+.42*(flux-.5)+.055*(micro-.5);
+    umbra=smoothstep(.188,.266,field);
+    penumbra=smoothstep(.245,.342,field);
+    float limb=.12+.88*pow(max(.0,1.-fres),.85);
+    vec3 coolSpot=vec3(.095,.023,.009);
     vec3 photo=mix(vec3(.92,.28,.045),vec3(1.18,.78,.42),granules);
     vec3 chromo=vec3(1.35,.55,.16)*flare*2.2;
     vec3 surface=mix(coolSpot,photo,mix(.14,1.,umbra)*(.52+.48*penumbra))+chromo;
     // Slight warm crimson chromospheric rim around the limb!
     surface+=vec3(.95,.22,.05)*pow(fres,3.2)*.48;
-    gl_FragColor=vec4(surface*(.22+1.02*limb),1.);
+    surface+=vec3(1.,.62,.29)*exp(-abs(field-.34)*18.)*(.06+.42*fres);
+    gl_FragColor=vec4(surface*(.085+1.19*limb),1.);
     return;
   }
-  if(kind==9.){
+  if(kind==10.){
+    vec3 axisGas=normalize(vec3(.18,1.,-.24));
+    float latitude=dot(p,axisGas);
+    // Opposing jets carry long ammonia streaks past two asymmetric vortices.
+    float wind=.15*sin(latitude*17.)+.043*sin(latitude*41.)+.02*sin(.55*time+latitude*38.);
+    vec3 q=p*cos(wind)+cross(axisGas,p)*sin(wind)+axisGas*latitude*(1.-cos(wind));
+    float wall=0.,eyeStorm=0.;
+    for(int i=0;i<2;i++){
+      vec3 centre=i==0?normalize(vec3(.96,-.26,-.1)):normalize(vec3(.74,.57,.34));
+      vec3 delta=q-centre;
+      float radius=length(delta+axisGas*dot(axisGas,delta)*.85)*(i==0?1.:1.65);
+      float spin=(i==0?1.:-1.)*2.35*exp(-radius*radius*15.);
+      q=q*cos(spin)+cross(centre,q)*sin(spin)+centre*dot(centre,q)*(1.-cos(spin));
+      wall+=exp(-abs(radius-.19)*35.);
+      eyeStorm+=exp(-radius*radius*80.);
+    }
+    float lat=dot(q,axisGas);
+    float curl=fbm(q*13.+f*3.4);
+    float stream=lat+.065*(curl-.5)+.017*(fbm(q*38.+curl*4.)-.5);
+    float deck=fbm(vec3(q.xz*4.,stream*72.));
+    float silk=fbm(vec3(q.xz*32.,stream*380.+2.*deck));
+    float stripes=.46+.23*sin(stream*21.)+.12*cos(stream*39.)+.64*(deck-.5)+.42*(silk-.5);
+    vec3 base=mix(vec3(.083,.029,.017),vec3(.63,.24,.082),smoothstep(.06,.59,stripes));
+    base=mix(base,vec3(.83,.68,.45),smoothstep(.52,.78,stripes));
+    base=mix(base,vec3(.19,.185,.21),smoothstep(.68,.89,abs(latitude)+.16*(deck-.5)));
+    float high=smoothstep(.57,.81,deck+.26*wall+.25*(silk-.5));
+    float shade=fbm(vec3(q.xz*4.+sunDir.xz*.08,stream*72.+dot(sunDir,axisGas)*.49));
+    color=mix(base*(1.-.44*smoothstep(.57,.81,shade)),vec3(.76,.71,.61),high);
+    color=mix(color,vec3(.26,.061,.018),eyeStorm*.84)*(.7+.43*silk);
+    rim=vec3(.63,.41,.23)*pow(fres,3.8)*smoothstep(-.24,.31,mu);
+  }else if(kind==9.){
     // Intersecting generations of faults expose older oxide deposits.
     vec3 plate=p*3.2+vec3(f,.35*f,0.)+.19*fbm(p*17.);
     float salt=fbm(plate*2.7);

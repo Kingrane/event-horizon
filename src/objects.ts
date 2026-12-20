@@ -223,7 +223,10 @@ export class Objects {
     this.stream=stream
     this.planets=[gas,cracked]
     this.sable=surface(sites[0][4].p,sites[0][4].radius,4)
-    this.eos=[5,6,7,9].map(i=>surface(sites[0][i].p,sites[0][i].radius,i))
+    this.eos=[5,6,7,9,10].map(i=>surface(sites[0][i].p,sites[0][i].radius,i))
+    const ochreAir=makeAtmosphere(1.026,0xffdca4,0xe37236,.84,grain,this.now)
+    this.eos[4].add(ochreAir)
+    ochreAir.material.uniforms.sunDir=this.eos[4].material.uniforms.sunDir
     const cirrusAir=makeAtmosphere(1.038,0x83deff,0xd1c4f6,.87,grain,this.now)
     this.eos[2].add(cirrusAir)
     cirrusAir.material.uniforms.sunDir=this.eos[2].material.uniforms.sunDir
@@ -247,14 +250,49 @@ export class Objects {
           vec3 impact=center-cameraPosition;
           impact-=ray*dot(impact,ray);
           float r=length(impact)/22.;
-          float turbulence=fbm(normalize(impact)*19.+time*.08);
+          vec3 dir=normalize(impact+vec3(1e-6));
+          float stream=fbm(dir*5.+time*.016);
+          float turbulence=fbm(dir*32.+stream*2.+time*.046);
           float h=max(0.,r-1.);
-          float a=(1.-smoothstep(1.3,1.58,r))*(.65*exp(-h*22.)+.13*exp(-h*5.));
-          gl_FragColor=vec4(vec3(2.4,1.17,.41),a*(.21+1.6*turbulence*turbulence));
+          float a=(1.-smoothstep(1.25,1.56,r))*(1.15*exp(-h*65.)+.27*exp(-h*(16.-13.*stream)));
+          gl_FragColor=vec4(vec3(2.4,1.03,.31),a*(.07+1.1*turbulence*turbulence));
         }`
     }))
     corona.scale.setScalar(1.6)
     this.eos[0].add(corona)
+    // Magnetic arcades share one draw and are occluded by the photosphere.
+    const arcs=new T.InstancedBufferGeometry()
+    const ribbon=new T.PlaneGeometry(1,1,48,1)
+    arcs.setIndex(ribbon.index)
+    arcs.setAttribute('position',ribbon.attributes.position)
+    arcs.setAttribute('uv',ribbon.attributes.uv)
+    arcs.instanceCount=48
+    const loops=new T.Mesh(arcs,new T.ShaderMaterial({
+      uniforms:{time:this.now},side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+      vertexShader:`uniform float time;
+        varying vec2 st;
+        varying float gain;
+        void main(){
+          float id=float(gl_InstanceID),group=floor(id/8.),thread=mod(id,8.);
+          float longitude=group*2.39996-time*.013;
+          float lat=.47*sin(group*7.);
+          vec3 n=normalize(vec3(cos(longitude),lat,sin(longitude)));
+          vec3 tangent=normalize(cross(n,vec3(.18,1.,.55*sin(group))));
+          float a=uv.x*3.141593;
+          float h=(.082+.009*thread)*(.76+.22*sin(group*15.+time*.17));
+          vec3 loc=n*(.985+h*sin(a))+tangent*h*cos(a);
+          loc+=normalize(loc-n*.985)*position.y*.008;
+          loc+=cross(n,tangent)*.012*sin(thread*2.+a*2.+time*.22);
+          vec4 wp=modelMatrix*vec4(loc,1.);
+          st=uv;
+          gain=.48+.45*sin(a*5.-time*.6+thread*.45);
+          gl_Position=projectionMatrix*viewMatrix*wp;
+        }`,
+      fragmentShader:`varying vec2 st;varying float gain;
+        void main(){gl_FragColor=vec4(1.,.33,.059,gain*.32*(1.-abs(st.y*2.-1.)));}`
+    }))
+    loops.frustumCulled=false
+    this.eos[0].add(loops)
     this.primary.add(...this.eos)
     // 03.5 3D fly-through ring boulders around Aurelia/Lyra (frustum & distance gated).
     this.ringDebris=new RingDebrisField(sites[0][1].radius,axis)

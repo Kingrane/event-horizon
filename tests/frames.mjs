@@ -20,8 +20,8 @@ try {
       const f=sim.flight,v=view.rig
       const scalar=Number(name.replace(/[^0-9.]/g,''))||0
       view.setView(name.startsWith('alt')?2:1)
-      if(['eos','nereid','cirrus','valkyrie','rime'].includes(name)){
-        f.selected=['eos','nereid','cirrus','valkyrie','rime'].indexOf(name)+5
+      if(['eos','nereid','cirrus','valkyrie','rime','ochre'].includes(name)){
+        f.selected=['eos','nereid','cirrus','valkyrie','rime','ochre'].indexOf(name)+5
         const dir=f.target.p.clone().sub(f.p).normalize()
         f.p.copy(f.target.p).addScaledVector(dir,-f.target.stop)
         f.escort=f.selected
@@ -50,6 +50,14 @@ try {
         f.p.copy(f.target.p).addScaledVector(dir,-94)
         f.escort=1
         f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),dir)
+      }
+      if(name.startsWith('quasar')){
+        f.world=1;f.selected=4;f.p.copy(f.target.p);f.step(1/120,new Set())
+        f.transit=f.crossing;f.step(1/120,new Set())
+        if(f.world!==5)throw Error('Quasar entrance failed')
+        if(name==='quasarDust')f.p.set(-176,30,69)
+        if(name==='quasarLow')f.p.set(9,12,53)
+        if(name!=='quasar')f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),f.p.clone().normalize().negate())
       }
       if(name==='galaxy')f.rot.setFromAxisAngle(f.v.clone().set(0,1,0),-1.08)
       if(/^(ref|alt|dive)/.test(name))f.p.set(0,0,r*scalar)

@@ -53,7 +53,10 @@ export const sites:Site[][]=[
     'A long-period comet sheds ice under the core’s radiation. A faint carrier rides inside its blue ion tail.'),
   site('rime','Иней  ·  Соляные разломы','Rime  ·  Salt fractures',sol.clone(),5.6,17,
     'Под белой коркой движется рассол. Окислы железа обводят края древних разломов.',
-    'Brine moves beneath the white crust. Iron oxides trace the edges of ancient fractures.')
+    'Brine moves beneath the white crust. Iron oxides trace the edges of ancient fractures.'),
+  site('ochre','Охра  ·  Газовый гигант','Ochre  ·  Gas giant',sol.clone(),23,69,
+    'Два вихря на границе медного пояса движутся навстречу друг другу. Верхние облака отбрасывают тени на нижнюю деку.',
+    'Two vortices converge at the copper belt. High clouds cast shadows across the lower deck.')
  ],
  [
   site('gate','Апертура  ·  Выход','Aperture  ·  Exit',exit,0,0,
@@ -179,9 +182,9 @@ export class Orrery {
       const body=this.bodies[i]
       // Local circular orbits in an inclined plane, carried by Eos.
       // Use the analytic derivative for station keeping and rendezvous.
-      if(i===6||i===7||i===9){
-        const star=this.bodies[5],r=i===6?104:i===7?192:279,rate=Math.sqrt(1620/r**3)
-        const a=t*rate+(i===6?2.36:i===7?4.09:.51),x=r*Math.cos(a),z=r*Math.sin(a)
+      if(i===6||i===7||i===9||i===10){
+        const star=this.bodies[5],r=i===6?104:i===7?192:i===9?279:408,rate=Math.sqrt(1620/r**3)
+        const a=t*rate+(i===6?2.36:i===7?4.09:i===9?.51:2.81),x=r*Math.cos(a),z=r*Math.sin(a)
         body.p.set(x,.28*z,.96*z).add(star.p)
         body.velocity.set(-z,.28*x,.96*x).multiplyScalar(rate).add(star.velocity)
         continue

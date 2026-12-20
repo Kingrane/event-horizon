@@ -367,7 +367,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       rim.color.setHex(0xffcb91)
       scene.environmentIntensity+=proximity*.45*VIEWS[bhView]!.reflect
       const eos=f.system.bodies[5].p.clone().sub(f.p)
-      const localSun=1-M.smoothstep(eos.length(),316,495)
+      const localSun=1-M.smoothstep(eos.length(),485,650)
       if(localSun>0){
         sun.position.lerp(eos.normalize().multiplyScalar(23),localSun)
         sun.color.lerp(new T.Color(0xffebce),localSun)
@@ -389,13 +389,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       scene.environmentIntensity*=.19+.81*light
       if(localSun>0){
         let nearest=6
-        for(const i of [7,9]){
+        for(const i of [7,9,10]){
           if(f.p.distanceTo(f.system.bodies[i].p)/f.system.bodies[i].radius<
              f.p.distanceTo(f.system.bodies[nearest].p)/f.system.bodies[nearest].radius)nearest=i
         }
         const body=f.system.bodies[nearest]
         bounce.position.subVectors(body.p,f.p)
-        bounce.color.setHex(nearest===6?0x63baff:nearest===7?0x79efe8:0xffae80)
+        bounce.color.setHex(nearest===6?0x63baff:nearest===7?0x79efe8:nearest===10?0xe09b55:0xffae80)
         bounce.intensity=localSun*2.7*(body.radius/bounce.position.length())**2
       }
       bounce.position.normalize()

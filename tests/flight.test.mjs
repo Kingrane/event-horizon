@@ -5,7 +5,7 @@ import {Flight, mu, start, forward, normal} from '../src/flight.ts'
 import {MASS} from '../src/scale.ts'
 import {rocks, resolveContacts, giant, moons, moonPosition, whiteExit, returnGate, WHITE_W, fractalExit, FRACTAL_W, quasarExit, binaryExit} from '../src/system.ts'
 import {fractalReturn} from '../src/fractal.ts'
-import {quasarReturn, quasarSpawn} from '../src/quasar.ts'
+import {QUASAR_AXIS,quasarReturn, quasarSpawn} from '../src/quasar.ts'
 import {binaryReturn, binarySpawn, binaryPositions} from '../src/binary.ts'
 import {Lens, criticalImpact} from '../src/lens.ts'
 function fly(f, seconds, ...buttons) {
@@ -225,7 +225,7 @@ test('sweep resamples a late recording with attitude, engine and station paralla
 })
 test('Eos carries its planets and all outer scans can be reached in sequence',()=>{
   const f=new Flight(),idle=new Set()
-  for(const i of [5,6,7,8,9]){
+  for(const i of [5,6,7,8,9,10]){
     f.selected=i
     f.autopilot()
     const start=f.clock
@@ -236,7 +236,7 @@ test('Eos carries its planets and all outer scans can be reached in sequence',()
     assert.ok(f.v.distanceTo(f.target.velocity)<.12)
     f.scan()
     assert.ok(f.discoveries.has(f.target.id))
-    for(const [j,r] of [[6,104],[7,192],[9,279]]){
+    for(const [j,r] of [[6,104],[7,192],[9,279],[10,408]]){
       const orbit=f.system.bodies[j]
       assert.ok(Math.abs(orbit.p.distanceTo(f.system.bodies[5].p)-r)<1e-6)
       const before=orbit.p.clone(),velocity=orbit.velocity.clone()
@@ -264,7 +264,7 @@ test('quasar gate is open at any W, spawns above the disc with orbit support, an
   fly(f,6)
   assert.equal(f.world,5)
   assert.ok(f.p.distanceTo(quasarSpawn)<.01)
-  assert.ok(f.p.y>50 && f.gm>0)
+  assert.ok(f.p.dot(QUASAR_AXIS)>18 && f.p.length()<80 && f.gm>0)
   f.toggleOrbit()
   assert.equal(f.orbit,true)
   f.p.copy(quasarReturn); f.v.setScalar(0)
@@ -300,7 +300,7 @@ test('binary gate opens at any W, orbits two black holes, supports orbit assist 
 
 test('finite disc and Eos cast umbra and penumbra at moving planets',()=>{
   const {system}=new Flight()
-  for(const i of [1,6,7,9]){
+  for(const i of [1,6,7,9,10]){
     const {p,radius}=system.bodies[i],stellar=i!==1
     const radial=p.clone()
     if(stellar)radial.sub(system.bodies[5].p)
