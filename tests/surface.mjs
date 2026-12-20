@@ -38,10 +38,28 @@ try{
   assert.ok(result.speed>1100&&result.clearance>=0)
   await page.keyboard.up('w')
   await page.keyboard.up('Shift')
+  if(process.argv.includes('--stream')){
+    const log=await page.evaluate(async()=>{
+      const f=sim.flight, keys=new Set(['KeyW','ShiftLeft'])
+      const samples=[]
+      for(let leg=0;leg<12;leg++){
+        for(let i=0;i<420;i++)f.step(1/120,keys)
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        const s=f.surface
+        samples.push([s.position.z,s.clearance,f.site.tiles])
+      }
+      return samples
+    })
+    console.log('Stream',log.at(-1))
+    assert.ok(log.at(-1)[0]<-60000&&log.every(([,height,count])=>height>=0&&count===25))
+    await page.waitForTimeout(1200)
+    await page.screenshot({path:'.tests/rime-stream.jpg',quality:94})
+  }
   await page.keyboard.press('l')
   await page.waitForFunction(()=>sim.flight.landing?.rising)
   await page.evaluate(()=>{for(let i=0;i<2100;i++)sim.flight.step(1/120,new Set())})
   assert.equal(await page.evaluate(()=>sim.flight.landing),null)
+  await page.waitForFunction(()=>sim.flight.site.tiles===0)
   if(process.argv.includes('--disk')){
     await page.evaluate(()=>sim.reset())
     await page.keyboard.press('h')

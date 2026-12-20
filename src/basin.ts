@@ -1,26 +1,38 @@
 import * as T from 'three'
-import {axis,segments} from './rime-height.ts'
+import {bakeTile,coordinate,groundAt,makeElevation,segments,stride,tileIndex,type Elevation} from './rime-height.ts'
 import noise from './noise.glsl?raw'
 
-// Tangent patch in ship coordinates. Exponential spacing keeps the landing
-// site detailed while the outermost vertices reach the distant ridgelines.
-export function makeSaltBasin(grain:T.Texture,heights:Float32Array){
-  // Emit the same triangles as PlaneGeometry directly into typed buffers.
-  // No temporary JS arrays, UVs or plane rotation for this world-space shader.
-  const grid=new T.BufferGeometry(),stride=axis.length
+function geometry(heights:Float32Array,tx:number,tz:number,sample:Elevation){
+  const grid=new T.BufferGeometry()
+  const normals=new T.BufferAttribute(new Float32Array(stride*stride*3),3)
+  const n=new T.Vector3()
   const pos=new T.BufferAttribute(new Float32Array(stride*stride*3),3)
-  const indices=new Uint32Array(segments*segments*6)
+  const indices=new Uint16Array(segments*segments*6)
   let k=0
   for(let z=0;z<stride;z++)for(let x=0;x<stride;x++){
     const a=z*stride+x,b=a+stride
-    pos.setXYZ(a,axis[x],heights[a],axis[z])
+    const u=coordinate(tx,x),v=coordinate(tz,z)
+    pos.setXYZ(a,u,heights[a],v)
+    // Take the derivative across the boundary too, so both meshes
+    // reconstruct the same normal even when the neighbour is unloaded.
+    const left=coordinate(tx,x-1),right=coordinate(tx,x+1)
+    const top=coordinate(tz,z-1),bottom=coordinate(tz,z+1)
+    const dx=((x?heights[a-1]:sample(left,v))-(x<segments?heights[a+1]:sample(right,v)))/(right-left)
+    const dz=((z?heights[a-stride]:sample(u,top))-(z<segments?heights[b]:sample(u,bottom)))/(bottom-top)
+    n.set(dx,1,dz).normalize()
+    normals.setXYZ(a,n.x,n.y,n.z)
     if(x===segments||z===segments)continue
     indices[k++]=a;indices[k++]=b;indices[k++]=a+1
     indices[k++]=b;indices[k++]=b+1;indices[k++]=a+1
   }
   grid.setAttribute('position',pos)
   grid.setIndex(new T.BufferAttribute(indices,1))
-  grid.computeVertexNormals()
+  grid.setAttribute('normal',normals)
+  return grid
+}
+
+export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
+  const sample=makeElevation(grain.image.data as Uint8Array)
   const material=new T.ShaderMaterial({
     uniforms:{shipXZ:{value:new T.Vector2()},grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0}},
     side:T.DoubleSide,transparent:true,
@@ -40,7 +52,7 @@ export function makeSaltBasin(grain:T.Texture,heights:Float32Array){
         vec3 n=normalize(cross(dFdx(local),dFdy(local)));
         if(n.y<0.)n=-n;
         n=normalize(mix(n,slope,.78));
-        float d=length(local.xz);
+        float d=length(local.xz-shipXZ);
         vec3 q=local*vec3(.026,.081,.026);
         float salt=fbm(q);
         float vein=abs(noise3(q*1.6+salt*.74)-.53);
@@ -71,11 +83,69 @@ export function makeSaltBasin(grain:T.Texture,heights:Float32Array){
         float haze=1.-exp(-length(groundOffset)*.00032);
         col+=vec3(.35,.47,.65)*exp(-height*.14)*exp(-length(groundOffset-vec2(0.,4.))*.46)*frost;
         col=mix(col,vec3(.41,.34,.31),haze*.72);
-        gl_FragColor=vec4(col,blend*(1.-smoothstep(5850.,7400.,d)));
+        gl_FragColor=vec4(col,blend*(1.-smoothstep(2400.,3150.,d)));
       }`
   })
-  const mesh=new T.Mesh(grid,material)
-  mesh.frustumCulled=false
-  mesh.renderOrder=-5
-  return mesh
+  const group=new T.Group()
+  group.visible=false
+  type Patch={x:number,z:number,heights?:Float32Array,mesh?:T.Mesh}
+  const tiles=new Map<string,Patch>()
+  let cx=NaN,cz=NaN,epoch=0,failed=false
+  const key=(x:number,z:number)=>x+','+z
+  const ground=(east:number,north:number)=>{
+    const tile=tiles.get(key(tileIndex(east/10),tileIndex(-north/10)))
+    return groundAt(tile?.heights,east,north,sample)?.metres??0
+  }
+  worker.onmessage=({data})=>{
+    if(data.epoch!==epoch)return
+    const tile=tiles.get(key(data.x,data.z))
+    if(tile&&!tile.heights)tile.heights=data.heights
+  }
+  worker.onerror=()=>{failed=true}
+  worker.onmessageerror=()=>{failed=true}
+  function release(tile:Patch){
+    if(tile.mesh){
+      group.remove(tile.mesh)
+      tile.mesh.geometry.dispose()
+    }
+    tiles.delete(key(tile.x,tile.z))
+  }
+  function clear(){
+    if(!tiles.size)return
+    epoch++
+    cx=cz=NaN
+    tiles.forEach(release)
+    group.visible=false
+  }
+  function attach(tile:Patch){
+    tile.heights??=bakeTile(sample,tile.x,tile.z)
+    tile.mesh=new T.Mesh(geometry(tile.heights,tile.x,tile.z,sample),material)
+    tile.mesh.renderOrder=-5
+    group.add(tile.mesh)
+  }
+  function update(east:number,south:number,visible:boolean){
+    const x=tileIndex(east/10),z=tileIndex(south/10)
+    if(x!==cx||z!==cz){
+      cx=x;cz=z
+      for(const tile of tiles.values()){
+        if(Math.max(Math.abs(tile.x-x),Math.abs(tile.z-z))>2)release(tile)
+      }
+      // Send nearest tiles first. The outer ring enters behind the haze.
+      for(let r=0;r<=2;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
+        const id=key(x+i,z+j)
+        if(tiles.has(id))continue
+        const tile={x:x+i,z:z+j}
+        tiles.set(id,tile)
+        if(!failed)worker.postMessage({...tile,epoch})
+      }
+    }
+    group.visible=visible
+    const current=tiles.get(key(x,z))!
+    if(visible&&!current.mesh)attach(current)
+    // Bound the main-thread upload cost even after a tab resumes.
+    for(const tile of tiles.values()){
+      if(!tile.mesh&&(tile.heights||failed)){attach(tile);break}
+    }
+  }
+  return {group,material,update,clear,ground,get count(){return tiles.size}}
 }

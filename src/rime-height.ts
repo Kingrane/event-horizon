@@ -1,18 +1,21 @@
-// Local grid in ship units (10 metres). Row zero lies north (-Z).
-export const segments=336
-const stride=segments+1
-export const axis=Float32Array.from({length:stride},(_,i)=>{
-  const u=i/segments*2-1
-  return Math.sign(u)*12*Math.expm1(Math.abs(u)*6.45)
-})
+// Positions in ship units (10 metres). Each 16 km tile shares its border
+// vertices with its neighbours. Only the launch area needs metre spacing.
+export const segments=96, tileSize=1600, stride=segments+1
+export const tileIndex=(x:number)=>Math.floor(x/tileSize+.5)
+export function coordinate(tile:number,i:number){
+  const n=tile*segments+i-segments/2
+  if(Math.abs(n)>=segments/2)return Math.fround(n*tileSize/segments)
+  const t=Math.abs(n)/(segments/2)
+  return Math.fround(Math.sign(n)*tileSize*.5*(.035*t+.965*t*t*(2-t)))
+}
+export const axis=Float32Array.from({length:stride},(_,i)=>coordinate(0,i))
 function smooth(t:number){
   const u=Math.min(1,Math.max(0,t))
   return u*u*(3-2*u)
 }
 
-// Same lattice, channel packing and octave rotation as noise.glsl. Bake
-// once in the sky worker so collisions and the GPU use identical vertices.
-export function bakeBasin(pixels:Uint8Array){
+// Identical noise in the worker and the synchronous contact fallback.
+export function makeElevation(pixels:Uint8Array){
   const at=(x:number,y:number,c:number)=>pixels[2*((x&255)+256*(y&255))+c]
   function noise(x:number,y:number,z:number){
     const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z)
@@ -34,20 +37,34 @@ export function bakeBasin(pixels:Uint8Array){
     }
     return value
   }
-  return Float32Array.from({length:stride*stride},(_,i)=>{
-    const east=axis[i%stride],south=axis[Math.floor(i/stride)]
+  return (east:number,south:number)=>{
     const d=Math.hypot(east,south),x=east*.00175,y=south*.00175
     const bed=fbm(x,y,9),offset=bed*.57
     const cliff=1-Math.abs(2*fbm(x*.78+offset,y*.78+offset,9*.78+offset)-1)
     const ridge=smooth((bed-.39)/.37)*cliff*cliff
     const rough=fbm(x*26+bed*3,y*26+bed*3,234+bed*3)
-    return (ridge*324+(rough-.48)*22)*smooth((d-80)/1310)
+    const relief=(ridge*324+(rough-.48)*22)*smooth((d-80)/1310)
       +(rough-.45)*4*smooth((d-8)/87)
       +(noise(x*153,y*153,1377)-.5)*.49*smooth((d-4)/20)
-  })
+    // A broad glacial channel cuts across the mountains north of the salt pan.
+    const river=east-135*Math.sin(south*.0018)-430*Math.sin(south*.00032)
+    const cut=smooth((-south-1200)/1300)*(1-smooth((Math.abs(river)-65)/290))
+    return Math.fround(relief*(1-.89*cut)-cut*(18+bed*16))
+  }
 }
 
-function cell(x:number){
+export type Elevation=ReturnType<typeof makeElevation>
+export function bakeTile(sample:Elevation,x:number,z:number){
+  const heights=new Float32Array(stride*stride)
+  for(let j=0;j<stride;j++)for(let i=0;i<stride;i++){
+    heights[j*stride+i]=sample(coordinate(x,i),coordinate(z,j))
+  }
+  return heights
+}
+
+function cell(x:number,tile:number){
+  if(tile!==0)return Math.max(0,Math.min(segments-1,Math.floor((x/tileSize-tile+.5)*segments)))
+
   let lo=0,hi=segments
   while(hi-lo>1){
     const mid=(lo+hi)>>1
@@ -59,13 +76,15 @@ function cell(x:number){
 
 // PlaneGeometry splits each quad along the NE–SW diagonal. Interpolate
 // the actual triangle, not a bilinear surface that can cut through ridges.
-export function groundAt(heights:Float32Array,eastMetres:number,northMetres:number){
+export function groundAt(heights:Float32Array|undefined,eastMetres:number,northMetres:number,sample?:Elevation){
   const x=eastMetres/10,z=-northMetres/10
-  if(!Number.isFinite(x+z)||Math.hypot(x,z)>=7400)return null
-  const i=cell(x),j=cell(z),k=i+j*stride
-  const dx=axis[i+1]-axis[i],dz=axis[j+1]-axis[j]
-  const u=(x-axis[i])/dx,v=(z-axis[j])/dz
-  const a=heights[k],b=heights[k+1],c=heights[k+stride],d=heights[k+stride+1]
+  if(!Number.isFinite(x+z))return null
+  const tx=tileIndex(x),tz=tileIndex(z)
+  const i=cell(x,tx),j=cell(z,tz),k=i+j*stride
+  const x0=coordinate(tx,i),x1=coordinate(tx,i+1),z0=coordinate(tz,j),z1=coordinate(tz,j+1)
+  const dx=x1-x0,dz=z1-z0,u=(x-x0)/dx,v=(z-z0)/dz
+  const a=heights?heights[k]:sample!(x0,z0),b=heights?heights[k+1]:sample!(x1,z0)
+  const c=heights?heights[k+stride]:sample!(x0,z1),d=heights?heights[k+stride+1]:sample!(x1,z1)
   const first=u+v<=1
   const h=first?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v)
   const east=(first?a-b:c-d)/dx,north=(first?c-a:d-b)/dz

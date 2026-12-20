@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { toBasin } from './basin-frame.ts'
-import { groundAt } from './rime-height.ts'
 import { makeSaltBasin } from './basin.ts'
 import { Continuum } from './continuum.ts'
 import { Objects } from './objects.ts'
@@ -167,17 +166,14 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       exposure:1.07,bloom:1.25,bloomThr:0,contrastP:1,satP:1,gamma:2.2}
   ]
   let bhView=1
-  const [{ship,animate,patina,hullLight},{grain,environment,tilt,heights,dispose:stopWorld}]=await Promise.all([makeShip(),makeWorld()])
+  const [{ship,animate,patina,hullLight},{grain,environment,tilt,worker,dispose:stopWorld}]=await Promise.all([makeShip(),makeWorld()])
   scene.environment=environment
   scene.environmentRotation.copy(tilt)
   scene.environmentIntensity=.38
-  let grid:Float32Array|undefined, basin:ReturnType<typeof makeSaltBasin>|undefined
-  heights.then(data=>{grid=data}).catch(err=>{
-    if(err.name!=='AbortError')console.error('Rime terrain unavailable',err)
-  })
-  const site={id:'rime',radius:48000,ceiling:4800,get ready(){return !!grid},
-    ground:(east:number,north:number)=>grid?groundAt(grid,east,north)?.metres??0:0}
-  scene.add(ship)
+  const terrain=makeSaltBasin(grain,worker),basin=terrain.group
+  const site={id:'rime',radius:512000,ceiling:4800,ready:true,ground:terrain.ground,
+    get tiles(){return terrain.count}}
+  scene.add(ship,basin)
   const sun=new T.DirectionalLight(0xffd5a5,4.2)
   sun.castShadow=true
   Object.assign(sun.shadow.camera,{left:-7,right:7,bottom:-7,top:7,near:.1,far:65})
@@ -641,27 +637,19 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
       gpu.clearDepth()
     }
-    if(basin&&!f.landing){
-      scene.remove(basin)
-      basin.geometry.dispose()
-      basin.material.dispose()
-      basin=undefined
-    }
-    if(basin)basin.visible=false
-    if(f.landing&&grid){
-      if(!basin){
-        basin=makeSaltBasin(grain,grid)
-        basin.visible=false
-        scene.add(basin)
-      }
+    if(!f.landing)terrain.clear()
+    else{
       const body=f.system.bodies[f.landing.bodyIndex]
       const local=toBasin(f.p,body.p,body.radius,f.landing.attitude)
       const altitude=local.y/10
-      if(altitude<5200){
-        basin.visible=true
+      // During descent the tangent frame turns towards the site. Preload
+      // the destination instead of following the approach across space.
+      const close=altitude<5200
+      terrain.update(f.landing.pilot?.position.x??0,f.landing.pilot?.position.z??0,close)
+      if(close){
         basin.quaternion.copy(f.landing.attitude)
         basin.position.copy(local).multiplyScalar(-.1).applyQuaternion(basin.quaternion)
-        const surface=basin.material.uniforms
+        const surface=terrain.material.uniforms
         surface.blend.value=1-M.smoothstep(altitude,530,5200)
         surface.shipXZ.value.set(local.x*.1,local.z*.1)
         surface.height.value=altitude-site.ground(local.x,-local.z)/10
@@ -669,7 +657,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
     }
     hullLight.hullGain.value=0
-    if(ultra&&ship.visible&&phase===0&&!t&&!basin?.visible){
+    if(ultra&&ship.visible&&phase===0&&!t&&!basin.visible){
       blurMat.uniforms.source.value=main.texture
       blurMat.uniforms.stepSize.value.set(.38/probe.width,.38/probe.height)
       draw(probe,blurMat)
@@ -735,6 +723,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   }
   function dispose(){
     stopWorld()
+    terrain.clear()
+    terrain.material.dispose()
     window.removeEventListener('resize',handleResize)
     const resources=new Set<{dispose:()=>void}>()
     for(const root of [scene,objects.scene,continuum.scene])root.traverse(obj=>{
