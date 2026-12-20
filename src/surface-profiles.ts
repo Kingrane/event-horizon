@@ -1,14 +1,15 @@
 import { makeElevation, type Elevation } from './rime-height.ts'
 
 // 0 = Rime (untouched original), 1 = Cinder (volcanic), 2 = Sable (cratered moon),
-// 3 = Nereid (ocean islands), 4 = Lyra (upper cloud deck).
-export const SURFACE_IDS = new Set(['rime', 'ember', 'sable', 'nereid', 'giant'])
+// 3 = Nereid (ocean islands), 4 = Lyra (sapphire gas giant cloud deck), 5 = Ochre (copper gas giant cloud deck).
+export const SURFACE_IDS = new Set(['rime', 'ember', 'sable', 'nereid', 'giant', 'ochre'])
 
 export function surfaceKindForId(id: string | undefined): number {
   if (id === 'ember') return 1
   if (id === 'sable') return 2
   if (id === 'nereid') return 3
   if (id === 'giant') return 4
+  if (id === 'ochre') return 5
   return 0
 }
 
@@ -79,14 +80,27 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
   }
 
   if (kind === 4) {
-    // Lyra: sweeping banded cloud billows floating high in the sapphire atmosphere.
+    // Lyra: soft rolling sapphire/pearl atmospheric cloud billows beneath the giant rings.
     return (east: number, south: number) => {
       const d = Math.hypot(east, south)
-      const x = east * 0.0012, y = south * 0.0012
-      const swell = fbm(x * 1.15, y * 0.55, 211, 4)
-      const puff = fbm(x * 3.8 + swell * 0.6, y * 2.4, 241, 4)
-      const bands = 0.5 + 0.5 * Math.sin(south * 0.0014 + swell * 2.4)
-      const h = (swell * 110 + bands * 55 + (puff - 0.45) * 42) * smooth((d - 80) / 620)
+      const x = east * 0.00085, y = south * 0.00085
+      const swell = fbm(x * 1.1, y * 0.55, 211, 4)
+      const puff = fbm(x * 2.8 + swell * 0.55, y * 1.9, 241, 4)
+      const bands = 0.5 + 0.5 * Math.sin(south * 0.0012 + swell * 2.2)
+      const h = (swell * 68 + bands * 38 + (puff - 0.45) * 28) * smooth((d - 95) / 800)
+      return Math.fround(Math.max(0, h))
+    }
+  }
+
+  if (kind === 5) {
+    // Ochre: wide copper-amber cloud troughs and converging soft vortex banks.
+    return (east: number, south: number) => {
+      const d = Math.hypot(east, south)
+      const x = east * 0.0008, y = south * 0.0008
+      const swell = fbm(x * 0.95, y * 0.7, 307, 4)
+      const swirl = fbm(x * 2.4 - swell * 0.65, y * 1.6 + swell * 0.45, 331, 4)
+      const bands = 0.5 + 0.5 * Math.sin(south * 0.0015 + swell * 3.1)
+      const h = (swell * 76 + bands * 44 + (swirl - 0.45) * 32) * smooth((d - 95) / 820)
       return Math.fround(Math.max(0, h))
     }
   }

@@ -332,10 +332,9 @@ export class Flight {
         this.v.multiplyScalar(Math.exp(-dt*damping))
       }
       const normalDrive=this.world===7?48.0*this.throttle:this.world===5?6.5:this.world===6?5.5:2.05*this.throttle
-      // Shift always adds thrust, even on a high wheel setting.
-      // Secondary dimensions get real Shift boost and safe B cruise too.
-      const boostDrive=spatial?Math.min(CRUISE,Math.max(BOOST,3.8*this.throttle))*.94:this.world===7?Math.max(185,72*this.throttle):this.world===5?22:this.world===6?18:this.world===4?9.5:8.8
-      const cruiseDrive=spatial?CRUISE*1.38:this.world===7?520:this.world===5?46:this.world===6?34:this.world===4?17.5:21.0
+      // Shift always exceeds normal thrust, and B cruise always stays fastest across all wheel steps.
+      const boostDrive=spatial?Math.max(BOOST,normalDrive*1.48):this.world===7?Math.max(185,72*this.throttle):this.world===5?22:this.world===6?18:this.world===4?9.5:8.8
+      const cruiseDrive=spatial?Math.max(CRUISE*1.38,boostDrive*1.55):this.world===7?520:this.world===5?46:this.world===6?34:this.world===4?17.5:21.0
       const drive=this.cruising?cruiseDrive:fast?boostDrive:normalDrive
       accel.addScaledVector(thrust.normalize(),drive)
       if(brake) this.v.multiplyScalar(Math.exp(-dt*3.8))

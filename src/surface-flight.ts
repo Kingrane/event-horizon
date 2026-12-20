@@ -12,7 +12,7 @@ export interface LandingSite {
 const up=new V(0,1,0),right=new V(1,0,0),back=new V(0,0,1)
 const hull=Array.from({length:8},(_,i)=>[32*Math.cos(i*Math.PI/4),32*Math.sin(i*Math.PI/4)])
 export const belly=14.5
-export const surfaceSteps=[.125,.25,.5,1,1.5,2] as const
+export const surfaceSteps=[.125,.25,.5,1,1.5,2,3,4] as const
 export const surfaceCruise=480, surfaceBoost=1080
 
 export class SurfaceFlight {
@@ -41,7 +41,7 @@ export class SurfaceFlight {
     this.desired.set(strafe*.72,0,axis('KeyS','KeyW')).clampLength(0,1)
       .applyQuaternion(this.orientation).multiplyScalar((fast?surfaceBoost:surfaceCruise)*scale)
     this.orientation.multiply(this.rotation.setFromAxisAngle(back,this.bank))
-    this.desired.y+=lift*(fast?210:100)*Math.min(scale,1.5)
+    this.desired.y+=lift*(fast?210:100)*Math.min(scale,2.5)
     const p=this.position,v=this.velocity
     const radius=Math.hypot(p.x,p.z)
     this.edge=radius>site.radius*.85
@@ -70,7 +70,7 @@ export class SurfaceFlight {
     safe+=belly+Math.min(.7,Math.abs(this.bank))*25+Math.min(.7,Math.abs(this.pitch))*31
     // The furthest sample is nearly a kilometre ahead at maximum boost.
     // Keep nearby ridges in the prediction even after that sample passes.
-    const samples=1+Math.min(3,Math.floor(Math.hypot(v.x,v.z)/450))
+    const samples=1+Math.min(5,Math.floor(Math.hypot(v.x,v.z)/450))
     let liftTo=safe
     for(let i=1;i<=samples;i++){
       const t=.45*i/samples

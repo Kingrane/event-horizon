@@ -289,7 +289,7 @@ async function start(){
         rig.change(0)
         sound.event('approach')
         recordUntil=0
-      }else tell(t('Выберите Лиру, Иней, Cinder, Sable или Нереиду и подлетите на J','Select Lyra, Rime, Cinder, Sable or Nereid and approach with J'))
+      }else tell(t('Выберите Лиру, Охру, Иней, Cinder, Sable или Нереиду и подлетите на J','Select Lyra, Ochre, Rime, Cinder, Sable or Nereid and approach with J'))
     }
     if(flight.landing&&['KeyN','KeyJ','KeyT','KeyO','KeyI'].includes(e.code))return
     if(e.code==='KeyN'){

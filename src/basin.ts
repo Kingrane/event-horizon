@@ -42,7 +42,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     return fn
   }
   const material=new T.ShaderMaterial({
-    uniforms:{shipXZ:{value:new T.Vector2()},grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0},kind:{value:0}},
+    uniforms:{shipXZ:{value:new T.Vector2()},grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0},kind:{value:0},time:{value:0}},
     side:T.DoubleSide,transparent:true,
     vertexShader:`
       varying vec3 local,slope;
@@ -54,7 +54,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     fragmentShader:noise+`
       varying vec3 local,slope;
       uniform vec3 lightDir;
-      uniform float blend,height,kind;
+      uniform float blend,height,kind,time;
       uniform vec2 shipXZ;
       void main(){
         vec3 n=normalize(cross(dFdx(local),dFdy(local)));
@@ -125,21 +125,82 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           vec3 litWater=deepWater*(vec3(.12,.18,.26)+vec3(1.5,1.35,1.15)*max(.2,lightDir.y))+vec3(1.2,1.15,1.05)*spec*.65;
           col=mix(litLand,litWater,waterMask);
           col=mix(col,vec3(.24,.39,.52),haze*.78);
+        }else if(kind<4.5){
+          // Lyra: deep cobalt-sapphire & silver drifting gas-giant cloud ocean
+          vec2 wind=vec2(time*3.6,time*.55);
+          vec3 cp=local+vec3(wind.x,0.,wind.y);
+          float swirl=fbm(cp*vec3(.0065,.018,.0034)+salt*.45);
+          float wisp=fbm(cp*vec3(.022,.028,.013)-vec3(time*.09,0.,swirl*1.2));
+          float bands=.5+.5*sin(cp.z*.0052+swirl*3.8);
+          float ridge=smoothstep(.28,.86,wisp*.52+bands*.48+local.y*.014);
+          vec3 cloudDeep=vec3(.025,.065,.145);
+          vec3 cloudMid=vec3(.11,.24,.42);
+          vec3 cloudPeak=vec3(.42,.58,.76);
+          vec3 cloudBase=mix(cloudDeep,cloudMid,clamp(bands*.55+swirl*.45,0.,1.));
+          cloudBase=mix(cloudBase,cloudPeak,ridge*ridge);
+          float wrap=clamp((dot(n,lightDir)+.35)/1.35,0.,1.);
+          float mist=smoothstep(0.,1.,1.-exp(-length(groundOffset)*.00034));
+          col=cloudBase*(vec3(.12,.20,.34)+vec3(1.15,1.08,1.02)*wrap*(.78+.22*shadow));
+          col+=vec3(.32,.48,.72)*pow(max(0.,dot(-normalize(vec3(groundOffset.x,max(8.,height),groundOffset.y)),lightDir)),3.)*.18;
+          col=mix(col,vec3(.08,.18,.34),mist*.80);
+          gl_FragColor=vec4(col,blend*(1.-smoothstep(2350.,3120.,d)));
+          return;
         }else{
-          // Lyra: soaring sapphire & pearl upper cloud deck beneath the giant rings
-          float swirl=fbm(local*vec3(.008,.02,.004)+salt*.55);
-          float bands=.5+.5*sin(local.z*.0045+swirl*3.2);
-          vec3 cloudBase=mix(vec3(.12,.26,.46),vec3(.46,.66,.86),clamp(bands*.55+swirl*.45,0.,1.));
-          cloudBase=mix(cloudBase,vec3(.82,.89,.97),smoothstep(.55,.95,bands*swirl+.25));
-          float facing=max(0.,dot(n,lightDir));
-          col=cloudBase*(.82+.24*grit)*(vec3(.14,.22,.34)+vec3(1.85,1.55,1.25)*facing*shadow);
-          col=mix(col,vec3(.26,.46,.70),haze*.82);
+          // Ochre: deep bronze, copper & amber converging storm decks
+          vec2 wind=vec2(-time*4.2,time*.75);
+          vec3 cp=local+vec3(wind.x,0.,wind.y);
+          float swirl=fbm(cp*vec3(.006,.018,.0036)+salt*.48);
+          float eddy=fbm(cp*vec3(.020,.026,.013)+vec3(time*.10,0.,-swirl*1.3));
+          float bands=.5+.5*sin(cp.z*.0058+swirl*4.1);
+          float ridge=smoothstep(.28,.86,eddy*.52+bands*.48+local.y*.014);
+          vec3 deepRust=vec3(.075,.028,.012);
+          vec3 copper=vec3(.28,.125,.048);
+          vec3 cream=vec3(.68,.46,.26);
+          vec3 cloudBase=mix(deepRust,copper,clamp(bands*.55+swirl*.45,0.,1.));
+          cloudBase=mix(cloudBase,cream,ridge*ridge);
+          float wrap=clamp((dot(n,lightDir)+.35)/1.35,0.,1.);
+          float mist=smoothstep(0.,1.,1.-exp(-length(groundOffset)*.00034));
+          col=cloudBase*(vec3(.14,.08,.045)+vec3(1.22,.98,.72)*wrap*(.78+.22*shadow));
+          col+=vec3(.78,.46,.22)*pow(max(0.,dot(-normalize(vec3(groundOffset.x,max(8.,height),groundOffset.y)),lightDir)),3.)*.18;
+          col=mix(col,vec3(.26,.13,.065),mist*.80);
+          gl_FragColor=vec4(col,blend*(1.-smoothstep(2350.,3120.,d)));
+          return;
         }
         gl_FragColor=vec4(col,blend*(1.-smoothstep(2400.,3150.,d)));
       }`
   })
   const group=new T.Group()
   group.visible=false
+  // Single lightweight drifting mist veil rendered above gas-giant cloud decks (kind >= 4).
+  const mistMat=new T.ShaderMaterial({
+    uniforms:{shipXZ:material.uniforms.shipXZ,grain:{value:grain},blend:material.uniforms.blend,kind:material.uniforms.kind,time:material.uniforms.time},
+    transparent:true,depthWrite:false,side:T.DoubleSide,
+    vertexShader:`varying vec3 worldP;uniform vec2 shipXZ;
+      void main(){
+        vec3 p=vec3(shipXZ.x+position.x,16.5,shipXZ.y+position.z);
+        worldP=p;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:noise+`varying vec3 worldP;uniform vec2 shipXZ;uniform float blend,kind,time;
+      void main(){
+        if(kind<3.5)discard;
+        float d=length(worldP.xz-shipXZ);
+        vec2 drift=kind<4.5?vec2(time*7.2,time*.9):vec2(-time*8.4,time*1.3);
+        vec2 uv=(worldP.xz+drift)*.0042;
+        float n1=fbm(vec3(uv,time*.018));
+        float n2=noise3(vec3(uv*2.9+n1*.9,time*.03));
+        float wisp=smoothstep(.40,.84,n1*.66+n2*.34);
+        vec3 tint=kind<4.5?mix(vec3(.18,.34,.56),vec3(.58,.74,.92),n2):mix(vec3(.42,.20,.085),vec3(.78,.54,.30),n2);
+        float edge=1.-smoothstep(650.,1950.,d);
+        float nearHole=smoothstep(10.,48.,d);
+        gl_FragColor=vec4(tint,wisp*edge*nearHole*blend*.26);
+      }`
+  })
+  const mistVeil=new T.Mesh(new T.PlaneGeometry(5800,5800).rotateX(-Math.PI/2),mistMat)
+  mistVeil.renderOrder=-4
+  mistVeil.frustumCulled=false
+  mistVeil.visible=false
+  group.add(mistVeil)
   type Patch={x:number,z:number,heights?:Float32Array,mesh?:T.Mesh}
   const tiles=new Map<string,Patch>()
   let cx=NaN,cz=NaN,epoch=0,failed=false
@@ -198,6 +259,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
       }
     }
     group.visible=visible
+    mistVeil.visible=visible&&activeKind>=4
     const current=tiles.get(key(x,z))!
     if(visible&&!current.mesh)attach(current)
     // Bound the main-thread upload cost even after a tab resumes.

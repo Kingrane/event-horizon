@@ -661,6 +661,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
         surface.blend.value=1-M.smoothstep(altitude,530,5200)
         surface.shipXZ.value.set(local.x*.1,local.z*.1)
         surface.height.value=altitude-site.ground(local.x,-local.z)/10
+        surface.time.value=time
         surface.lightDir.value.copy(sun.position).normalize().applyQuaternion(basin.quaternion.clone().invert())
       }
     }
