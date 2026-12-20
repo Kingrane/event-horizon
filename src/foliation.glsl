@@ -18,6 +18,11 @@ void main(){
   float t=layer/127.;
   float tooth=fract(layer*.381966);
   float lip=uv.y-.5;
+  // Leave sightlines through the perimeter into the crossing runs.
+  if(mod(layer,24.)>3.){
+    gl_Position=vec4(2.,2.,2.,1.);
+    return;
+  }
   float a=uv.x*6.2831853;
   vec4 path=readState(t,0),pose=readState(t,1),relay=readState(t,2);
   vec2 dir=vec2(cos(a),sin(a));
@@ -26,7 +31,7 @@ void main(){
   vec2 rim=dir*pow(dot(d2*d2,d2*d2),-.125);
   float w=t*2.-1.-slice;
   float ridge=step(.93,tooth);
-  float radius=2.35+.24*sin(t*9.+family)+.12*ridge+.08*path.w;
+  float radius=3.12+.24*sin(t*9.+family)+.12*ridge+.08*path.w;
   vec4 p=vec4(rim*vec2(1.3,1.)*radius,lip*(.184+.035*ridge),w*5.2);
   p.xy=rot(.28*pose.w+.15*path.z+.18*sin(4.*t+family))*p.xy;
   float lean=.42*slice+.13*pose.z;
@@ -37,7 +42,7 @@ void main(){
   p.zw=rot(1.18+.3*slice)*p.zw;
   p.xyz+=vec3(path.xy+.4*pose.xz,.54*path.z)+.42*relay.xyz;
   // Split the exposed edges into steps from the recorded thrust and roll.
-  float flute=sin(a*16.+pose.w*2.+family);
+  float flute=sin(a*8.+pose.w*2.+family);
   float relief=smoothstep(.35,.8,flute)*(.05+.12*path.w);
   p.xy+=rim*lip*(.078+.12*ridge+relief);
   p.z+=relief*(.35+.65*ridge);

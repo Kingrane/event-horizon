@@ -1,6 +1,7 @@
 import * as T from 'three'
 import noise from './noise.glsl?raw'
 import metal from './metal.glsl?raw'
+import junctions from './junctions.glsl?raw'
 import foliation from './foliation.glsl?raw'
 import sweep from './sweep.glsl?raw'
 import { buildSweep,History } from './sweep.ts'
@@ -24,7 +25,9 @@ export class Continuum {
   private fractalOpen={value:0}
   private strands:T.Mesh
   constructor(grain:T.Texture,ship:T.Group,station:T.Group,archive:T.Texture){
-    const uniforms={aperture:this.aperture,whiteOpen:this.whiteOpen,fractalOpen:this.fractalOpen,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
+    const latticeFrame=new T.Matrix3().setFromMatrix4(
+      new T.Matrix4().makeRotationFromEuler(new T.Euler(-.13,.24,.14)))
+    const uniforms={gates:{value:[exit,whiteExit,fractalExit]},latticeFrame:{value:latticeFrame},aperture:this.aperture,whiteOpen:this.whiteOpen,fractalOpen:this.fractalOpen,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
       elapsed:this.clock,historyMap:{value:this.history.texture}}
     const metalShader=new T.ShaderMaterial({vertexShader:sweep,fragmentShader:noise+metal,uniforms})
     const strands=this.strands=new T.Mesh(buildSweep(ship,station),metalShader)
@@ -40,6 +43,17 @@ export class Continuum {
     }))
     archiveShells.frustumCulled=false
     this.scene.add(archiveShells)
+    const plate=new T.BoxGeometry()
+    const runs=new T.InstancedBufferGeometry()
+    runs.setIndex(plate.index)
+    runs.setAttribute('position',plate.attributes.position)
+    runs.setAttribute('normal',plate.attributes.normal)
+    runs.instanceCount=6**3*3*11
+    const lattice=new T.Mesh(runs,new T.ShaderMaterial({
+      vertexShader:junctions,fragmentShader:noise+metal,uniforms
+    }))
+    lattice.frustumCulled=false
+    this.scene.add(lattice)
     this.scene.add(strands,this.gate,this.whiteGate,this.fractalGate)
     this.gate.position.copy(exit)
     this.whiteGate.position.copy(whiteExit)

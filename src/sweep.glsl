@@ -40,7 +40,7 @@ void main(){
   rail.x+=position.x*section.z*min(1.,path.w)*.28;
   // Parallel laminae in groups with recessed edges and deep reveals.
   rail.y+=.045*(finish.y-.5)+.07*path.w+.21*station*relay.w;
-  vec2 offset=twist*rail+base;
+  vec2 offset=twist*rail*.69+base;
   offset+=.78*displacement.xy+.47*pose.xz+displacement.z*vec2(sin(phase),.5);
   offset+=vec2(ev4.x-section.x, .34*slice*cos(phase))*.39;
   // Carve a soft flight channel transverse to each bundle. Weight

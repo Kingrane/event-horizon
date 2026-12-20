@@ -3,6 +3,7 @@ varying vec4 alloy;
 varying vec3 trace;
 varying vec2 uvRail;
 uniform sampler2D archive;
+uniform mat3 latticeFrame;
 uniform float elapsed,slice,weave;
 float line(float d,float w){
   float footprint=max(.0001,fwidth(d));
@@ -66,7 +67,7 @@ void main(){
   float width=max(.003,fwidth(trace.y));
   float age=abs(trace.y-(.5+.5*slice));
   float front=1.-smoothstep(.004,.012+width,age);
-  if(alloy.w>3.5){
+  if(alloy.w>3.5 && alloy.w<4.5){
     // Selected leaves catch light from the recording. Neighbouring
     // laminae receive a broader, weaker bounce across the stack.
     float bounce=exp(-age*24.);
@@ -77,6 +78,27 @@ void main(){
       (front*(.32+edge*2.7+pane*.78)+bounce*(.22+.43*edge));
   }
   color+=front*(.025+.085*heat)*vec3(.78,.86,.92)*(.07+.93*edge)*(.17+.83*brush)*occlusion;
+  // Common light field shared by recordings and the crossing plates.
+  vec3 joint=latticeFrame*(3.5-mod(transpose(latticeFrame)*p,7.));
+  float radius2=dot(joint,joint);
+  float pool=max(0.,1.-radius2*.087);
+  float facing=max(0.,dot(joint,n)*inversesqrt(radius2+.04));
+  float bounce=pool*pool/(.38+radius2);
+  vec3 lamp=mix(vec3(1.,.75,.41),vec3(.71,.86,1.),smoothstep(.2,.82,seed));
+  color+=lamp*bounce*(.26+1.24*facing)*(.92+metal+front*.72);
+  // Light scattered from the recessed ends is visible between the sheets.
+  float scatter=exp(-radius2*.31);
+  color+=vec3(.39,.31,.185)*scatter*(.48+.85*streak);
+  if(alloy.w>4.5){
+    float bevel=smoothstep(.41,.5,abs(y));
+    float current=exp(-age*18.);
+    float lacquer=.48+.45*seed;
+    color*=lacquer;
+    color+=lamp*(.13+.34*current)*bevel*(.12+streak);
+    color+=lamp*current*(.06+.27*bounce)*(.35+heat);
+    float ends=smoothstep(2.24,3.54,abs(uvRail.x));
+    color+=vec3(1.,.84,.56)*ends*(.12+bevel*.25+current*.48)*(.65+.6*seed);
+  }
   float fade=smoothstep(14.,27.,d);
   float light=pow(max(0.,dot(-view,normalize(vec3(-.19,.08,-1.)))),12.);
   vec3 air=vec3(.008,.009,.012)+light*vec3(.12,.106,.073);

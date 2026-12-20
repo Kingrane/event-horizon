@@ -48,6 +48,10 @@ try {
         else{
           f.transit=f.crossing;f.step(1/120,new Set())
           f.w=scalar-1
+          if(name.startsWith('weave')){
+            view.setQuality(3)
+            f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),f.v.clone().set(-.68,.37,-1).normalize())
+          }
           if(name.startsWith('walk'))f.p.set(0,0,-5)
           if(name.startsWith('wing')){
             f.p.set(1,-.5,-3)
@@ -70,6 +74,22 @@ try {
     },{name,r:MASS})
     await page.keyboard.press('h')
     await page.waitForTimeout(940)
+    if(name.startsWith('weave')){
+      await page.keyboard.down('w')
+      await page.keyboard.down('x')
+      const run=await page.evaluate(async()=>{
+        const f=sim.flight,start=f.p.clone(),w=f.w
+        const frame=()=>new Promise(requestAnimationFrame)
+        const begin=await frame()
+        let t=begin,count=0
+        while(t-begin<3100){t=await frame();count++}
+        return {fps:1000*count/(t-begin),travel:start.distanceTo(f.p),w:[w,f.w],world:f.world}
+      })
+      await page.keyboard.up('x')
+      await page.keyboard.up('w')
+      console.log(run)
+      if(run.world!==1||run.travel<1||run.w[1]<=run.w[0])throw Error('Continuum input failed')
+    }
     await page.screenshot({path:'.tests/'+name+'.jpg',quality:94})
     if(failures.length)throw Error(failures[0])
   }
