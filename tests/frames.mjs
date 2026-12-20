@@ -18,6 +18,13 @@ try {
       const f=sim.flight,v=view.rig
       const scalar=Number(name.replace(/[^0-9.]/g,''))||0
       view.setView(name.startsWith('alt')?2:1)
+      if(['eos','nereid','cirrus'].includes(name)){
+        f.selected=['eos','nereid','cirrus'].indexOf(name)+5
+        const dir=f.target.p.clone().sub(f.p).normalize()
+        f.p.copy(f.target.p).addScaledVector(dir,-f.target.stop)
+        f.escort=f.selected
+        f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),dir)
+      }
       if(name==='galaxy')f.rot.setFromAxisAngle(f.v.clone().set(0,1,0),-1.08)
       if(/^(ref|alt|dive)/.test(name))f.p.set(0,0,r*scalar)
       if(name.startsWith('skim')||name.startsWith('under')||name.startsWith('above')){

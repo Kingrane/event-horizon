@@ -17,6 +17,7 @@ export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
 export const whiteExit=new V(-11,-1.5,-18), returnGate=new V(-9.5,2.2,-12), relicShard=new V(11,2.8,9)
 export const fractalExit=new V(11.5,-1.5,-17.5)
 export const WHITE_W=-0.5, FRACTAL_W=0.5
+export const sol=new V(-1080,-224,510)
 export const sites:Site[][]=[
  [
   site('relay','Kestrel  ·  Тихая станция','Kestrel  ·  Silent station',station,.53,1.48,
@@ -33,7 +34,16 @@ export const sites:Site[][]=[
     'A recorder lodged in a nickel boulder. “The signal returns before we send it. Follow the gold thread.”'),
   site('sable','Sable  ·  Захваченная луна','Sable  ·  Captured moon',new V(-215,87,-258),5.8,17.2,
     'Радиотень движется вдоль края. Девять секунд эхо несёт голос твоего собственного штурмана.',
-    'A radio shadow moves along the rim. For nine seconds the echo carries the voice of your own navigator.')
+    'A radio shadow moves along the rim. For nine seconds the echo carries the voice of your own navigator.'),
+  site('sol','Эос  ·  Янтарная звезда','Eos  ·  Amber star',sol,22,78,
+    'В спектре Эос — след автоматической передачи. Две планеты, один позывной Orpheus.',
+    'A carrier hides in the spectrum of Eos. Two planets, one Orpheus call sign.'),
+  site('nereid','Нереида  ·  Океан','Nereid  ·  Ocean world',sol.clone(),8,26,
+    'Кислород и метан сосуществуют в атмосфере. На мелководье меняется спектр отражения. Возможная биосфера.',
+    'Oxygen and methane coexist. Reflectance shifts in the shallows. Possible biosphere.'),
+  site('cirrus','Циррус  ·  Ледяной гигант','Cirrus  ·  Ice giant',sol.clone(),18,57,
+    'Радиошум полярных бурь прерывается каждые 143 секунды. В паузах слышен маяк Нереиды.',
+    'Polar static cuts out every 143 seconds. In the gaps, a beacon from Nereid.')
  ],
  [
   site('gate','Апертура  ·  Выход','Aperture  ·  Exit',exit,0,0,
@@ -115,11 +125,21 @@ const speeds=sites[0].map(site=>Math.sqrt(GRAVITY/site.p.length()**3))
 export class Orrery {
   readonly bodies=sites[0].map(site=>({...site,p:site.p.clone(),velocity:new V()}))
   readonly rocks=rocks.map(r=>r.p.clone())
+  constructor(){this.at(0)}
   time=0
   at(t:number){
     this.time=t
     for(let i=0;i<this.bodies.length;i++){
       const body=this.bodies[i]
+      // Local circular orbits in an inclined plane, carried by Eos.
+      // Use the analytic derivative for station keeping and rendezvous.
+      if(i>5){
+        const star=this.bodies[5],r=i===6?104:192,rate=Math.sqrt(1620/r**3)
+        const a=t*rate+(i===6?2.36:4.09),x=r*Math.cos(a),z=r*Math.sin(a)
+        body.p.set(x,.28*z,.96*z).add(star.p)
+        body.velocity.set(-z,.28*x,.96*x).multiplyScalar(rate).add(star.velocity)
+        continue
+      }
       body.p.copy(sites[0][i].p).applyAxisAngle(north,t*speeds[i])
       body.velocity.crossVectors(north,body.p).multiplyScalar(speeds[i])
     }

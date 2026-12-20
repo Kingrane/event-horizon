@@ -220,3 +220,26 @@ test('sweep resamples a late recording with attitude, engine and station paralla
   assert.notDeepEqual(data.slice(4096,4099),data.slice(-4,-1))
   h.texture.dispose()
 })
+test('Eos carries its planets and all three scans can be reached in sequence',()=>{
+  const f=new Flight(),idle=new Set()
+  for(const i of [5,6,7]){
+    f.selected=i
+    f.autopilot()
+    const start=f.clock
+    while(f.auto&&f.clock-start<30)f.step(1/120,idle)
+    assert.equal(f.auto,false)
+    assert.equal(f.world,0)
+    assert.ok(Math.abs(f.p.distanceTo(f.target.p)-f.target.stop)<.1)
+    assert.ok(f.v.distanceTo(f.target.velocity)<.12)
+    f.scan()
+    assert.ok(f.discoveries.has(f.target.id))
+    for(const [j,r] of [[6,104],[7,192]]){
+      const orbit=f.system.bodies[j]
+      assert.ok(Math.abs(orbit.p.distanceTo(f.system.bodies[5].p)-r)<1e-6)
+      const before=orbit.p.clone(),velocity=orbit.velocity.clone()
+      f.system.at(f.clock+.001)
+      assert.ok(orbit.p.clone().sub(before).multiplyScalar(1000).distanceTo(velocity)<.001)
+      f.system.at(f.clock)
+    }
+  }
+})

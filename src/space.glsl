@@ -145,6 +145,11 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   float grainHeat=clamp(.24+1.6*strands+.6*(curl-.52),.28,1.25);
   float opacityBand=smoothstep(.29,.64,fracture)*(.3+.7*ragged);
   radiance*=grainHeat*vec3(1.,.96,.89)*(1.12-.46*opacityBand);
+  // Absorption between luminous filaments, strongest on the cooler face.
+  float mantle=ragged*smoothstep(.41,.70,knots+.32*(curl-.5));
+  radiance*=exp(-vec3(1.05,1.27,1.43)*mantle);
+  float boundary=exp(-abs(knots+.32*(curl-.5)-.55)*38.);
+  radiance+=vec3(1.65,.42,.045)*boundary*ragged*edge*smoothstep(.38,.60,eddy);
   radiance+=skin*edge*heat*mix(vec3(2.7,2.1,1.36),vec3(3.9,.97,.14),ragged);
   radiance+=vec3(.34,.21,.115)*heat*edge*(.35+.65*curl)*(1.-ragged);
   radiance+=vec3(1.31,.375,.047)*ridge*ragged*max(.0,eddy-.45)*2.1;
@@ -387,8 +392,8 @@ void main(){
   vec3 milk=vec3(1.,.95,.84);
   float core=smoothstep(0.,.42,ratio);
   c*=mix(1.,1.-.55*uBlack,core);
-  c=c*transmission+light+vec3(.98,.88,.72)*halo*.145*uHalo*transmission*(1.-body.a)*(1.-visible);
-  c+=milk*ring*3.25*uRing*transmission*(1.-body.a)*(1.-visible);
+  c=c*transmission+light+vec3(1.,.79,.57)*halo*.165*uHalo*transmission*(1.-body.a)*(1.-visible);
+  c+=milk*ring*4.3*uRing*transmission*(1.-body.a)*(1.-visible);
   float aura=.013*exp(-gap/(critical*.23));
   c+=vec3(1.,.69,.49)*aura*transmission*(1.-body.a);
   if(uBlack>0.){

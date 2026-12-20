@@ -19,7 +19,46 @@ void main(){
   p.xz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p.xz;
   float f=fbm(p*4.);
   vec3 color=vec3(0.),emission=vec3(0.),rim=vec3(0.);
-  if(kind==0.){
+  if(kind==5.){
+    float cell=fbm(p*54.+f*5.+time*.17);
+    float spots=fbm(p*10.+2.5*f);
+    float penumbra=smoothstep(.22,.38,spots+.1*(cell-.5));
+    float granules=smoothstep(.28,.65,cell);
+    float limb=.14+.86*pow(1.-fres,1.15);
+    vec3 surface=mix(vec3(1.,.26,.045),vec3(1.,.64,.27),granules);
+    gl_FragColor=vec4(surface*limb*(.21+penumbra*(1.15+2.9*granules)),1.);
+    return;
+  }
+  if(kind==6.){
+    // Wind and ocean surface rotate at different speeds.
+    float height=fbm(p*2.7+vec3(f,f*.34,0.)+8.)+.16*(ridges(p*18.)-.5);
+    float land=smoothstep(.493,.505,height);
+    float slope=ridges(p*34.);
+    float polar=smoothstep(.78,.93,abs(p.y)+.2*(f-.5));
+    vec3 sea=mix(vec3(.003,.028,.084),vec3(.012,.29,.27),smoothstep(.42,.51,height));
+    vec3 terrain=mix(vec3(.034,.12,.046),vec3(.33,.21,.103),smoothstep(.53,.71,height+.16*(slope-.5)));
+    terrain=mix(terrain,vec3(.86,.85,.77),smoothstep(.69,.78,height+.15*(slope-.5)));
+    color=mix(mix(sea,terrain,land),vec3(.75,.85,.93),polar);
+    vec3 air=p;
+    float wind=.008*time+.21*sin(p.y*8.)+.45*(f-.5);
+    air.xz=mat2(cos(wind),sin(wind),-sin(wind),cos(wind))*air.xz;
+    float cloud=fbm(air*6.+1.8*fbm(air*13.+time*.014));
+    float coverage=smoothstep(.515,.725,cloud)*.89;
+    color=mix(color,vec3(.74,.805,.85),coverage);
+    float glint=pow(max(0.,dot(reflect(-sunDir,n),view)),95.);
+    emission=vec3(1.,.78,.53)*2.1*glint*(1.-coverage)*(1.-land)*smoothstep(.0,.24,mu);
+    rim=vec3(.16,.42,.85)*pow(fres,2.7)*smoothstep(-.32,.45,mu);
+  }else if(kind==7.){
+    float lat=dot(n,normalize(vec3(.36,.88,.29)));
+    float shear=lat+.017*sin(35.*lat+f*7.)+.12*(f-.5);
+    float storm=length((p-normalize(vec3(.9,.26,.23)))*vec3(1.,2.,1.));
+    float bands=fbm(vec3(p.xz*4.,shear*48.+time*.04));
+    float crest=fbm(vec3(p.xz*26.,lat*95.)+bands*6.);
+    float spiral=exp(-storm*5.)*sin(storm*61.+f*5.-time*.23);
+    color=mix(vec3(.014,.046,.16),vec3(.15,.55,.63),smoothstep(.26,.64,bands+.16*spiral));
+    color=mix(color,vec3(.87,.86,.75),smoothstep(.56,.82,bands+.35*(crest-.5)+spiral*.27));
+    rim=vec3(.1,.31,.52)*pow(fres,3.)*smoothstep(-.35,.27,mu);
+  }else if(kind==0.){
     float lat=dot(n,axis);
     float jet=.047*sin(lat*18.+.3*time)+.2*lat;
     p.xz=mat2(cos(jet),sin(jet),-sin(jet),cos(jet))*p.xz;
@@ -71,6 +110,7 @@ void main(){
   }
   float diffuse=pow(max(0.,mu),.8);
   vec3 light=kind==3.?vec3(.67,.84,1.3):vec3(1.2,.92,.72);
+  if(kind>=6.)light=vec3(.96,.85,.77);
   color*=light*diffuse+vec3(.024,.038,.071);
   gl_FragColor=vec4(color+emission+rim,1.);
 }

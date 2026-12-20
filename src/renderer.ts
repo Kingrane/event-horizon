@@ -356,6 +356,14 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       sun.intensity+=proximity*(.7+.36*Math.sin(time*3.1))
       rim.color.setHex(0xffcb91)
       scene.environmentIntensity+=proximity*.45*VIEWS[bhView]!.reflect
+      const eos=f.system.bodies[5].p.clone().sub(f.p)
+      const localSun=1-M.smoothstep(eos.length(),180,375)
+      if(localSun>0){
+        sun.position.lerp(eos.normalize().multiplyScalar(23),localSun)
+        sun.color.lerp(new T.Color(0xffebce),localSun)
+        sun.intensity+=localSun*2.35
+        rim.color.lerp(new T.Color(0x87ceff),localSun)
+      }
       const giant=f.system.bodies[1].p,ember=f.system.bodies[2].p
       const hot=f.p.distanceTo(ember),cold=f.p.distanceTo(giant)
       const lava=hot<cold*.5

@@ -117,6 +117,7 @@ export class Objects {
   private debris:Debris
   private planets:T.Mesh[]=[]
   private stream:T.LineSegments
+  private eos:T.Mesh<T.SphereGeometry,T.ShaderMaterial>[]
   private sable:T.Mesh<T.SphereGeometry,T.ShaderMaterial>
   private satellites:T.Mesh[]=[]
   readonly relay=outpost()
@@ -178,6 +179,29 @@ export class Objects {
     this.stream=stream
     this.planets=[gas,cracked]
     this.sable=surface(sites[0][4].p,sites[0][4].radius,4)
+    this.eos=sites[0].slice(5).map((body,i)=>surface(body.p,body.radius,5+i))
+    // An optically thin limb, projected and depth-tested with the photosphere.
+    const corona=new T.Mesh(new T.SphereGeometry(1,96,64),new T.ShaderMaterial({
+      vertexShader,transparent:true,depthWrite:false,side:T.BackSide,
+      uniforms:{grain:{value:grain},time:this.now},
+      fragmentShader:'uniform mat4 modelMatrix;\n'+noise+`
+        varying vec3 localP;
+        uniform float time;
+        void main(){
+          vec3 center=modelMatrix[3].xyz;
+          vec3 ray=normalize((modelMatrix*vec4(localP,1.)).xyz-cameraPosition);
+          vec3 impact=center-cameraPosition;
+          impact-=ray*dot(impact,ray);
+          float r=length(impact)/22.;
+          float turbulence=fbm(normalize(impact)*19.+time*.08);
+          float h=max(0.,r-1.);
+          float a=(1.-smoothstep(1.3,1.58,r))*(.65*exp(-h*22.)+.13*exp(-h*5.));
+          gl_FragColor=vec4(vec3(2.4,1.17,.41),a*(.21+1.6*turbulence*turbulence));
+        }`
+    }))
+    corona.scale.setScalar(1.6)
+    this.eos[0].add(corona)
+    this.primary.add(...this.eos)
     this.primary.add(gas,this.sable,cracked,stream,this.relay,...this.satellites)
     this.beyond.add(surface(ice,2.23,3),this.refuge)
     // White Hole landmarks: miniature real 3D Schwarzschild geodesic black hole
@@ -349,6 +373,10 @@ export class Objects {
     if(world===0){
       this.debris.update(camera,time,system)
       this.stream.rotation.y=system.streamAngle
+      this.eos.forEach((m,i)=>{
+        m.position.copy(system.bodies[5+i].p)
+        if(i)m.material.uniforms.sunDir.value.copy(system.bodies[5].p).sub(m.position).normalize()
+      })
       this.sable.position.copy(system.bodies[4].p)
       this.sable.material.uniforms.sunDir.value.copy(this.sable.position).negate().normalize()
       this.relay.position.copy(system.bodies[0].p)
