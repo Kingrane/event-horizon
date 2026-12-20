@@ -10,7 +10,7 @@ export function makeSaltBasin(grain:T.Texture,heights:Float32Array){
   for(let i=0;i<pos.count;i++)pos.setXYZ(i,axis[i%axis.length],heights[i],axis[Math.floor(i/axis.length)])
   grid.computeVertexNormals()
   const material=new T.ShaderMaterial({
-    uniforms:{grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0}},
+    uniforms:{shipXZ:{value:new T.Vector2()},grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0}},
     side:T.DoubleSide,transparent:true,
     vertexShader:`
       varying vec3 local,slope;
@@ -23,6 +23,7 @@ export function makeSaltBasin(grain:T.Texture,heights:Float32Array){
       varying vec3 local,slope;
       uniform vec3 lightDir;
       uniform float blend,height;
+      uniform vec2 shipXZ;
       void main(){
         vec3 n=normalize(cross(dFdx(local),dFdy(local)));
         if(n.y<0.)n=-n;
@@ -34,7 +35,12 @@ export function makeSaltBasin(grain:T.Texture,heights:Float32Array){
         float split=abs(noise3(q*7.+salt*.47)-.48);
         float fracture=min(vein,split*2.7);
         float width=max(.002,fwidth(fracture));
-        float grit=fbm(local*1.65);
+        // Suppress subpixel salt grains instead of evaluating six noisy octaves.
+        float detailWeight=1.-smoothstep(.15,.82,length(fwidth(local)));
+        float grit=.52;
+        if(detailWeight>.001){
+          grit+=detailWeight*(.72*noise3(local*1.65)+.28*noise3(local.yzx*3.43)-.5);
+        }
         float crust=smoothstep(.28,.65,salt+.23*(grit-.5));
         vec3 rock=mix(vec3(.068,.048,.045),vec3(.37,.23,.145),salt);
         float frost=smoothstep(.48,.97,n.y)*(.35+.65*crust);
@@ -46,10 +52,12 @@ export function makeSaltBasin(grain:T.Texture,heights:Float32Array){
         float strata=noise3(vec3(local.xz*.019,local.y*.29+salt*1.6));
         base*=.69+.52*strata;
         float facing=max(0.,dot(n,lightDir));
-        float shadow=1.-.85*exp(-height*.025)*exp(-dot(local.xz/vec2(4.,8.),local.xz/vec2(4.,8.)));
+        vec2 groundOffset=local.xz-shipXZ;
+        vec2 footprint=(groundOffset+lightDir.xz*height/max(.45,lightDir.y))/vec2(4.,8.);
+        float shadow=1.-.85*exp(-height*.025)*exp(-dot(footprint,footprint));
         vec3 col=base*(.56+.86*grit)*(vec3(.085,.112,.166)+vec3(2.9,1.93,1.05)*facing*shadow);
-        float haze=1.-exp(-d*.00032);
-        col+=vec3(.35,.47,.65)*exp(-height*.14)*exp(-length(local.xz-vec2(0.,4.))*.46)*frost;
+        float haze=1.-exp(-length(groundOffset)*.00032);
+        col+=vec3(.35,.47,.65)*exp(-height*.14)*exp(-length(groundOffset-vec2(0.,4.))*.46)*frost;
         col=mix(col,vec3(.41,.34,.31),haze*.72);
         gl_FragColor=vec4(col,blend*(1.-smoothstep(5850.,7400.,d)));
       }`

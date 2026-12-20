@@ -118,6 +118,16 @@ export class Rig {
       offset.lerp(new V(10*Math.sin(t*1.08),6,46),curve)
     }
     cam.position.copy(offset).multiplyScalar(this.zoom).applyQuaternion(rot)
+    if(f.surface&&f.landing){
+      const basis=f.landing.attitude
+      const offsetM=cam.position.clone().applyQuaternion(basis.clone().invert()).multiplyScalar(10)
+      const p=f.surface.position
+      const minHeight=f.site!.ground(p.x+offsetM.x,-p.z-offsetM.z)+7
+      if(p.y+offsetM.y<minHeight){
+        offsetM.y=minHeight-p.y
+        cam.position.copy(offsetM).multiplyScalar(.1).applyQuaternion(basis)
+      }
+    }
     cam.up.copy(up).applyQuaternion(rot)
     cam.lookAt(0,0,0)
     const framed=this.mode===0 && !this.drag ? .21 : this.mode===3?.09:0
@@ -160,6 +170,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   scene.environmentRotation.copy(tilt)
   scene.environmentIntensity=.38
   const basin=makeSaltBasin(grain,heights)
+  const site={id:'rime',radius:48000,ceiling:4800,
+    ground:(east:number,north:number)=>groundAt(heights,east,north)?.metres??0}
   scene.add(ship,basin)
   const sun=new T.DirectionalLight(0xffd5a5,4.2)
   sun.castShadow=true
@@ -598,7 +610,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
     basin.visible=false
     if(f.landing){
-      const body=f.system.bodies[9]
+      const body=f.system.bodies[f.landing.bodyIndex]
       const local=toBasin(f.p,body.p,body.radius,f.landing.attitude)
       const altitude=local.y/10
       if(altitude<5200){
@@ -607,7 +619,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
         basin.position.copy(local).multiplyScalar(-.1).applyQuaternion(basin.quaternion)
         const surface=basin.material.uniforms
         surface.blend.value=1-M.smoothstep(altitude,530,5200)
-        surface.height.value=altitude-(groundAt(heights,local.x,-local.z)?.metres??0)/10
+        surface.shipXZ.value.set(local.x*.1,local.z*.1)
+        surface.height.value=altitude-site.ground(local.x,-local.z)/10
         surface.lightDir.value.copy(sun.position).normalize().applyQuaternion(basin.quaternion.clone().invert())
       }
     }
@@ -683,5 +696,5 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     for(const res of [quad.geometry,main,probe,meter,history,nextExposure,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
       background,skyMat,fractalMat,quasarMat,quasarTex,quasarVol,supernovaMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
-  return {rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1,1][n])},get scale(){return scale}}
+  return {site,rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1,1][n])},get scale(){return scale}}
 }

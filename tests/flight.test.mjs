@@ -365,6 +365,27 @@ test('direct navigation shares cycle state and respects transition locks',()=>{
 
 import {PlanetLight} from '../src/incident-light.ts'
 
+test('local flight tracks a moving planet and rejoins the orbital path without teleporting',()=>{
+  const f=new Flight()
+  f.site={id:'rime',radius:48000,ceiling:4800,ground:(_,north)=>Math.max(0,Math.min(700,north*.35))}
+  f.selectSite(9);f.autopilot();fly(f,25)
+  assert.ok(f.toggleLanding())
+  fly(f,26)
+  fly(f,5,'KeyW','ShiftLeft')
+  const s=f.surface
+  assert.ok(s.position.z< -2000&&s.position.y>=714.5)
+  f.steer(250,-30)
+  fly(f,2,'Space','KeyW')
+  assert.ok(s.clearance>70&&Math.abs(s.position.x)>100)
+  const before=f.p.clone().sub(f.target.p)
+  f.toggleLanding()
+  fly(f,1/120)
+  assert.ok(before.distanceTo(f.p.clone().sub(f.target.p))<1e-6)
+  fly(f,18)
+  assert.equal(f.landing,null)
+  assert.equal(f.escort,9)
+})
+
 test('planetshine follows angular area and phase independently of ship shadow',()=>{
   const f=new Flight(),light=new PlanetLight(),body=f.system.bodies[1]
   const axis=body.p.clone().normalize().negate()
