@@ -115,10 +115,12 @@ for(let i=0;i<190;i++){
   p.y+=.5*(rng()-.5)
   rocks.push({p,radius:.014+rng()**4*.155*(1.-t),seed:rng(),heat:1.-t*.8})
 }
-export const moons=[{r:1.36,d:34.25,t:.55},{r:.92,d:45.3,t:3.74},{r:.57,d:51.35,t:1.2}]
+export const moons=[{r:1.36,d:34.25,t:.55},{r:.92,d:46.8,t:3.74},{r:.57,d:51.35,t:1.2}]
+const moonX=new V(1,.28,0).normalize()
+const moonZ=moonX.clone().cross(new V(-.28,1,-.21)).normalize()
 export function moonPosition(m:typeof moons[number],time:number,to:V,center=giant){
   const a=m.t+time*.032*(24/m.d)**1.5
-  return to.set(m.d*Math.cos(a),.28*m.d*Math.cos(a)+.21*m.d*Math.sin(a),m.d*Math.sin(a)).add(center)
+  return to.copy(center).addScaledVector(moonX,m.d*Math.cos(a)).addScaledVector(moonZ,m.d*Math.sin(a))
 }
 const north=new V(0,1,0)
 const speeds=sites[0].map(site=>Math.sqrt(GRAVITY/site.p.length()**3))

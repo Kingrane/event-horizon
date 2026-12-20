@@ -73,6 +73,7 @@ void main(){
     color=mix(color,vec3(.92,.78,.57),smoothstep(.55,.88,front));
     color*=.41+.32*foam;
     color=mix(color,vec3(.43,.2,.08),.67*exp(-cyclone*cyclone*80.));
+    color*=moonLight(n,sunDir);
     float tilt=dot(axis,sunDir);
     float shadow=-lat/(abs(tilt)<.0001?.0001:tilt);
     float rad=length(n+sunDir*shadow);

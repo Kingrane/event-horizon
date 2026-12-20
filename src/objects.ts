@@ -14,9 +14,23 @@ void main(){
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`
 const ringProfile=`
+uniform vec4 moonDiscs[3];
+float moonLight(vec3 point,vec3 sun){
+  float light=1.;
+  for(int i=0;i<3;i++){
+    vec3 offset=moonDiscs[i].xyz-point;
+    float along=dot(offset,sun);
+    float radius=moonDiscs[i].w;
+    float width=.004+.012*max(0.,along);
+    if(along>0.)light*=.13+.87*smoothstep(radius-width,radius+width,length(offset-along*sun));
+  }
+  return light;
+}
 float ringDepth(float r,float width){
   float w=max(.001,width*.5);
   float mask=smoothstep(1.23,1.43,r)*(1.-smoothstep(2.07,2.25,r));
+  // The inner moon clears a lane at 34.25 / 20 planet radii.
+  mask*=smoothstep(.081-w,.09+w,abs(r-1.7125));
   mask*=smoothstep(.019-w,.019+w,abs(r-1.84))*smoothstep(.006-w,.006+w,abs(r-1.99));
   float coarse=noise3(vec3(r*34.,2.,3.));
   float fine=noise3(vec3(r*93.,1.,1.));
@@ -41,7 +55,7 @@ void main(){
   float facing=dot(localP,sunDir);
   if(facing<0.)c*=.065+.935*smoothstep(.96,1.03,length(localP-facing*sunDir));
   float lit=smoothstep(-.04,.04,incidence*dot(axis,sunDir));
-  gl_FragColor=vec4(c*mix(.19,.76,lit),opacity);
+  gl_FragColor=vec4(c*mix(.19,.76,lit)*moonLight(localP,sunDir),opacity);
 }`
 const axis=new V(-.25,1,-.32).normalize()
 
@@ -135,6 +149,7 @@ export class Objects {
   private stream:T.LineSegments
   private eos:T.Mesh<T.SphereGeometry,T.ShaderMaterial>[]
   private sable:T.Mesh<T.SphereGeometry,T.ShaderMaterial>
+  private moonDiscs=moons.map(()=>new T.Vector4())
   private satellites:T.Mesh[]=[]
   readonly relay=outpost()
   private refuge=outpost(true)
@@ -146,7 +161,7 @@ export class Objects {
     const surface=(p:T.Vector3,r:number,kind:number)=>{
       const sunDir=p.clone().negate().normalize()
       const m=new T.ShaderMaterial({vertexShader,fragmentShader:'uniform mat4 modelMatrix;\n'+noise+ringProfile+planet,
-        uniforms:{grain:{value:grain},kind:{value:kind},time:this.now,axis:{value:axis},sunDir:{value:sunDir}}})
+        uniforms:{grain:{value:grain},kind:{value:kind},moonDiscs:{value:this.moonDiscs},time:this.now,axis:{value:axis},sunDir:{value:sunDir}}})
       const g=new T.SphereGeometry(1,kind===2?40:112,kind===2?28:72)
       const mesh=new T.Mesh(g,m)
       mesh.position.copy(p);mesh.scale.setScalar(r)
@@ -156,7 +171,7 @@ export class Objects {
     const ring=new T.Mesh(new T.RingGeometry(1.22,2.27,224,12).rotateX(-Math.PI/2)
       .applyQuaternion(new T.Quaternion().setFromUnitVectors(new V(0,1,0),axis)),
       new T.ShaderMaterial({vertexShader,fragmentShader:noise+ringProfile+rings,transparent:true,side:T.DoubleSide,
-        depthWrite:true,uniforms:{grain:{value:grain},axis:{value:axis},sunDir:{value:giant.clone().negate().normalize()}}}))
+        depthWrite:true,uniforms:{grain:{value:grain},axis:{value:axis},moonDiscs:{value:this.moonDiscs},sunDir:{value:giant.clone().negate().normalize()}}}))
     gas.add(ring)
     this.satellites=moons.map(m=>surface(giant,m.r,2))
     this.relay.position.copy(station)
@@ -415,7 +430,12 @@ export class Objects {
     this.refuge.visible=eye.distanceToSquared(this.refuge.position)<55**2
     this.relay.rotation.z=-.22+time*.018
     this.now.value=time
-    this.satellites.forEach((mesh,i)=>moonPosition(moons[i],time,mesh.position,system.bodies[1].p))
+    if(world===0)this.satellites.forEach((mesh,i)=>{
+      const {p,radius}=system.bodies[1]
+      const pos=moonPosition(moons[i],time,mesh.position,p)
+      this.moonDiscs[i].set(pos.x-p.x,pos.y-p.y,pos.z-p.z,moons[i].r).divideScalar(radius)
+      ;(mesh.material as T.ShaderMaterial).uniforms.sunDir.value.copy(pos).normalize().negate()
+    })
     this.light.position.copy(eye).negate().normalize()
     this.relay.rotation.y=.27+Math.sin(time*.039)*.15
     this.light.color.setHex(world===0?0xffdca9:world===3?0xfff5e4:world===4?0xffdfba:0x98cfff)

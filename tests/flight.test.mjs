@@ -243,3 +243,12 @@ test('Eos carries its planets and all three scans can be reached in sequence',()
     }
   }
 })
+
+test('Lyra moons stay in the cleared lane or beyond the rings throughout their orbits',()=>{
+  const pos=giant.clone()
+  for(const moon of moons)for(let t=0;t<900;t+=3){
+    const r=moonPosition(moon,t,pos).distanceTo(giant)
+    assert.ok(Math.abs(r-moon.d)<1e-9)
+    assert.ok(Math.abs(r-34.25)+moon.r<.081*20 || r-moon.r>2.25*20)
+  }
+})
