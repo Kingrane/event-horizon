@@ -365,11 +365,16 @@ void main(){
   // extra radial samples nearly coincide. Retain the two disk faces.
   float local=1.-smoothstep(6.7,10.,length(eye));
   int layers=rEye<12. ? 3 : min(int(quality),rEye>18.?3:6);
-  if(local>.5 && abs(h0)<.09 && length(eye)>1.22) {
+  // Blend the near-field correction across the camera cone. Hard gates
+  // used to reveal a second, straight image of the disk in one frame.
+  local*=1.-smoothstep(.035,.09,abs(h0));
+  local*=smoothstep(1.22,1.65,rEye);
+  if(local>.001) {
     // At low altitude the first intersection can lie inside the photosphere.
     // Resolve nearby gas in physical space rather than stepping past the eye.
     float slope=dot(ray,pole);
     float depth=clamp(-dot(eye,pole)/(abs(slope)<.00001?.00001:slope),0.,3.);
+    local*=smoothstep(.001,.025,abs(slope));
     vec3 at=eye+ray*depth;
     float density=1.-smoothstep(.002,.021,abs(dot(at,pole))/length(eye));
     float opacity=local*density*(1.-smoothstep(1.7,3.,depth))*smoothstep(.00002,.002,depth);
@@ -400,13 +405,18 @@ void main(){
   }
   for(int order=-1;order<3;order++){
     float mid=crossPhi+PI*float(order);
-    if(mid+halfHeight<0. || mid-halfHeight>theta || mid>8.32 || transmission<.025) continue;
+    // Clip the integration interval, not individual samples. A grazing
+    // observer inside the slab should see only the remaining optical depth.
+    float span=halfHeight*(.26+.74*smoothstep(8.,22.,rEye));
+    float lo=max(mid-span,0.);
+    float hi=min(mid+span,min(theta,min(until,8.32)));
+    if(hi<=lo || transmission<.025) continue;
+    float coverage=(hi-lo)/(2.*span);
     int count=order<=0 ? layers : 2;
     for(int j=0;j<7;j++){
       if(j>=count) break;
-      float z=2.*(float(j)+.5)/float(count)-1.;
-      float phi=mid+halfHeight*z*(.26+.74*smoothstep(8.,22.,length(eye)));
-      if(phi<=0.||phi>=min(theta,8.32)) continue;
+      float phi=mix(lo,hi,(float(j)+.5)/float(count));
+      float z=(phi-mid)/span;
       float inv=inverseR(i,fx,phi);
       if(inv<.0666||inv>.95) continue;
       float r=1./inv;
@@ -419,7 +429,7 @@ void main(){
         vec3 outC=layer.rgb*layer.a+plunge.rgb*plunge.a*(1.-layer.a);
         layer=vec4(outA>.0005?outC/outA:vec3(0.),outA);
       }
-      float a=1.-pow(max(.0001,1.-layer.a),2.3/float(count));
+      float a=1.-pow(max(.0001,1.-layer.a),2.3*coverage/float(count));
       light+=layer.rgb*(transmission*a);
       transmission*=1.-a;
     }

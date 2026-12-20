@@ -26,8 +26,7 @@ void main(){
     float cell=ridges(p*38.+f*3.8+vec3(time*.09,-time*.07,time*.05));
     float micro=noise3(p*115.+cell*4.2+time*.22);
     float spots=fbm(p*9.2+2.6*f+vec3(time*.008,0.,0.));
-    float umbra=smoothstep(.16,.27,spots+.06*(cell-.5));
-    float penumbra=smoothstep(.24,.42,spots+.10*(cell-.5));
+    float umbra,penumbra;
     float flare=pow(max(0.,macro*cell),4.2)*smoothstep(.35,.72,spots);
     float granules=smoothstep(.22,.78,cell*.72+micro*.28);
     // Dark intergranular lanes and active regions drift with the star.
@@ -43,7 +42,14 @@ void main(){
     vec3 coolSpot=vec3(.095,.023,.009);
     vec3 photo=mix(vec3(.92,.28,.045),vec3(1.18,.78,.42),granules);
     vec3 chromo=vec3(1.35,.55,.16)*flare*2.2;
-    vec3 surface=mix(coolSpot,photo,mix(.14,1.,umbra)*(.52+.48*penumbra))+chromo;
+    // Narrow fibrils fan out along the margins of cooler magnetic islands.
+    float activity=exp(-abs(field-.33)*15.);
+    float fibrils=noise3(p*64.+vec3(flux,macro,spots)*7.+time*.07);
+    float faculae=activity*smoothstep(.34,.79,fibrils+.22*(cell-.5));
+    photo*=.79+.27*macro+.19*granules;
+    vec3 surface=mix(coolSpot,photo,mix(.06,1.,umbra)*(.38+.62*penumbra))+chromo;
+    surface+=vec3(1.44,.78,.31)*faculae*(.43+.64*fres);
+    surface*=.87+.13*smoothstep(.23,.71,flux);
     // Slight warm crimson chromospheric rim around the limb!
     surface+=vec3(.95,.22,.05)*pow(fres,3.2)*.48;
     surface+=vec3(1.,.62,.29)*exp(-abs(field-.34)*18.)*(.06+.42*fres);

@@ -254,7 +254,10 @@ export class Objects {
           float r=length(impact)/22.;
           vec3 dir=normalize(impact+vec3(1e-6));
           float stream=fbm(dir*5.+time*.016);
-          float turbulence=fbm(dir*32.+stream*2.+time*.046);
+          float bend=stream*2.+time*.046;
+          float turbulence=fbm(dir*32.+bend);
+          float plume=noise3(dir*84.+bend+stream*4.);
+          turbulence*=.62+.9*plume;
           float h=max(0.,r-1.);
           float a=(1.-smoothstep(1.25,1.56,r))*(1.15*exp(-h*65.)+.27*exp(-h*(16.-13.*stream)));
           gl_FragColor=vec4(vec3(2.4,1.03,.31),a*(.07+1.1*turbulence*turbulence));
@@ -281,17 +284,17 @@ export class Objects {
           vec3 n=normalize(vec3(cos(longitude),lat,sin(longitude)));
           vec3 tangent=normalize(cross(n,vec3(.18,1.,.55*sin(group))));
           float a=uv.x*3.141593;
-          float h=(.082+.009*thread)*(.76+.22*sin(group*15.+time*.17));
+          float h=(.096+.012*thread)*(.85+.28*sin(group*15.+time*.17));
           vec3 loc=n*(.985+h*sin(a))+tangent*h*cos(a);
-          loc+=normalize(loc-n*.985)*position.y*.008;
+          loc+=normalize(loc-n*.985)*position.y*.012;
           loc+=cross(n,tangent)*.012*sin(thread*2.+a*2.+time*.22);
           vec4 wp=modelMatrix*vec4(loc,1.);
           st=uv;
-          gain=.48+.45*sin(a*5.-time*.6+thread*.45);
+          gain=.59+.37*sin(a*5.-time*.6+thread*.45)+.3*pow(abs(cos(a)),6.);
           gl_Position=projectionMatrix*viewMatrix*wp;
         }`,
       fragmentShader:`varying vec2 st;varying float gain;
-        void main(){gl_FragColor=vec4(1.,.33,.059,gain*.32*(1.-abs(st.y*2.-1.)));}`
+        void main(){gl_FragColor=vec4(1.8,.51,.092,gain*.51*(1.-abs(st.y*2.-1.)));}`
     }))
     loops.frustumCulled=false
     this.eos[0].add(loops)
