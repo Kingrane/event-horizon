@@ -21,10 +21,12 @@ import space from './space.glsl?raw'
 import fractal from './fractal.glsl?raw'
 import quasarFrag from './quasar.glsl?raw'
 import binaryFrag from './binary.glsl?raw'
+import tesseractFrag from './tesseract4d.glsl?raw'
 import post from './post.glsl?raw'
 import { FRACTAL_WORLD_SCALE, FRACTAL_SHIP_SCALE, fractalSpawn, clampFractalCamera } from './fractal.ts'
 import { createQuasarNoiseTexture, createQuasarVolumeTexture, createQuasarMaterial, applyQuasarLighting, quasarSpawn } from './quasar.ts'
 import { createBinaryMaterial, binaryPositions, applyBinaryLighting, binarySpawn } from './binary.ts'
+import { createTesseractMaterial, applyTesseractLighting, TESSERACT_SHIP_SCALE } from './tesseract4d.ts'
 
 const V=T.Vector3, Q=T.Quaternion, M=T.MathUtils
 const vert=`varying vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
@@ -216,6 +218,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const quasarVol=createQuasarVolumeTexture()
   const quasarMat=createQuasarMaterial(noise,quasarFrag,grain,quasarTex,quasarVol,stars.texture)
   const binaryMat=createBinaryMaterial(noise,binaryFrag,grain,quasarTex,stars.texture)
+  const tesseractMat=createTesseractMaterial(tesseractFrag,stars.texture)
   const binA=new V(), binB=new V()
   const reveal=pass(`
     varying vec2 uv0;
@@ -349,13 +352,14 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     animate(time,f.engine,f.boost)
     const u=skyMat.uniforms
     const eye=u.eye.value as T.Vector3
-    worldEye.copy(f.p).addScaledVector(cam.position,f.world===4?FRACTAL_SHIP_SCALE:f.world?.00018:SHIP_UNIT)
+    worldEye.copy(f.p).addScaledVector(cam.position,f.world===4?FRACTAL_SHIP_SCALE:f.world===7?TESSERACT_SHIP_SCALE:f.world?.00018:SHIP_UNIT)
     if(f.world===4&&!t)clampFractalCamera(f.p,worldEye,worldEye)
     eye.copy(worldEye).multiplyScalar(f.world===0?1/MASS:1)
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
-    const phase=leaving?(toWhite?3:toFractal?4:toQuasar?5:toBinary?6:2):(leavingWhite||leavingFractal||leavingQuasar||leavingBinary)?0:f.world
+    const leavingTesseract=!!t&&f.world===7
+    const phase=leaving?(toWhite?3:toFractal?4:toQuasar?5:toBinary?6:2):leavingTesseract?f.dest:(leavingWhite||leavingFractal||leavingQuasar||leavingBinary)?0:f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -460,6 +464,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }else if(phase===6){
       binaryPositions(time*(rig.reduced?.22:1),binA,binB)
       applyBinaryLighting(f.p,binA,binB,time,rig.reduced,sun,rim,bounce,ambient,scene)
+    }else if(phase===7){
+      applyTesseractLighting(f.p,f.w,time,rig.reduced,sun,rim,bounce,ambient,scene)
     }else{
       rim.color.setHex(0x89bbff)
       sun.position.copy(dir).multiplyScalar(24)
@@ -573,6 +579,26 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       geodesicScale.value=1
       objects.draw(gpu,cam,eye,6,f.clock,lens.angle,f.system)
       gpu.clearDepth()
+    }else if(phase===7){
+      const tu=tesseractMat.uniforms
+      tu.sky.value=stars.texture
+      tu.frame.value.copy(u.frame.value)
+      tu.plane.value.copy(u.plane.value)
+      tu.eye.value.copy(eye)
+      tu.uW.value=f.w
+      tu.time.value=time
+      tu.reduced.value=+rig.reduced
+      tu.uQuality.value=u.quality.value
+      tu.uCamNear.value=cam.near
+      tu.uCamFar.value=cam.far
+      tu.uPixels.value=main.height
+      gpu.setRenderTarget(main)
+      gpu.setClearColor(0x040507,1)
+      gpu.clear(true,true,false)
+      draw(main,tesseractMat)
+      // Preserve real gl_FragDepth so portals & Kepler occlude authentically behind laminated beams!
+      geodesicScale.value=1
+      objects.draw(gpu,cam,eye,7,f.clock,lens.angle,f.system)
     }else if(phase!==1){
       draw(main,skyMat)
       gpu.clearDepth()
@@ -645,6 +671,12 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       finalMat.uniforms.uBloomThr.value=.92
       finalMat.uniforms.uContrast.value=1.03
       finalMat.uniforms.uSat.value=.94
+    }else if(phase===7){
+      finalMat.uniforms.uExposure.value=.94
+      finalMat.uniforms.uBloom.value=.52
+      finalMat.uniforms.uBloomThr.value=.98
+      finalMat.uniforms.uContrast.value=1.05
+      finalMat.uniforms.uSat.value=.98
     }
     const adapt=ultra&&phase===0&&!t
     if(adapt){
@@ -683,7 +715,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     })
     for(const res of resources)res.dispose()
     for(const res of [quad.geometry,main,probe,meter,history,nextExposure,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
-      background,skyMat,fractalMat,quasarMat,quasarTex,quasarVol,binaryMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
+      background,skyMat,fractalMat,quasarMat,quasarTex,quasarVol,binaryMat,tesseractMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1,1][n])},get scale(){return scale}}
 }

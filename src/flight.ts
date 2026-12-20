@@ -4,6 +4,7 @@ import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, binaryExit, r
 import { fractalSpawn, fractalReturn } from './fractal.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
 import { binarySpawn, binaryReturn } from './binary.ts'
+import { tesseractSpawn, tesseractReturn, tesseractToQuasar, tesseractToWhite, tesseractToVesper } from './tesseract4d.ts'
 import { t } from './i18n.ts'
 import { SHIP_UNIT,MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
@@ -173,7 +174,7 @@ export class Flight {
     return siteLog(body)
   }
   toggleOrbit() {
-    if(this.transit||this.world===1||this.world===3||this.world===4) return
+    if(this.transit||this.world===1||this.world===3||this.world===4||this.world===7) return
     this.auto=false
     this.escort=-1
     this.orbit = !this.orbit
@@ -251,7 +252,7 @@ export class Flight {
     const spatial=this.world===0
     const capture=(d:number)=>1-M.smoothstep(d/this.radiusUnit,1.15,spatial?2.36:5)
     const accel=radial.clone().multiplyScalar(-this.gravity)
-    if(this.world===1){
+    if(this.world===1||this.world===7){
       const shift=key('KeyX')-key('KeyZ')
       this.w=clamp(this.w+shift*dt*.31,-1,1)
     }
@@ -293,7 +294,7 @@ export class Flight {
       if(brake) this.v.multiplyScalar(Math.exp(-dt*3.8))
     }
     // Velocity Verlet, including a second gravity evaluation at the end of the step.
-    const gravityAt=(d:number)=>this.world===1||this.world===4||this.auto?0:this.gm/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
+    const gravityAt=(d:number)=>this.world===1||this.world===4||this.world===7||this.auto?0:this.gm/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
     const maxSpeed=spatial?TRANSFER+5:this.world===5?42:this.world===6?30:this.world===4?13:16
     this.v.addScaledVector(accel,dt*.5).clampLength(0,maxSpeed)
     this.p.addScaledVector(this.v,dt)
@@ -327,11 +328,15 @@ export class Flight {
     const leaveFractal=this.world===4&&this.p.distanceTo(fractalReturn)<1.95
     const leaveQuasar=this.world===5&&this.p.distanceTo(quasarReturn)<2.2
     const leaveBinary=this.world===6&&this.p.distanceTo(binaryReturn)<2.2
-    if(enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterBinary||leaveWhite||leaveFractal||leaveQuasar||leaveBinary) {
+    const tessToBH=this.world===7&&this.p.distanceTo(tesseractReturn)<2.4
+    const tessToQuasar=this.world===7&&this.p.distanceTo(tesseractToQuasar)<2.4
+    const tessToWhite=this.world===7&&this.p.distanceTo(tesseractToWhite)<2.4
+    const tessToVesper=this.world===7&&this.p.distanceTo(tesseractToVesper)<2.4
+    if(enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterBinary||leaveWhite||leaveFractal||leaveQuasar||leaveBinary||tessToBH||tessToQuasar||tessToWhite||tessToVesper) {
       this.tracking=false
       this.cruising=false;this.escort=-1
       this.entry.copy(this.rot)
-      this.dest=enterBH?1:enterVesper?2:enterWhite?3:enterFractal?4:enterQuasar?5:enterBinary?6:0
+      this.dest=enterBH?1:enterVesper||tessToVesper?2:enterWhite||tessToWhite?3:enterFractal?4:enterQuasar||tessToQuasar?5:enterBinary?6:0
       this.transit=.001
       this.orbit=false
       this.auto=false
@@ -373,6 +378,11 @@ export class Flight {
       this.p.copy(binarySpawn)
       this.v.set(0,0,0)
       const aimDir=new V(0,2,0).sub(this.p).normalize()
+      this.rot.setFromUnitVectors(forward,aimDir)
+    }else if(this.world===7){
+      this.p.copy(tesseractSpawn)
+      this.v.set(0,0,0)
+      const aimDir=new V(0,0,1).normalize()
       this.rot.setFromUnitVectors(forward,aimDir)
     }else{
       this.p.set(0,0,24)

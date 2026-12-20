@@ -5,6 +5,7 @@ import {getLang} from './i18n.ts'
 import {fractalReturn,fractalCore,fractalEcho,resolveFractalContact} from './fractal.ts'
 import {quasarReturn,quasarCoreTarget,quasarJetNorth,quasarTorusRim} from './quasar.ts'
 import {binaryReturn,binaryCenter,binaryBridge,binaryOuter} from './binary.ts'
+import {tesseractReturn,tesseractToQuasar,tesseractToWhite,tesseractToVesper,tesseractCore} from './tesseract4d.ts'
 
 export type Site={
   id:string; name:string; nameEn:string; log:string; logEn:string; p:V; radius:number; stop:number; w:number
@@ -138,6 +139,23 @@ export const sites:Site[][]=[
   site('binaryOuter','Циркумбинарный диск  ·  Край','Circumbinary disc  ·  Rim',binaryOuter,0,14,
     'Внутренняя полость очищена приливным моментом пары, а рукава закручены гравитационной волной m = 2.',
     'The inner cavity is cleared by the binary torque while m = 2 spiral arms sweep outward.')
+ ],
+ [
+  site('tessReturn','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',tesseractReturn,0,0,
+    'Обратная петля из 4D-тессеракта к горизонту событий первой системы.',
+    'A fold from the 4D Tesseract back to the primary system event horizon.'),
+  site('tessQuasar','Портал  ·  Квазар','Portal  ·  Quasar',tesseractToQuasar,0,0,
+    'Переход к сверхмассивному квазару с релятивистскими джетами и пылевым тором.',
+    'Aperture leading straight to the supermassive quasar and dusty torus.'),
+  site('tessWhite','Портал  ·  Белая дыра','Portal  ·  White hole',tesseractToWhite,0,0,
+    'Переход в инверсию времени с отталкивающим белым горизонтом.',
+    'Aperture opening onto the time-inverted white horizon.'),
+  site('tessVesper','Портал  ·  Веспер','Portal  ·  Vesper',tesseractToVesper,0,0,
+    'Переход к пульсару Веспер и спасательному маяку Orpheus.',
+    'Aperture leading to pulsar Vesper and the Orpheus rescue beacon.'),
+  site('tessCore','Глубь решётки  ·  Узел','Lattice depth  ·  Node',tesseractCore,0,8,
+    'Монументальное перекрестье слоистой временной материи.',
+    'Deep intersection of ordered laminated temporal beams.')
  ]
 ]
 export function random(seed:number){

@@ -7,6 +7,7 @@ import { createRenderer } from './renderer.ts'
 import { Sound } from './audio.ts'
 import { MASS,LIGHT_SPEED,BOOST,METRES_PER_UNIT } from './scale.ts'
 import { t, getLang, toggleLang, onLang } from './i18n.ts'
+import { tesseractSpawn } from './tesseract4d.ts'
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
 const canvas=el<HTMLCanvasElement>('flight'), panel=el<HTMLDialogElement>('panel'), guidePanel=el<HTMLDialogElement>('guidePanel')
@@ -163,6 +164,8 @@ async function start(){
       ?t('Фрактальный чертог, координата '+f.p.length().toFixed(1),'Fractal vault, coordinate '+f.p.length().toFixed(1))
       :f.world===5
       ?t('Квазар, дистанция '+f.p.length().toFixed(1)+' Rₛ','Quasar, distance '+f.p.length().toFixed(1)+' Rₛ')
+      :f.world===7
+      ?t('Тессеракт 4D (тест), W '+f.w.toFixed(2),'Tesseract 4D (test), W '+f.w.toFixed(2))
       :t('Двойная система, дистанция '+f.p.length().toFixed(1),'Binary pair, distance '+f.p.length().toFixed(1))
     el('routeNow').textContent=status
   }
@@ -256,6 +259,20 @@ async function start(){
     if(!muted&&!sound.context&&['KeyB','KeyW','ShiftLeft','ShiftRight','KeyA','KeyD','KeyN','KeyJ','KeyR'].includes(e.code))toggleSound()
     if(e.code==='KeyG')view.diagnostics.toggle()
     if(e.code==='F9'){e.preventDefault();view.diagnostics.toggleQuick()}
+    if(e.code==='F8'){
+      e.preventDefault()
+      if(flight.transit)return
+      flight.auto=false;flight.orbit=false;flight.tracking=false;flight.cruising=false;flight.escort=-1;flight.v.set(0,0,0)
+      if(flight.world===7){
+        flight.world=0;flight.selected=-1;flight.p.set(0,0,9.5*MASS);flight.rot.identity()
+        report(t('Выход из тестового Тессеракта 4D.','Exited Tesseract 4D test dimension.'))
+      }else{
+        flight.world=7;flight.selected=0;flight.p.copy(tesseractSpawn)
+        flight.rot.setFromUnitVectors(forward,new Vector3(0,0,1))
+        report(t('Тессеракт 4D (тест). Z/X — ось W, N/J — порталы (BH, Квазар, Белая дыра, Веспер), F8 — возврат.','Tesseract 4D (test). Z/X — W axis, N/J — portals (BH, Quasar, White Hole, Vesper), F8 — return.'))
+      }
+      rig.change(0);rig.follow.copy(flight.rot)
+    }
     if(e.code==='KeyV')setView(bhView===1?2:1)
     if(e.code==='KeyM')toggleSound()
     if(e.code==='KeyF')fullscreen()
@@ -359,6 +376,7 @@ async function start(){
       if(f.world===4)report(t('Фрактал · Чертог. Стены и своды физически твёрдые — исследуй галереи. Выход: «Обратный разлом» (N → J).','Fractal · Vault. Every arch and pillar is solid — explore the galleries. Exit: “Return fold” (N → J).'))
       if(f.world===5)report(t('Квазар. Сверхмассивное ядро с релятивистскими джетами и пылевым тором. Выход: «Обратный разлом» (N → J).','Quasar. Supermassive core with relativistic jets and a dusty torus. Exit: “Return fold” (N → J).'))
       if(f.world===6)report(t('Двойная система. Совместное линзирование двух чёрных дыр, приливный мост и общий диск. Выход: «Обратный разлом» (N → J).','Binary pair. Joint lensing of two orbiting black holes, tidal bridge and circumbinary disc. Exit: “Return fold” (N → J).'))
+      if(f.world===7)report(t('Тессеракт 4D (тест). Z/X — ось W, N/J — порталы, F8 — возврат.','Tesseract 4D (test). Z/X — W axis, N/J — portals, F8 — return.'))
     }
     const body=f.target
     const dist=body?f.p.distanceTo(body.p):0
@@ -378,11 +396,11 @@ async function start(){
     el('speed').textContent=(f.v.length()/LIGHT_SPEED).toFixed(3)
     el('range').textContent=(f.world===1||f.world===4?dist:f.p.length()/f.radiusUnit).toFixed(2)
     if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1||f.world===4?'hidden':'visible'
-    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':f.world===4?'#f7c488':f.world===5?'#9ee4ff':f.world===6?'#f0e4d0':''
+    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':f.world===4?'#f7c488':f.world===5?'#9ee4ff':f.world===6?'#f0e4d0':f.world===7?'#e8cca0':''
     el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
     el('throttle').style.width=2+Math.min(1,f.v.length()/BOOST)*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(Math.abs(f.gravity))*.5)*98+'%'
-    el('assist').textContent=landing?(landing.rising?t('Взлёт','Ascent'):landing.progress===1?t('На поверхности','Landed'):t('Снижение','Descent')):f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.world===6?t('Двойная','Binary'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
+    el('assist').textContent=landing?(landing.rising?t('Взлёт','Ascent'):landing.progress===1?t('На поверхности','Landed'):t('Снижение','Descent')):f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.world===6?t('Двойная','Binary'):f.world===7?t('Тессеракт','Tesseract'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')
