@@ -79,6 +79,17 @@ float filigree(vec3 pos,float r,float t,float footprint,float height){
   }
   return field;
 }
+// Height in simulation units. Follow the same differential rotation as
+// the fine filaments so relief drifts with the plasma on either face.
+float crestHeight(vec3 p){
+  float t=time*uSpeed;
+  float r=max(1.,length(p));
+  float a=atan(p.z,p.x)-.005*t-sin(t*.084)*(.074/pow(max(r,3.),1.5)-.005)/.084;
+  vec2 flow=vec2(cos(a),sin(a))*r*rs;
+  float swell=detail(vec3(flow*.095,r*rs*.25+t*.022));
+  float fold=noise3(vec3(flow*.38,r*rs*.87+2.6*swell));
+  return .11+.84*smoothstep(.22,.83,swell+.28*(fold-.5));
+}
 // Coordinate along a conical layer, with turbulence dragged in a Keplerian shear.
 vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   float tt=time*uSpeed;
@@ -348,7 +359,22 @@ void main(){
     float density=1.-smoothstep(.002,.021,abs(dot(at,pole))/length(eye));
     float opacity=local*density*(1.-smoothstep(1.7,3.,depth))*smoothstep(.00002,.002,depth);
     if(opacity>.01&&length(at)>1.15&&atan(length(cross(at,origin)),dot(at,origin))+depth*.0001<until){
+      // Two bounded corrections to the local ray hit. Fade at grazing
+      // angles and as the observer enters the layer to avoid a flipped hit.
+      float relief=smoothstep(.045,.31,abs(slope))*smoothstep(.015,.048,abs(dot(eye,pole)));
+      relief*=smoothstep(2.8,3.3,length(at))*(1.-smoothstep(5.8,7.,length(at)));
+      float shade=1.;
+      if(relief>.001){
+        float scale=relief/(rs*max(.1,abs(slope)));
+        float height=crestHeight(at);
+        height=mix(height,crestHeight(at-ray*scale*height),.65);
+        at-=ray*scale*height;
+        vec3 inward=normalize(pole*dot(pole,at)-at);
+        float rise=crestHeight(at+inward*(.85/rs))-height;
+        shade=mix(1.,.51+1.12*smoothstep(-.31,.32,-rise),relief);
+      }
       vec4 front=plasma(at,length(at),0.,px*depth);
+      front.rgb*=shade;
       vec4 plunge=plungingStream(at,length(at),0.);
       float fa=clamp(front.a+plunge.a*(1.-front.a),0.,1.);
       vec3 fc=front.rgb*front.a+plunge.rgb*plunge.a*(1.-front.a);
