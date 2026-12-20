@@ -256,7 +256,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       float exposure=mix(old,target,max(adaptation,resetMeter));
       gl_FragColor=vec4(.5*exposure,0.,0.,1.);
     }`,{frameLight:bloom[5].texture,previous:null,elapsed:0,resetMeter:1})
-  const finalMat=pass(post,{metered:null,uUltra:0,hdr:main.texture,pixel:new T.Vector2(),
+  const finalMat=pass(post,{metered:null,uUltra:0,uHalation:0,hdr:main.texture,pixel:new T.Vector2(),
     uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,uMotion:0,uDiffract:.45,
     ...Object.fromEntries(bloom.map((v,i)=>['b'+i,v.texture]))})
   function applyView(){
@@ -628,6 +628,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       draw(level,blurMat)
       prev=level
     }
+    finalMat.uniforms.uHalation.value=phase===0&&!t?(1-M.smoothstep(unit,14,24))*M.smoothstep(unit,1.15,2.4):0
     finalMat.uniforms.uMotion.value=rig.reduced?0:M.clamp(f.boost*.85,0,1)
     finalMat.uniforms.uDiffract.value=phase===5?.65:phase===6?.55:phase===0?.38:.28
     if(phase===5){

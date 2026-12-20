@@ -91,6 +91,14 @@ float crestHeight(vec3 p){
   return .11+.84*smoothstep(.22,.83,swell+.28*(fold-.5));
 }
 // Coordinate along a conical layer, with turbulence dragged in a Keplerian shear.
+// Slow, radially sheared overdensities shared by both disk looks. Use the
+// advected unit circle so crossing the azimuth seam cannot pop the pattern.
+float streamGain(vec2 d,float fil,float eddy,float knots,float footprint){
+  float lane=noise3(vec3(d*2.7+vec2(eddy,knots)*.74,fil*3.1+eddy*.5));
+  float breakup=.70*(lane-.5)+.46*(knots-.5)+.32*(eddy-.5);
+  float gain=smoothstep(-.28,.28,breakup);
+  return mix(.61+.75*gain,1.,smoothstep(.055,.32,footprint));
+}
 vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   float tt=time*uSpeed;
   vec3 v=normalize(pos);
@@ -163,6 +171,7 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   radiance+=vec3(1.65,.42,.045)*boundary*ragged*edge*smoothstep(.38,.60,eddy);
   radiance+=skin*edge*heat*mix(vec3(2.7,2.1,1.36),vec3(3.9,.97,.14),ragged);
   radiance+=vec3(.34,.21,.115)*heat*edge*(.35+.65*curl)*(1.-ragged);
+  radiance*=streamGain(d,fil,eddy,knots,grainSize);
   radiance+=vec3(1.31,.375,.047)*ridge*ragged*max(.0,eddy-.45)*2.1;
   radiance*=uGlow;
   float lum=dot(radiance,vec3(.299,.587,.114));
@@ -242,6 +251,7 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   // Glowing orange rims where dark clouds meet the hot flow.
   float rim=exp(-pow(abs(cval-.47)/.075,2.));
   radiance+=vec3(1.,.54,.22)*rim*edge*(.35+.65*smoothstep(.3,.7,eddy))*uHot*.36;
+  radiance*=streamGain(d,fil,eddy,warpB,grainSize);
   // Sparse hot orange veins between the clumps.
   float nv=noise3(vec3(d*3.5,fil*12.+tt*.05));
   float vein=pow(max(0.,1.-abs(nv-.5)*8.5),7.);

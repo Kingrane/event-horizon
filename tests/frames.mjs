@@ -58,6 +58,11 @@ try {
         f.escort=1
         f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),dir)
       }
+      if(name==='supernova'){
+        f.world=1;f.selected=5;f.p.copy(f.target.p);f.step(1/120,new Set())
+        f.transit=f.crossing;f.step(1/120,new Set())
+        if(f.world!==6)throw Error('Supernova entrance failed')
+      }
       if(name.startsWith('quasar')){
         f.world=1;f.selected=4;f.p.copy(f.target.p);f.step(1/120,new Set())
         f.transit=f.crossing;f.step(1/120,new Set())

@@ -3,7 +3,7 @@ uniform sampler2D hdr, b0, b1, b2, b3, b4, b5;
 uniform vec2 pixel;
 uniform float uExposure, uBloom, uBloomThr, uContrast, uSat, uGamma;
 uniform sampler2D metered;
-uniform float uUltra;
+uniform float uUltra,uHalation;
 uniform float uMotion, uDiffract;
 float L(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 src(vec2 p){return texture2D(hdr,p).rgb;}
@@ -69,13 +69,18 @@ void main() {
   float lum=L(c);
 
   // Physically weighted multi-octave bloom: bright cores get crisp halation without washing blacks.
+  vec3 broad=texture2D(b4,p).rgb*.118+texture2D(b5,p).rgb*.135;
   vec3 glow=texture2D(b0,p).rgb*.055+texture2D(b1,p).rgb*.070+
     texture2D(b2,p).rgb*.088+texture2D(b3,p).rgb*.105+
-    texture2D(b4,p).rgb*.118+texture2D(b5,p).rgb*.135;
+    broad;
   float glowLum=L(glow);
   float gate=uBloomThr<=0.001?1.:smoothstep(uBloomThr-.08,uBloomThr+.75,max(lum,glowLum*1.35));
   // Limit the broad veil in shadows, preserve short-range halation.
   glow*=uBloom*gate*adaptation*mix(1.,.58+.32*smoothstep(.005,.24,glowLum),uUltra);
+  // Scatter the bright disk into nearby dark pixels. Reject faint starlight
+  // and avoid increasing the peak of the already white photon ring.
+  float scatter=smoothstep(.018,.19,L(broad))*(1.-smoothstep(.06,.68,lum));
+  c+=broad*(.135*uHalation*scatter*adaptation);
   c+=glow*.155+microDiffraction(p);
 
   // Gentle lens vignette keeping shadows deep & neutral.
