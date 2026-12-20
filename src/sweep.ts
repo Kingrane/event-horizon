@@ -124,7 +124,7 @@ export class History {
     const p=new V(),q=new T.Quaternion(),direction=new V()
     let j=0
     for(let i=0;i<samples;i++){
-      const t=list.at(-1)!.t*i/(samples-1)
+      const t=f.recordTime(2*i/(samples-1)-1)
       while(j<list.length-2&&list[j+1].t<t)j++
       const a=list[j],b=list[j+1]??a
       const mix=(t-a.t)/Math.max(.00001,b.t-a.t)

@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight, mu, start, forward} from '../src/flight.ts'
 import {MASS} from '../src/scale.ts'
-import {rocks, resolveContacts, giant, moons, moonPosition, whiteExit, returnGate, WHITE_W} from '../src/system.ts'
+import {rocks, resolveContacts, giant, moons, moonPosition, whiteExit, returnGate, WHITE_W, fractalExit, FRACTAL_W} from '../src/system.ts'
+import {fractalReturn} from '../src/fractal.ts'
 import {Lens, criticalImpact} from '../src/lens.ts'
 function fly(f, seconds, ...buttons) {
   const keys=new Set(buttons)
@@ -182,4 +183,21 @@ test('white hole aperture unlocks at negative W, repels ships, and returns to wo
   assert.equal(f.world,0)
   assert.equal(f.p.z,start)
   assert.ok(f.discoveries.has('relic'))
+})
+test('fractal gate requires positive time and resets the recording on return',()=>{
+  const f=new Flight()
+  f.world=1; f.selected=3; f.p.copy(fractalExit); f.v.setScalar(0)
+  fly(f,.4)
+  assert.equal(f.transit,0)
+  fly(f,2,'KeyX')
+  assert.ok(f.w>=FRACTAL_W && f.dest===4)
+  fly(f,6)
+  assert.equal(f.world,4)
+  f.p.copy(fractalReturn); f.v.setScalar(0)
+  fly(f,6)
+  assert.equal(f.world,0)
+  assert.ok(f.tape[0].t>0)
+  assert.equal(f.recordTime(-1),f.tape[0].t)
+  assert.equal(f.recordTime(1),f.tape.at(-1).t)
+  assert.ok(f.recordTime(0)>=f.tape[0].t)
 })

@@ -50,6 +50,10 @@ export class Flight {
   escort=-1
   discoveries=new Set<string>()
   private pole = new V()
+  recordTime(w=this.w){
+    const first=this.tape[0].t,last=this.tape.at(-1)!.t
+    return first+(last-first)*M.clamp((1+w)*.5,0,1)
+  }
   get radiusUnit(){return this.world===0?MASS:1}
   get gm(){return this.world===0?mu:this.world===2?4:this.world===3?-5.5:0}
   get gravity(){
@@ -248,6 +252,8 @@ export class Flight {
     if(this.world===0){
       this.p.set(0,0,start)
       this.v.set(0,0,0)
+      this.sampleInterval=.10
+      this.trail=[this.p.clone()]
       this.tape=[{p:this.p.clone(),q:new Quaternion(),thrust:0,bank:0,t:this.clock}]
     }else if(this.world===1){
       this.p.set(0,0,0)

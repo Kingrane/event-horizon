@@ -239,7 +239,7 @@ export class Continuum {
     this.slice.value=f.w
     this.weave.value=unfold
     this.aperture.value=T.MathUtils.smoothstep(unfold,.65,1.)
-    const open=T.MathUtils.smoothstep(f.w,-.06,WHITE_W)
+    const open=1-T.MathUtils.smoothstep(f.w,WHITE_W,-.06)
     const fOpen=T.MathUtils.smoothstep(f.w,.06,FRACTAL_W)
     this.whiteOpen.value=open
     this.fractalOpen.value=fOpen

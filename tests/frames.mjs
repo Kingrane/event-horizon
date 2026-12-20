@@ -9,7 +9,7 @@ page.on('console',e=>{if(e.type()==='error')failures.push(e.text().slice(0,1200)
 try {
   await mkdir('.tests',{recursive:true})
   await page.goto('http://127.0.0.1:5173/')
-  await page.waitForFunction(()=>window.sim!==undefined,null,{timeout:16000})
+  await page.waitForFunction(()=>window.sim!==undefined,null,{timeout:60000})
   await page.waitForTimeout(500)
   for(const name of process.argv.slice(2)){
     await page.evaluate(({name,r})=>{

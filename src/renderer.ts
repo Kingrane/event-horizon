@@ -266,7 +266,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     if(previousRecording===f.tape&&Math.abs(previousSlice-f.w)<.003)return
     previousRecording=f.tape;previousSlice=f.w
     const frames=f.tape
-    const time=(.5+.5*f.w)*frames.at(-1)!.t
+    const time=f.recordTime()
     let j=0
     while(j<frames.length-2&&frames[j+1].t<time)j++
     const a=frames[j],b=frames[j+1]??a

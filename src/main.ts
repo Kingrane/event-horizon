@@ -1,4 +1,4 @@
-﻿import './style.css'
+import './style.css'
 import { MathUtils as M, Vector3 } from 'three'
 import { sites, siteName, siteLog, WHITE_W, FRACTAL_W } from './system.ts'
 import { Flight, forward, modes } from './flight.ts'
@@ -318,7 +318,7 @@ async function start(){
     const ready=body&&dist<=Math.max(3,body.stop*1.5)
     const wLocked=f.world===1&&f.selected===2&&f.w>WHITE_W
     const xLocked=f.world===1&&f.selected===3&&f.w<FRACTAL_W
-    const axis=f.world===1?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+((1-f.w)*.5*f.tape.at(-1)!.t).toFixed(1)+'s   Z / X   ·   '):''
+    const axis=f.world===1?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'s   Z / X   ·   '):''
     const hint=wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
     el('navReadout').textContent=body?siteName(body)+'  /  '+(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4?'':' Rₛ')+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
