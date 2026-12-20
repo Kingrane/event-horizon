@@ -6,8 +6,6 @@
 //   - Event Horizon palette: obsidian/carbon, smoked bronze, aged brass,
 //     brushed titanium-steel, champagne speculars & slate-cyan reflectors
 //   - 4D W-coordinate breathing (Z/X) gently shifting sheet depths & glow
-//   - Carved open cathedral bay around spawn & 4 real 3D portal alcoves
-//   - True gl_FragDepth output so Kepler and portals occlude behind beams
 //   - Linear HDR output (ACES/bloom/dither handled by src/post.glsl)
 // =============================================================
 
@@ -19,7 +17,6 @@ uniform mat3 frame;
 uniform vec2 plane;
 uniform vec3 eye;
 uniform float uScale, uW, time, reduced, uQuality, uCamNear, uCamFar, uPixels;
-uniform vec3 uPortals[4];
 
 #define MAX_STEPS 30
 #define LAYERS 9
@@ -120,22 +117,14 @@ bool boxIntersection(vec3 o, vec3 invD, vec3 size, out float tn, out float tf, o
   return tn < tf && tf > 0.0001;
 }
 
-// Keep central cathedral hall, axial sightline corridors & all 4 portal alcoves completely open!
 bool isCarvedCell(vec3 worldCell) {
   vec3 c = worldCell + 0.5;
   // Open grand cathedral hall around spawn (0.5, 0.5, 0.5) & Chase camera behind it!
   vec3 dS = abs(c - vec3(0.5, 0.5, 0.8));
   if (dS.x < 1.25 && dS.y < 1.25 && dS.z < 1.65) return true;
-  // Open central receding axial nave leading straight toward Return Portal (z = 2.5)
   if (abs(c.x - 0.5) < 0.75 && abs(c.y - 0.5) < 0.85 && c.z > -0.6 && c.z < 3.6) return true;
-  // Open cross-corridors from the cathedral toward Quasar (right), White Hole (left) & Vesper (up)
   if (abs(c.y - 0.5) < 0.75 && abs(c.z - 1.5) < 0.75 && c.x > -1.5 && c.x < 2.6) return true;
   if (abs(c.x - 0.5) < 0.75 && abs(c.z - 1.5) < 0.75 && c.y > 0.0 && c.y < 2.1) return true;
-  // Clear a crisp alcove around each portal so rotating rings never clip beams.
-  for (int i = 0; i < 4; i++) {
-    vec3 dp = abs(c - uPortals[i]);
-    if (max(max(dp.x, dp.y), dp.z) < 0.78) return true;
-  }
   return false;
 }
 
@@ -318,7 +307,6 @@ vec3 reflectionEnvironment(vec3 r) {
   return col;
 }
 
-// Evenly balanced warm amber-cream junction light (no blown-out hotspots near portals).
 vec3 junctionLight(vec3 p, vec3 n) {
   vec3 cell = floor(p);
   vec3 center = cell + 0.5;
@@ -334,26 +322,6 @@ vec3 junctionLight(vec3 p, vec3 n) {
   vec3 color = mix(vec3(1.22, 0.92, 0.58), vec3(0.72, 0.82, 0.92), smoothstep(0.76, 0.96, id));
   float fade = 1.0 - smoothstep(0.28, 0.62, dist);
   return color * diffuse * atten * intensity * fade * 2.45;
-}
-
-// Soft ambient glow spilled into the metallic canyon by the 4 dimensional portals!
-vec3 portalGlow(vec3 p, vec3 n) {
-  vec3 acc = vec3(0.0);
-  vec3 pCol[4];
-  pCol[0] = vec3(1.05, 0.72, 0.32); // Continuum return (gold)
-  pCol[1] = vec3(0.95, 0.62, 0.24); // Quasar (amber-gold)
-  pCol[2] = vec3(0.68, 0.88, 1.18); // White Hole (pearl-blue)
-  pCol[3] = vec3(0.32, 0.82, 1.15); // Vesper (cyan-blue)
-  for (int i = 0; i < 4; i++) {
-    vec3 d = uPortals[i] - p;
-    float d2 = dot(d, d);
-    if (d2 < 6.25) {
-      float invL = inversesqrt(max(0.01, d2));
-      float ndl = max(0.0, dot(n, d * invL));
-      acc += pCol[i] * (ndl * 0.85 + 0.15) / (1.0 + d2 * 2.8) * 0.68;
-    }
-  }
-  return acc;
 }
 
 vec3 shade(Hit h, vec3 worldP, vec3 worldRD, bool useShadow, float wWave) {
@@ -376,8 +344,7 @@ vec3 shade(Hit h, vec3 worldP, vec3 worldRD, bool useShadow, float wWave) {
   ambient *= 0.72 + 0.52 * zone;
 
   vec3 direct = vec3(1.0, 0.82, 0.60) * ndl * shadow * LIGHT_POWER;
-  vec3 local = junctionLight(worldP, n) + portalGlow(worldP, n);
-  vec3 col = albedo * (ambient + direct + local);
+  vec3 col = albedo * (ambient + direct + junctionLight(worldP,n));
 
   vec3 halfVector = normalize(lightDir + view);
   float nh = max(dot(n, halfVector), 0.0);
@@ -470,7 +437,6 @@ void main() {
     fogColor += vec3(.024,.03,.032) * smoothstep(.5,4.,hit.t);
     col = mix(col, fogColor, fog);
 
-    // Exact linear world-unit depth so portals & Kepler occlude properly behind beams!
     float tWorld = hit.t / max(1e-4, uScale);
     float zView = max(uCamNear, tWorld * max(0.001, dot(worldRay, camFwd)));
     float ndcZ = (uCamFar + uCamNear) / (uCamFar - uCamNear)

@@ -7,32 +7,16 @@ const V = T.Vector3
 // dwarfing Kepler so the cathedral feels truly astronomical.
 export const TESSERACT_SCALE = 0.0048
 export const TESSERACT_SHIP_SCALE = 0.72
-export const TESSERACT_PORTAL_RADIUS = 21.0
 export const TESSERACT_SHIP_RADIUS = 3.4
 
 const fromVoxel = (x: number, y: number, z: number) =>
   new V(x / TESSERACT_SCALE, y / TESSERACT_SCALE, z / TESSERACT_SCALE)
 
-// Open cathedral intersection positioned back slightly inside the carved bay
-// so all four monumental 3D portals frame Kepler cleanly on spawn!
 export const tesseractSpawn    = fromVoxel(0.5, 0.5, 0.08)
-
-// All 4 real 3D portals placed cleanly inside carved axial alcoves visible from the cathedral!
-export const tesseractReturn   = fromVoxel(0.5, 0.5, 2.5)   // -> World 1 (Continuum, straight ahead)
-export const tesseractToQuasar = fromVoxel(2.0, 0.5, 1.5)   // -> World 5 (Quasar, right-front bay)
-export const tesseractToWhite  = fromVoxel(-1.0, 0.5, 1.5)  // -> World 3 (White Hole, left-front bay)
-export const tesseractToVesper = fromVoxel(0.5, 1.5, 1.5)   // -> World 2 (Vesper Pulsar, upper bay)
 
 // Keep exact geometry constants synchronized with src/tesseract4d.glsl!
 const THICKNESS = 0.215
 const DEPTH_AMOUNT = 0.038
-
-const PORTAL_VOXELS: readonly [number, number, number][] = [
-  [0.5, 0.5, 2.5],
-  [2.0, 0.5, 1.5],
-  [-1.0, 0.5, 1.5],
-  [0.5, 1.5, 1.5]
-]
 
 const fract = (x: number) => x - Math.floor(x)
 
@@ -65,13 +49,6 @@ export function isTesseractCarvedCell(wx: number, wy: number, wz: number): boole
   if (Math.abs(cx - 0.5) < 0.75 && Math.abs(cy - 0.5) < 0.85 && cz > -0.6 && cz < 3.6) return true
   if (Math.abs(cy - 0.5) < 0.75 && Math.abs(cz - 1.5) < 0.75 && cx > -1.5 && cx < 2.6) return true
   if (Math.abs(cx - 0.5) < 0.75 && Math.abs(cz - 1.5) < 0.75 && cy > 0.0 && cy < 2.1) return true
-  for (let i = 0; i < 4; i++) {
-    const p = PORTAL_VOXELS[i]
-    const dx = Math.abs(cx - p[0])
-    const dy = Math.abs(cy - p[1])
-    const dz = Math.abs(cz - p[2])
-    if (Math.max(dx, dy, dz) < 0.78) return true
-  }
   return false
 }
 
@@ -243,10 +220,7 @@ export function createTesseractMaterial(
       uQuality: { value: 4 },
       uCamNear: { value: 0.04 },
       uCamFar: { value: 10000 },
-      uPixels: { value: 1080 },
-      uPortals: {
-        value: PORTAL_VOXELS.map(p => new V(p[0], p[1], p[2]))
-      }
+      uPixels: { value: 1080 }
     }
   })
 }

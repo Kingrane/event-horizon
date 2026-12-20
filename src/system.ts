@@ -1,4 +1,3 @@
-import {tesseractReturn,tesseractToQuasar,tesseractToWhite,tesseractToVesper} from './tesseract4d.ts'
 import { Vector3 as V } from 'three'
 
 import {GRAVITY,TRANSFER} from './scale.ts'
@@ -80,8 +79,8 @@ export const sites:Site[][]=[
     'Расширяющиеся газовые оболочки и ионизированные волокна взорвавшейся звезды. Проход открыт при любом W.',
     'Expanding ionized gas shells and shock filaments of a shattered star. Open at any W.',0),
   site('tessGate','Тессеракт  ·  Складка времени','Tesseract  ·  Time fold',tesseractExit,0,0,
-    'Внутри можно сдвигать слои времени. Центральная арка ведёт обратно к моменту входа.',
-    'Shift the time layers inside. The central arch leads back to your entry time.')
+    'Внутри можно сдвигать слои времени. J возвращает к моменту входа.',
+    'Shift the time layers inside. Press J to return to your entry time.')
  ],
  [
   site('ice','Nix  ·  Ледяная луна','Nix  ·  Ice moon',ice,2.23,6,
@@ -148,18 +147,6 @@ export const sites:Site[][]=[
     'A razor-thin translucent shock arc expands into deep space like the Veil Nebula.')
  ],
  [
-  site('tessReturn','Обратный разлом  ·  Континуум','Return fold  ·  Continuum',tesseractReturn,0,0,
-    'Обратная петля из 4D-тессеракта к сохранённому моменту W.',
-    'A fold from the 4D Tesseract back to the saved moment in the Continuum.'),
-  site('tessQuasar','Портал  ·  Квазар','Portal  ·  Quasar',tesseractToQuasar,0,0,
-    'Переход к сверхмассивному квазару с релятивистскими джетами и пылевым тором.',
-    'Aperture leading straight to the supermassive quasar and dusty torus.'),
-  site('tessWhite','Портал  ·  Белая дыра','Portal  ·  White hole',tesseractToWhite,0,0,
-    'Переход в инверсию времени с отталкивающим белым горизонтом.',
-    'Aperture opening onto the time-inverted white horizon.'),
-  site('tessVesper','Портал  ·  Веспер','Portal  ·  Vesper',tesseractToVesper,0,0,
-    'Переход к пульсару Веспер и спасательному маяку Orpheus.',
-    'Aperture leading to pulsar Vesper and the Orpheus rescue beacon.'),
  ]
 ]
 export function random(seed:number){

@@ -303,6 +303,7 @@ async function start(){
       tell(flight.stabilised?t('Стабилизатор включён','Stabilizer on'):t('Инерционный полёт','Inertial flight'))
     }
     if(e.code==='KeyT'){
+      if(flight.world===7){tell(t('J — возврат в Континуум','J returns to the Continuum'));return}
       flight.auto=false
       if(flight.world===1||flight.world===7){flight.selected=0}
       else flight.selected=-1
@@ -363,15 +364,15 @@ async function start(){
       if(f.world===3)report(t('Белая дыра · Выворот. Гравитация отталкивает. Выбери «Обратный разлом» (N → J), чтобы вернуться.','White hole · Inversion. Gravity repels here. Select “Return fold” (N → J) to go back.'))
       if(f.world===4)report(t('Фрактал · Чертог. Стены и своды физически твёрдые — исследуй галереи. Выход: «Обратный разлом» (N → J).','Fractal · Vault. Every arch and pillar is solid — explore the galleries. Exit: “Return fold” (N → J).'))
       if(f.world===5)report(t('Квазар. Сверхмассивное ядро с релятивистскими джетами и пылевым тором. Выход: «Обратный разлом» (N → J).','Quasar. Supermassive core with relativistic jets and a dusty torus. Exit: “Return fold” (N → J).'))
-      if(f.world===7)report(t('Тессеракт · Z / X сдвигают слои. J ведёт к сохранённому моменту. Tab — другие выходы.','Tesseract · Z / X shift the layers. J returns to your saved moment. Tab for other exits.'))
+      if(f.world===7)report(t('Z / X — сдвиг слоёв. J — возврат в Континуум.','Z / X shift the layers. J returns to the Continuum.'))
       if(f.world===6)report(t('Сверхновая. Расширяющиеся оболочки ионизированного газа, кольцо SN 1987A и компактный остаток. Выход: «Обратный разлом» (N → J).','Supernova remnant. Expanding ionized gas shells, SN 1987A ring and compact core. Exit: “Return fold” (N → J).'))
     }
     const body=f.target
-    const dist=body?f.p.distanceTo(body.p):0
+    const dist=body?f.p.distanceTo(body.p):f.world===7?f.p.length():0
     const ready=body&&dist<=Math.max(3,body.stop*1.5)
     const wLocked=f.world===1&&f.selected===2&&f.w>WHITE_W
     const xLocked=f.world===1&&f.selected===3&&f.w<FRACTAL_W
-    const axis=f.world===1||f.world===7?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'s   Z / X   ·   '):''
+    const axis=f.world===7?'W '+f.w.toFixed(2)+'   Z / X   ·   '+t('J — возврат','J return'):f.world===1?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'s   Z / X   ·   '):''
     const landing=f.landing
     const pilot=f.surface
     const metres=pilot?Math.round(pilot.clearance):landing?Math.max(0,Math.round((dist-body.radius)*METRES_PER_UNIT-14.5)):0
