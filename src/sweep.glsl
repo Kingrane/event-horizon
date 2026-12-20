@@ -43,6 +43,24 @@ void main(){
   vec2 offset=twist*rail+base;
   offset+=.78*displacement.xy+.47*pose.xz+displacement.z*vec2(sin(phase),.5);
   offset+=vec2(ev4.x-section.x, .34*slice*cos(phase))*.39;
+  // Carve a soft flight channel transverse to each bundle. Weight
+  // neighbours together, so no sheet reverses when we cross its axis.
+  vec2 gap=offset-cameraLocal.xy;
+  offset+=gap*2.0*exp(-.24*dot(gap,gap))*weave;
+  // Keep the entry sightline open. Horizontal and vertical bundles
+  // curve around opposite sides of the same approach, even at |W|=1.
+  if(layout4.x<1.5){
+    float side=sign(layout4.y);
+    float relief=1.-smoothstep(8.,17.,abs(offset.y+4.));
+    offset.x+=side*relief*max(0.,2.05-side*offset.x)*.94;
+  }else{
+    // Use the rest position of the profile, not the current point:
+    // neighbouring vertices must stay on the same side of the channel.
+    vec2 outward=normalize(layout4.yz);
+    float r=dot(offset,outward);
+    float spread=1.-smoothstep(10.,23.,abs(ev4.z+4.));
+    offset+=outward*spread*max(0.,2.95-r)*.93;
+  }
   vec3 p=axes*vec3(offset,ev4.z+pose.w);
   // The passing observer parts the section locally. Keep a hollow around
   // the aperture so a time slice cannot seal the route out of the volume.

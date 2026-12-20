@@ -27,24 +27,30 @@ void main(){
   float w=t*2.-1.-slice;
   float ridge=step(.93,tooth);
   float radius=2.35+.24*sin(t*9.+family)+.12*ridge+.08*path.w;
-  vec4 p=vec4(rim*vec2(1.3,1.)*radius,lip*(.184+.035*ridge),w*9.);
+  vec4 p=vec4(rim*vec2(1.3,1.)*radius,lip*(.184+.035*ridge),w*5.2);
   p.xy=rot(.28*pose.w+.15*path.z+.18*sin(4.*t+family))*p.xy;
-  p.xw=rot(.42*slice+.13*pose.z)*p.xw;
+  float lean=.42*slice+.13*pose.z;
+  p.xw=rot(lean)*p.xw;
+  // Pivot around the throat rather than translating the entire stack
+  // across the ship at the extremes of the time control.
+  p.x+=sin(lean)*w*4.45;
   p.zw=rot(1.18+.3*slice)*p.zw;
   p.xyz+=vec3(path.xy+.4*pose.xz,.54*path.z)+.42*relay.xyz;
   p.xy+=rim*lip*(.078+.12*ridge);
-  p.z-=.235*layer;
+  p.z-=.169*layer;
   // Fan out the boundary of the active section like the edge of a page.
   float selected=exp(-abs(w)*18.);
   p.xy+=rim*selected*(.13+.075*path.w);
   p.z+=.58*pose.x*dir.y;
   if(family<.5){
-    p.xyz+=vec3(.25,.33,-8.);
+    p.xyz+=vec3(.25,.33,-11.);
   }else if(family<1.5){
-    p.xyz=p.zxy+vec3(-12.,1.,-4.);
+    p.xyz=p.zxy+vec3(-15.,1.,-4.);
   }else{
-    p.xyz=p.yzx+vec3(3.,12.,-7.);
+    p.xyz=p.yzx+vec3(5.65,12.,-7.);
   }
+  vec3 delta=p.xyz-cameraPosition;
+  p.xyz+=delta*1.9*exp(-.19*dot(delta,delta))*weave;
   // Unfold the archive from the throat without crossing the camera.
   p.xyz+=(1.-weave)*normalize(p.xyz)*23.;
   surfacePoint=p.xyz;

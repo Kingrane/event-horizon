@@ -9,7 +9,7 @@ page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
 const results=[]
 try{
   await page.goto('http://127.0.0.1:5173/')
-  await page.waitForFunction(()=>window.sim!==undefined)
+  await page.waitForFunction(()=>window.sim!==undefined,null,{timeout:60000})
   await page.keyboard.press('g')
   const hardware=await page.evaluate(()=>{
     const gl=document.querySelector('canvas').getContext('webgl2')

@@ -9,7 +9,7 @@ page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
 const results=[]
 try{
   await page.goto('http://127.0.0.1:5173/')
-  await page.waitForFunction(()=>window.sim!==undefined)
+  await page.waitForFunction(()=>window.sim!==undefined,null,{timeout:60000})
   await page.keyboard.press('g')
   const hardware=await page.evaluate(()=>{
     const gl=document.querySelector('canvas').getContext('webgl2')
@@ -65,6 +65,29 @@ try{
   await page.keyboard.press('j')
   await page.waitForFunction(()=>sim.flight.world===2)
   await measure('pulsar',4000)
+  for(const [world,name,key] of [[3,'inversion','z'],[4,'vault','x']]){
+    // Fast-forward a real first crossing, then let normal input and RAF
+    // take us through both gates. Keep first-use compilation out of flight.
+    await page.evaluate(world=>{
+      sim.reset()
+      const f=sim.flight,b=new Set(['KeyB']),idle=new Set()
+      while(f.world===0 && f.clock<30) f.step(1/120,f.transit?idle:b)
+      if(f.world!==1)throw Error('Missing crossing')
+      f.selected=world-1
+    },world)
+    await page.keyboard.down(key)
+    await page.waitForFunction(()=>Math.abs(sim.flight.w)>.58)
+    await page.keyboard.up(key)
+    await page.keyboard.press('j')
+    await page.waitForFunction(w=>sim.flight.world===w,world)
+    await page.waitForTimeout(500)
+    await page.screenshot({path:'.tests/'+name+'.jpg',quality:94})
+    await page.keyboard.press('j')
+    await measure(name,3200)
+    await page.waitForFunction(()=>sim.flight.transit>0)
+    await measure(name+' return',4200)
+    await page.waitForFunction(()=>sim.flight.world===0)
+  }
   for(const [name,index] of [['station',0],['rings',1],['magma',2],['rocks',3],['sable',4]]){
     await page.evaluate(index=>{
       sim.reset()

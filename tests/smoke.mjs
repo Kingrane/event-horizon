@@ -9,7 +9,7 @@ const errors=[]
 page.on('pageerror',e=>errors.push(String(e)))
 page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
 await page.goto('http://127.0.0.1:5173/')
-await page.waitForFunction(()=>window.sim!==undefined)
+await page.waitForFunction(()=>window.sim!==undefined,null,{timeout:60000})
 await page.waitForTimeout(800)
 const press=key=>page.keyboard.press(key)
 const wait=ms=>page.waitForTimeout(ms)

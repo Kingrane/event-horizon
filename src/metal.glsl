@@ -27,11 +27,11 @@ void main(){
   float gutter=line(abs(y)-.38,.035);
   float heat=trace.x;
   vec3 graphite=mix(vec3(.021,.024,.029),vec3(.39,.425,.431),clamp(alloy.x*.92,0.,1.));
-  vec3 metal=mix(graphite,vec3(.19,.132,.075),smoothstep(.42,.91,seed));
+  vec3 metal=mix(graphite,vec3(.185,.146,.095),smoothstep(.42,.91,seed));
   metal*=.58+.35*streak+.16*brush+.18*step(.48,band);
   vec3 key=normalize(vec3(-.69,.55,-.25));
   float lightMask=.13+.87*smoothstep(-.55,.61,sin(.67*p.x+.71*p.y-.37*p.z+slice*.9)+.43*sin(p.y*2.+p.z*1.5));
-  float keyLight=.074+1.74*max(0.,dot(n,key))*lightMask;
+  float keyLight=.115+1.92*max(0.,dot(n,key))*lightMask;
   vec3 color=metal*keyLight;
   float fres=pow(max(0.,1.-abs(dot(n,view))),4.);
   vec3 env=vec3(.51,.68,.85)*smoothstep(.67,1.,reflected.y)*.45;

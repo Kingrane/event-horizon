@@ -31,6 +31,11 @@ try {
         else{
           f.transit=f.crossing;f.step(1/120,new Set())
           f.w=scalar-1
+          if(name.startsWith('walk'))f.p.set(0,0,-5)
+          if(name.startsWith('wing')){
+            f.p.set(1,-.5,-3)
+            f.rot.setFromAxisAngle(f.v.clone().set(0,1,0),.75)
+          }
           if(name.startsWith('out')){
             f.p.copy(f.target.p);f.step(1/120,new Set());f.transit=scalar
           }
@@ -41,7 +46,7 @@ try {
       v.follow.copy(f.rot)
     },{name,r:MASS})
     await page.keyboard.press('h')
-    await page.waitForTimeout(540)
+    await page.waitForTimeout(940)
     await page.screenshot({path:'.tests/'+name+'.jpg',quality:94})
     if(failures.length)throw Error(failures[0])
   }
