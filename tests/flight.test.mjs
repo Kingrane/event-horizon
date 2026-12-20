@@ -201,3 +201,22 @@ test('fractal gate requires positive time and resets the recording on return',()
   assert.equal(f.recordTime(1),f.tape.at(-1).t)
   assert.ok(f.recordTime(0)>=f.tape[0].t)
 })
+test('sweep resamples a late recording with attitude, engine and station parallax',async()=>{
+  const {History}=await import('../src/sweep.ts')
+  const h=new History(),f=new Flight()
+  f.clock=800
+  f.tape[0].t=800
+  fly(f,3,'KeyW','KeyQ')
+  fly(f,1,'KeyS')
+  const last=f.tape.at(-1)
+  h.capture(f)
+  const data=h.texture.image.data
+  assert.ok(data.every(Number.isFinite))
+  assert.equal(data[3],0)
+  assert.ok(data[4*256+3]>.9)
+  assert.ok(Math.abs(data[4*511+3]-last.thrust)<1e-5)
+  const direction=f.p.clone().set(0,1,0).applyQuaternion(last.q)
+  assert.ok(direction.distanceTo(f.p.clone().fromArray(data,4*1023))<1e-5)
+  assert.notDeepEqual(data.slice(4096,4099),data.slice(-4,-1))
+  h.texture.dispose()
+})

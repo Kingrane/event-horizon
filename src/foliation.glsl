@@ -1,0 +1,56 @@
+// Each lamina is one instant of the same swept perimeter. Adjacent
+// instants share a boundary parameter but rotate through different planes.
+uniform sampler2D historyMap;
+uniform float slice,weave;
+varying vec3 surfacePoint,facet,trace;
+varying vec4 alloy;
+varying vec2 uvRail;
+mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+vec4 readState(float t,int row){
+  float k=clamp(t,0.,1.)*510.999;
+  ivec2 ij=ivec2(int(k),row);
+  return mix(texelFetch(historyMap,ij,0),texelFetch(historyMap,ij+ivec2(1,0),0),fract(k));
+}
+void main(){
+  float id=float(gl_InstanceID);
+  float family=floor(id/128.);
+  float layer=mod(id,128.);
+  float t=layer/127.;
+  float tooth=fract(layer*.381966);
+  float lip=uv.y-.5;
+  float a=uv.x*6.2831853;
+  vec4 path=readState(t,0),pose=readState(t,1),relay=readState(t,2);
+  vec2 dir=vec2(cos(a),sin(a));
+  // Rounded superellipse. The support radius stays finite at the axes.
+  vec2 d2=dir*dir;
+  vec2 rim=dir*pow(dot(d2*d2,d2*d2),-.125);
+  float w=t*2.-1.-slice;
+  float ridge=step(.93,tooth);
+  float radius=2.35+.24*sin(t*9.+family)+.12*ridge+.08*path.w;
+  vec4 p=vec4(rim*vec2(1.3,1.)*radius,lip*(.184+.035*ridge),w*9.);
+  p.xy=rot(.28*pose.w+.15*path.z+.18*sin(4.*t+family))*p.xy;
+  p.xw=rot(.42*slice+.13*pose.z)*p.xw;
+  p.zw=rot(1.18+.3*slice)*p.zw;
+  p.xyz+=vec3(path.xy+.4*pose.xz,.54*path.z)+.42*relay.xyz;
+  p.xy+=rim*lip*(.078+.12*ridge);
+  p.z-=.235*layer;
+  // Fan out the boundary of the active section like the edge of a page.
+  float selected=exp(-abs(w)*18.);
+  p.xy+=rim*selected*(.13+.075*path.w);
+  p.z+=.58*pose.x*dir.y;
+  if(family<.5){
+    p.xyz+=vec3(.25,.33,-8.);
+  }else if(family<1.5){
+    p.xyz=p.zxy+vec3(-12.,1.,-4.);
+  }else{
+    p.xyz=p.yzx+vec3(3.,12.,-7.);
+  }
+  // Unfold the archive from the throat without crossing the camera.
+  p.xyz+=(1.-weave)*normalize(p.xyz)*23.;
+  surfacePoint=p.xyz;
+  facet=family<.5?vec3(-dir,0.):family<1.5?vec3(0.,-dir):vec3(-dir.y,0.,-dir.x);
+  trace=vec3(path.w,t,pose.w);
+  alloy=vec4(.62+.36*ridge,tooth,.24+.25*family,4.);
+  uvRail=vec2(a*3.7,lip);
+  gl_Position=projectionMatrix*viewMatrix*vec4(p.xyz,1.);
+}

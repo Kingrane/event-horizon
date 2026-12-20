@@ -19,30 +19,31 @@ void main(){
   vec3 cameraLocal=transpose(axes)*cameraPosition;
   vec2 span=vec2(35.,48.);
   vec2 base=layout4.yz+floor((cameraLocal.xy-layout4.yz)/span+.5)*span;
-  float axisPosition=position.z*60.+floor(cameraLocal.z/4.+.5)*4.;
-  // A tilted 3D slice through the stored position/attitude/time volume.
-  // Adjacent stations along one strip sample adjacent instants.
-  float hinge=.46*sin(11.*lane+slice*1.41);
-  // Rotation in the time/longitudinal plane, followed by a tilted
-  // (non-simultaneous) cut through the recorded 4-volume.
-  vec2 cut=rotate(hinge)*vec2(axisPosition/28.,.88*slice);
-  float t=.5+.53*cut.y+axisPosition*.018+section.x*.019+lane*.22-.1;
-  t=1.-abs(mod(t,2.)-1.);
-  vec4 path=history(t,0), pose=history(t,1);
-  float shear=sin(lane*41.7+slice*1.65);
-  float turn=layout4.w+.16*pose.w+.13*path.x+shear*.066+slice*(lane-.5)*.58;
+  float axisPosition=position.z*60.+floor(cameraLocal.z/5.+.5)*5.;
+  // Rotations of a ribbon in (X,Y,Z,T). The inverse time coordinate
+  // selects an instant on the measured trajectory for each cross-section.
+  float station=step(1.5,finish.w);
+  float phase=lane*37.71;
+  float angle=.32*sin(phase)+.42*slice;
+  float inclination=.53*cos(phase*.74)-slice*.38;
+  vec4 ev4=vec4(section.xy,axisPosition,12.*slice);
+  ev4.xw=rotate(angle)*ev4.xw;
+  ev4.zw=rotate(inclination)*ev4.zw;
+  float t=clamp(.5+ev4.w/24.,0.,1.);
+  vec4 path=history(t,0), pose=history(t,1), relay=history(t,2);
+  // Project world lines into the local transverse basis. Station layers
+  // carry the actual orbital displacement and closest-approach signal.
+  vec3 displacement=mix(path.xyz,relay.xyz,station);
+  float turn=layout4.w+.12*pose.w+.085*pose.z+.14*displacement.x;
   mat2 twist=rotate(turn);
-  float k=finish.w>=2.?1.:0.;
-  float twistState=pose.w*.43+pose.z*.32+k*(t-.5)*.67;
-  vec2 rail=rotate(twistState)*section.xy+position.xy*section.zw;
-  rail.x+=position.x*section.z*min(1.,path.w)*.34;
-  rail.y+=.078*(finish.y-.5)*path.w+.043*sin(t*9.+finish.y*5.);
+  vec2 rail=section.xy+position.xy*section.zw;
+  rail.x+=position.x*section.z*min(1.,path.w)*.28;
+  // Parallel laminae in groups with recessed edges and deep reveals.
+  rail.y+=.045*(finish.y-.5)+.07*path.w+.21*station*relay.w;
   vec2 offset=twist*rail+base;
-  offset+=.63*path.xy+.45*pose.xz+path.z*vec2(shear,.51)+slice*vec2(shear,cos(lane*37.))*.61;
-  float spanShear=sin(9.*lane+2.*slice)*.62;
-  offset.x+=spanShear*pose.x+path.y*.7;
-  offset.y+=.21*cos(t*5.+lane*19.)+path.z*section.x*.12;
-  vec3 p=axes*vec3(offset,axisPosition+2.35*cut.x+3.1*slice+pose.w);
+  offset+=.78*displacement.xy+.47*pose.xz+displacement.z*vec2(sin(phase),.5);
+  offset+=vec2(ev4.x-section.x, .34*slice*cos(phase))*.39;
+  vec3 p=axes*vec3(offset,ev4.z+pose.w);
   // The passing observer parts the section locally. Keep a hollow around
   // the aperture so a time slice cannot seal the route out of the volume.
   vec3 toGate=p-vec3(6.,2.,-23.);

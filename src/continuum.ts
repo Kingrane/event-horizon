@@ -1,6 +1,7 @@
 import * as T from 'three'
 import noise from './noise.glsl?raw'
 import metal from './metal.glsl?raw'
+import foliation from './foliation.glsl?raw'
 import sweep from './sweep.glsl?raw'
 import { buildSweep,History } from './sweep.ts'
 import { exit, whiteExit, fractalExit, WHITE_W, FRACTAL_W } from './system.ts'
@@ -28,6 +29,17 @@ export class Continuum {
     const metalShader=new T.ShaderMaterial({vertexShader:sweep,fragmentShader:noise+metal,uniforms})
     const strands=this.strands=new T.Mesh(buildSweep(ship,station),metalShader)
     strands.frustumCulled=false
+    const ring=new T.PlaneGeometry(1,1,80,1)
+    const leaves=new T.InstancedBufferGeometry()
+    leaves.setIndex(ring.index)
+    leaves.setAttribute('position',ring.attributes.position)
+    leaves.setAttribute('uv',ring.attributes.uv)
+    leaves.instanceCount=3*128
+    const archiveShells=new T.Mesh(leaves,new T.ShaderMaterial({
+      vertexShader:foliation,fragmentShader:noise+metal,uniforms,side:T.DoubleSide
+    }))
+    archiveShells.frustumCulled=false
+    this.scene.add(archiveShells)
     this.scene.add(strands,this.gate,this.whiteGate,this.fractalGate)
     this.gate.position.copy(exit)
     this.whiteGate.position.copy(whiteExit)
@@ -47,7 +59,7 @@ export class Continuum {
         }`})
     // A continuous vertical slit scan of the selected moment. Offset each
     // profile along the direction recorded at that instant, including thrust.
-    const filmGeometry=new T.PlaneGeometry(1,1,1,32)
+    const filmGeometry=new T.PlaneGeometry(1,1,1,6)
     const exposure=new T.InstancedMesh(filmGeometry,new T.ShaderMaterial({
       uniforms,side:T.DoubleSide,transparent:true,depthWrite:false,
       vertexShader:`
@@ -61,10 +73,17 @@ export class Continuum {
           float y=uv.y;
           float index=clamp(.5+.5*slice+.13*(x-.5),0.,1.)*510.;
           vec4 state=mix(texelFetch(historyMap,ivec2(int(index),0),0),texelFetch(historyMap,ivec2(int(index)+1,0),0),fract(index));
-          vec3 pos=vec3((x-.5)*8.,(y-.5)*4.5,-8.25);
-          float curve=(x-.5)*(x-.5);
-          pos.z+=curve*6.+state.z*.88+.045*sin(strip*8.);
-          pos.xy+=state.xy+vec2(.12*slice, .1+.22*state.w);
+          // Separate the exposure into two swept fans. The gap down the
+          // middle lets the pilot see the deeper crossing and fly between.
+          float side=strip<120.?-1.:1.;
+          float v=abs(x-.5)*2.;
+          float depth=1.-v;
+          float fold=sin(v*3.14159);
+          vec3 pos=vec3(side*(2.35+v*3.8),(y-.5)*3.1,-5.-depth*10.);
+          pos.y+=side*(.8+1.3*slice)+fold*state.z;
+          pos.z+=state.z*1.6+.095*sin(strip*8.);
+          pos.xy+=state.xy+vec2(.45*slice, .1+.22*state.w);
+          pos.x+=side*(y-.5)*fold*(.8+slice);
           scan=vec2(x,y);lip=uv.x;glint=state.w;
           gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
         }`,
@@ -75,10 +94,11 @@ export class Continuum {
           vec3 col=texture2D(archive,scan).rgb;
           float coverage=smoothstep(.04,.31,min(scan.y,1.-scan.y))*smoothstep(.0,.17,min(scan.x,1.-scan.x));
           float edge=pow(lip,8.);
-          gl_FragColor=vec4(col*(.73+.16*glint)+vec3(.11,.076,.044)*edge,coverage*(.58+.22*edge)*weave);
+          gl_FragColor=vec4(col*(.73+.16*glint)+vec3(.11,.076,.044)*edge,coverage*(.30+.24*edge)*weave);
         }`
     }),240)
     exposure.frustumCulled=false
+    exposure.material.forceSinglePass=true
     this.scene.add(exposure)
     this.gate.add(new T.Mesh(new T.SphereGeometry(1.55,48,30),film))
     // White Hole inverse aperture: multi-layered caustic iris with outward light shafts
@@ -190,7 +210,7 @@ export class Continuum {
           float t=.04;
           bool hit=false;
           vec3 p=ro;
-          for(int i=0;i<36;i++){
+          if(edgeFade>0.)for(int i=0;i<36;i++){
             p=ro+rd*t;
             float d=fMap(p);
             if(d<.006){hit=true;break;}
@@ -230,6 +250,8 @@ export class Continuum {
     fRingB.rotation.x=Math.PI*.32
     this.fractalRings=[fRingA,fRingB]
     this.fractalGate.add(fCore,fRingA,fRingB)
+    // Billboard planes have one facing sheet, unlike the spherical aperture.
+    for(const core of [wCore,fCore])core.material.forceSinglePass=true
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,f:Flight,time:number,reduced:boolean,unfold=1){
     this.history.capture(f)
@@ -256,5 +278,14 @@ export class Continuum {
     this.strands.rotation.set(.044,-.086,.027)
     gpu.render(this.scene,this.camera)
   }
-  dispose(){this.history.texture.dispose()}
+  dispose(){
+    this.history.texture.dispose()
+    this.scene.traverse(o=>{
+      if(o instanceof T.Mesh){
+        o.geometry.dispose()
+        o.material.dispose()
+        if(o instanceof T.InstancedMesh)o.dispose()
+      }
+    })
+  }
 }

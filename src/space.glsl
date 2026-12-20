@@ -237,7 +237,7 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
 // Spiraling plunging-region streamers tearing off the inner disk edge down
 // toward the event horizon so the dive from 3 -> 1 Rs stays dense and kinetic.
 vec4 plungingStream(vec3 pos,float r,float altitude){
-  if(r>3.28||r<1.02)return vec4(0.);
+  if(r>=3.22||r<=1.03)return vec4(0.);
   float tt=time*uSpeed;
   vec3 v=pos/r;
   float ang=atan(v.z,v.x);
@@ -253,7 +253,7 @@ vec4 plungingStream(vec3 pos,float r,float altitude){
   float thin=1.-altitude*altitude*.72;
   float density=band*thin*(lanes*.88+.12)*wisps;
   float doppler=pow(1.+vel*.56/sqrt(max(r,1.35)),1.95);
-  float glow=density*doppler*(.52+1.4*smoothstep(2.4,1.12,r))*uGlow;
+  float glow=density*doppler*(.52+1.4*(1.-smoothstep(1.12,2.4,r)))*uGlow;
   vec3 col=mix(vec3(.42,.17,.06),vec3(1.,.82,.56),clamp(wisps*.72+.42*lanes,0.,1.));
   col*=glow*uBright/(1.+.22*glow);
   float alpha=clamp(density*.44,0.,.76);
@@ -357,8 +357,8 @@ void main(){
       float r=1./inv;
       vec3 pos=(origin*cos(phi)+side*sin(phi))*r;
       if(phi+distance(pos,eye)*.0001>=until)break;
-      vec4 layer=r>2.34?plasma(pos,r,z,px*distance(pos,eye)):vec4(0.);
-      if(r<3.28){
+      vec4 layer=r>2.42?plasma(pos,r,z,px*distance(pos,eye)):vec4(0.);
+      if(r<3.22){
         vec4 plunge=plungingStream(pos,r,z);
         float outA=layer.a+plunge.a*(1.-layer.a);
         vec3 outC=layer.rgb*layer.a+plunge.rgb*plunge.a*(1.-layer.a);

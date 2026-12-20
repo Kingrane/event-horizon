@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { Flight } from './flight.ts'
-import { random } from './system.ts'
+import { random,Orrery } from './system.ts'
 
 const V=T.Vector3
 type Slice={lo:number;hi:number;color:T.Color}
@@ -85,12 +85,12 @@ export function buildSweep(ship:T.Group,station?:T.Group){
       finish.push(.32*b.color.r+.5*b.color.g+.18*b.color.b,seed,index/lanes.length,shape)
     }
   }
-  // A continuous swept contour with folded shoulders and a recessed channel.
+  // A continuous swept contour with a triangular, bevelled shoulder.
   // Vertices on opposite sides have different time offsets in the slice.
-  const contour=[[-.47,-.46],[.39,-.52],[.49,.36],[.21,.50],[-.15,.42],[-.49,.49]]
+  const contour=[[-.49,-.48],[.49,-.45],[.22,.50]]
   const positions:number[]=[],normals:number[]=[],indices:number[]=[]
   const n=contour.length
-  const divisions=15
+  const divisions=12
   for(let i=0;i<=divisions;i++)for(let j=0;j<n;j++){
     const [x,y]=contour[j], [x1,y1]=contour[(j+1)%n], [x0,y0]=contour[(j+n-1)%n]
     positions.push(x,y,i/divisions-.5)
@@ -112,12 +112,13 @@ export function buildSweep(ship:T.Group,station?:T.Group){
 
 const samples=512
 export class History {
-  private pixels=new Float32Array(samples*2*4)
-  texture=new T.DataTexture(this.pixels,samples,2,T.RGBAFormat,T.FloatType)
+  private pixels=new Float32Array(samples*3*4)
+  texture=new T.DataTexture(this.pixels,samples,3,T.RGBAFormat,T.FloatType)
   private source?:Flight['tape']
   capture(f:Flight){
     if(f.tape===this.source)return
     this.source=f.tape
+    const past=new Orrery(), delta=new V()
     const list=f.tape,box=new T.Box3()
     for(const state of list)box.expandByPoint(state.p)
     const center=box.getCenter(new V()),extent=Math.max(1,box.getSize(new V()).length())
@@ -131,6 +132,11 @@ export class History {
       p.lerpVectors(a.p,b.p,mix).sub(center).multiplyScalar(2/extent)
       q.slerpQuaternions(a.q,b.q,mix)
       direction.set(0,1,0).applyQuaternion(q)
+      past.at(t)
+      delta.copy(past.bodies[0].p).sub(center).addScaledVector(p,-extent*.5)
+      const close=1/(1+delta.length()*.06)
+      delta.normalize()
+      this.pixels.set([delta.x,delta.y,delta.z,close],(2*samples+i)*4)
       this.pixels.set([p.x,p.y,p.z,T.MathUtils.lerp(a.thrust,b.thrust,mix)],i*4)
       this.pixels.set([direction.x,direction.y,direction.z,T.MathUtils.lerp(a.bank,b.bank,mix)],(samples+i)*4)
     }

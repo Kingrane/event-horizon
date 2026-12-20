@@ -26,8 +26,8 @@ void main(){
   float seam=line(band-.5,.002);
   float gutter=line(abs(y)-.38,.035);
   float heat=trace.x;
-  vec3 graphite=mix(vec3(.021,.024,.029),vec3(.265,.286,.28),clamp(alloy.x*.92,0.,1.));
-  vec3 metal=mix(graphite,vec3(.221,.137,.073),smoothstep(.42,.91,seed));
+  vec3 graphite=mix(vec3(.021,.024,.029),vec3(.39,.425,.431),clamp(alloy.x*.92,0.,1.));
+  vec3 metal=mix(graphite,vec3(.19,.132,.075),smoothstep(.42,.91,seed));
   metal*=.58+.35*streak+.16*brush+.18*step(.48,band);
   vec3 key=normalize(vec3(-.69,.55,-.25));
   float lightMask=.13+.87*smoothstep(-.55,.61,sin(.67*p.x+.71*p.y-.37*p.z+slice*.9)+.43*sin(p.y*2.+p.z*1.5));
@@ -36,7 +36,7 @@ void main(){
   float fres=pow(max(0.,1.-abs(dot(n,view))),4.);
   vec3 env=vec3(.51,.68,.85)*smoothstep(.67,1.,reflected.y)*.45;
   float stripe=abs(dot(reflected,normalize(vec3(.2,.8,.41)))+.28*(a-.5));
-  env+=vec3(.98,.65,.32)*exp(-stripe*18.)*(.25+lightMask*2.);
+  env+=vec3(.95,.76,.53)*exp(-stripe*18.)*(.25+lightMask*2.);
   env+=vec3(.64,.74,.92)*pow(max(0.,dot(reflected,key)),32.)*1.72;
   color+=env*(.08+fres*.54+edge*.38+seed*.12)*(.47+streak);
   color*=1.-.72*max(seam,gutter);
@@ -49,7 +49,7 @@ void main(){
   vec2 chart=alloy.z<.244?p.zy:alloy.z<.44?p.zx:p.xy;
   vec2 sampleAt=fract(chart*vec2(.127,.224)+vec2(.52,.46+slice*.082));
   vec2 mask=smoothstep(vec2(0.),vec2(.065),min(sampleAt,1.-sampleAt));
-  float window=mask.x*mask.y*(.048+.42*smoothstep(.56,.91,alloy.x));
+  float window=mask.x*mask.y*(.022+.19*smoothstep(.56,.91,alloy.x));
   vec3 memory=texture2D(archive,sampleAt+vec2(.002*seed,.0015*brush)).rgb;
   vec3 skySpec=texture2D(archive,fract(reflected.xy*.44+.5)).rgb;
   color+=min(memory,vec3(2.4))*window*(.33+.67*streak);
@@ -59,7 +59,15 @@ void main(){
   color*=mix(.31,1.,smoothstep(.06,.68,brush))*occlusion;
   color=pow(max(color,vec3(0.)),vec3(1.17));
   color+=vec3(.45,.55,.72)*edge*lightWell*pow(streak,6.);
-  float fade=smoothstep(13.,29.,d);
+  // The selected instant cuts through each bundle at a different depth.
+  float width=max(.003,fwidth(trace.y));
+  float age=abs(trace.y-(.5+.5*slice));
+  float front=1.-smoothstep(.004,.012+width,age);
+  if(alloy.w>3.5){
+    color+=vec3(.39,.46,.5)*front*edge*(.5+.45*heat);
+  }
+  color+=front*(.025+.085*heat)*vec3(.78,.86,.92)*(.07+.93*edge)*(.17+.83*brush)*occlusion;
+  float fade=smoothstep(14.,27.,d);
   float light=pow(max(0.,dot(-view,normalize(vec3(-.19,.08,-1.)))),12.);
   vec3 air=vec3(.008,.009,.012)+light*vec3(.061,.053,.043);
   float mist=(1.-exp(-d*.018))*.36;
