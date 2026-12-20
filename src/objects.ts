@@ -497,14 +497,14 @@ export class Objects {
             gl_FragColor=vec4(col,alpha);
           }`})
       irisMat.forceSinglePass=true
-      const iris=new T.Mesh(new T.PlaneGeometry(31.0,31.0),irisMat)
+      const iris=new T.Mesh(new T.PlaneGeometry(48.0,48.0),irisMat)
       iris.renderOrder=4
       const ringSet=new T.Group()
       const frameMat=new T.MeshStandardMaterial({color:0x232730,metalness:.88,roughness:.24})
       const trimMat=new T.MeshBasicMaterial({color:new T.Color(cInner).multiplyScalar(1.15)})
-      const r1=new T.Mesh(new T.TorusGeometry(13.2,.38,12,72),frameMat)
-      const r2=new T.Mesh(new T.TorusGeometry(14.5,.13,10,72),trimMat)
-      const r3=new T.Mesh(new T.TorusGeometry(11.5,.10,10,72),trimMat)
+      const r1=new T.Mesh(new T.TorusGeometry(20.5,.58,12,72),frameMat)
+      const r2=new T.Mesh(new T.TorusGeometry(22.5,.20,10,72),trimMat)
+      const r3=new T.Mesh(new T.TorusGeometry(18.0,.16,10,72),trimMat)
       r3.rotation.x=Math.PI*.36
       ringSet.add(r1,r2,r3)
       g.add(iris,ringSet)
@@ -513,9 +513,9 @@ export class Objects {
     }
     const tRet=new T.Group()
     tRet.position.copy(tesseractReturn)
-    const tRetCore=new T.Mesh(new T.PlaneGeometry(35.0,35.0),foldMat)
+    const tRetCore=new T.Mesh(new T.PlaneGeometry(54.0,54.0),foldMat)
     tRetCore.renderOrder=4
-    const tRetRim=new T.Mesh(new T.TorusGeometry(14.5,.24,12,72),new T.MeshBasicMaterial({color:new T.Color(0xffc978).multiplyScalar(1.2)}))
+    const tRetRim=new T.Mesh(new T.TorusGeometry(22.5,.36,12,72),new T.MeshBasicMaterial({color:new T.Color(0xffc978).multiplyScalar(1.2)}))
     const tRetFrame=new T.Group()
     tRetFrame.add(tRetRim)
     tRet.add(tRetCore,tRetFrame)

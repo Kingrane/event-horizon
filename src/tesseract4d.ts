@@ -3,12 +3,12 @@ import * as T from 'three'
 const V = T.Vector3
 
 export const TESSERACT_WORLD = 7
-// Flight units -> voxel cell units (1 voxel cell = 133.33 flight units).
-// Monumental Interstellar scale: each laminated beam is ~57 flight units thick,
-// dwarfing Kepler so the cathedral feels genuinely colossal.
-export const TESSERACT_SCALE = 0.0075
+// Flight units -> voxel cell units (1 voxel cell = 208.33 flight units).
+// Monumental Interstellar scale: each laminated beam is ~90 flight units thick,
+// dwarfing Kepler so the cathedral feels truly astronomical.
+export const TESSERACT_SCALE = 0.0048
 export const TESSERACT_SHIP_SCALE = 0.72
-export const TESSERACT_PORTAL_RADIUS = 13.5
+export const TESSERACT_PORTAL_RADIUS = 21.0
 export const TESSERACT_SHIP_RADIUS = 3.4
 
 const fromVoxel = (x: number, y: number, z: number) =>
@@ -274,23 +274,23 @@ export function applyTesseractLighting(
   const pulse = reduced ? 0 : Math.sin(time * 1.6 + (pos.x + pos.y + pos.z) * 0.014) * 0.12
   const wTint = Math.max(-1, Math.min(1, w))
 
-  // Soft warm parchment-cream glow echoing the luminous intersection shafts.
+  // Warm amber-champagne key bridging the black hole palette with soft dusty tones.
   sun.position.copy(_lightKey).multiplyScalar(28)
-  sun.color.setRGB(0.95, 0.88 - wTint * 0.04, 0.76 + wTint * 0.08)
-  sun.intensity = 2.05 + pulse
+  sun.color.setRGB(1.0, 0.80 - wTint * 0.05, 0.58 + wTint * 0.09)
+  sun.intensity = 2.15 + pulse
 
-  // Cool dusty slate-steel rim light from the deep vertical corridors.
+  // Subtle cool slate-steel rim from opposite vertical shafts.
   rim.position.copy(_lightRim).multiplyScalar(26)
-  rim.color.setRGB(0.64, 0.72, 0.80)
-  rim.intensity = 1.35 - pulse * 0.35
+  rim.color.setRGB(0.62, 0.72, 0.84)
+  rim.intensity = 1.25 - pulse * 0.3
 
-  // Muted dusty-taupe bounce from laminated walls below.
+  // Warm smoked-bronze bounce from lower beams echoing the accretion disk glow.
   bounce.position.set(0.35, -1.0, 0.25).normalize().multiplyScalar(22)
-  bounce.color.setRGB(0.46, 0.39, 0.31)
-  bounce.intensity = 0.72
+  bounce.color.setRGB(0.62, 0.40, 0.24)
+  bounce.intensity = 0.82
 
-  ambient.color.setHex(0x889099)
-  ambient.groundColor.setHex(0x2c2620)
-  ambient.intensity = 0.72
-  scene.environmentIntensity = 0.42
+  ambient.color.setHex(0x888f96)
+  ambient.groundColor.setHex(0x302016)
+  ambient.intensity = 0.58
+  scene.environmentIntensity = 0.44
 }

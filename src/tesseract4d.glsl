@@ -33,9 +33,9 @@ const float DEPTH_AMOUNT = 0.038;
 
 const float SHADOW_POWER = 0.80;
 const float REFLECTION   = 0.48;
-const float GLASS_AMOUNT = 0.36;
-const float LIGHT_POWER  = 0.82;
-const float FOG_DENSITY  = 0.046;
+const float GLASS_AMOUNT = 0.26;
+const float LIGHT_POWER  = 1.18;
+const float FOG_DENSITY  = 0.032;
 const float MICRO_DETAIL = 1.15;
 
 float hash11(float p) {
@@ -69,16 +69,16 @@ float filteredNoise(float x, float footprint) {
   return mix(n, 0.5, smoothstep(0.15, 1.1, footprint));
 }
 
-// Reference-matched Interstellar desaturated palette with rich dark shadows:
-// deep charcoal -> smoked walnut -> muted umber -> dusty taupe -> warm parchment -> luminous cream.
+// Balanced midpoint between the Interstellar reference and Event Horizon's black hole:
+// deep charcoal -> smoked espresso -> muted burnt bronze -> dusty amber-taupe -> warm champagne -> ivory.
 vec3 materialPalette(float x) {
-  vec3 a = vec3(0.010, 0.010, 0.010);
-  vec3 b = vec3(0.026, 0.022, 0.018);
-  vec3 c = vec3(0.068, 0.052, 0.038);
-  vec3 d = vec3(0.138, 0.110, 0.082);
-  vec3 e = vec3(0.240, 0.200, 0.155);
-  vec3 f = vec3(0.365, 0.322, 0.258);
-  vec3 g = vec3(0.545, 0.495, 0.415);
+  vec3 a = vec3(0.010, 0.009, 0.009);
+  vec3 b = vec3(0.032, 0.022, 0.016);
+  vec3 c = vec3(0.082, 0.049, 0.030);
+  vec3 d = vec3(0.165, 0.106, 0.064);
+  vec3 e = vec3(0.268, 0.192, 0.128);
+  vec3 f = vec3(0.390, 0.312, 0.228);
+  vec3 g = vec3(0.560, 0.482, 0.382);
 
   x = clamp(x, 0.0, 0.9999) * 6.0;
   if (x < 1.0) return mix(a, b, fract(x));
@@ -278,7 +278,7 @@ vec3 surfaceMatter(Hit h, out float metallic, out float roughness) {
   float filB = (1.0 - smoothstep(0.05, 0.18, spineB)) * (1.0 - smoothstep(0.10, 0.75, footprint * 290.0));
   float groove = mix(0.66, 1.0, smoothstep(0.0, 0.09, spineA));
   col *= groove;
-  vec3 filTint = mix(vec3(0.105, 0.094, 0.074), vec3(0.072, 0.092, 0.108), smoothstep(0.0, 1.0, max(0.0, uW)));
+  vec3 filTint = mix(vec3(0.130, 0.092, 0.056), vec3(0.072, 0.094, 0.112), smoothstep(0.0, 1.0, max(0.0, uW)));
   col += filTint * (filA * 0.65 + filB * 0.45);
 
   metallic = clamp(0.16 + silver * 0.36 + graphite * 0.18, 0.0, 0.68);
@@ -306,56 +306,34 @@ vec3 reflectionEnvironment(vec3 r) {
   float azimuth = atan(r.z, r.x);
   float a = noise1(azimuth * 5.0 + 11.0);
   float b = noise1(azimuth * 19.0 + 8.0);
-  vec3 col = mix(vec3(0.042, 0.041, 0.039), vec3(0.155, 0.142, 0.118), a * b);
+  vec3 col = mix(vec3(0.024, 0.022, 0.020), vec3(0.125, 0.098, 0.072), a * b);
 
-  float cool = pow(max(0.0, dot(r, normalize(vec3(-0.83, 0.24, 0.64)))), 8.0);
-  float warm = pow(max(0.0, dot(r, normalize(vec3(0.44, 0.78, -0.28)))), 10.0);
-  col += cool * vec3(0.34, 0.40, 0.46);
-  col += warm * vec3(0.56, 0.49, 0.36);
+  float cool = pow(max(0.0, dot(r, normalize(vec3(-0.83, 0.24, 0.64)))), 10.0);
+  float warm = pow(max(0.0, dot(r, normalize(vec3(0.44, 0.78, -0.28)))), 12.0);
+  col += cool * vec3(0.24, 0.30, 0.36);
+  col += warm * vec3(0.56, 0.40, 0.24);
 
-  float strip = exp(-abs(r.y - 0.19) * 20.0);
-  col += vec3(0.26, 0.25, 0.22) * strip * (0.25 + 0.75 * a);
+  float strip = exp(-abs(r.y - 0.19) * 24.0);
+  col += vec3(0.22, 0.19, 0.15) * strip * (0.25 + 0.75 * a);
   return col;
 }
 
-// Luminous frosted cream-ivory window light pooling tightly around Tesseract intersections.
+// Evenly balanced warm amber-cream junction light (no blown-out hotspots near portals).
 vec3 junctionLight(vec3 p, vec3 n) {
   vec3 cell = floor(p);
   vec3 center = cell + 0.5;
   float id = hash31(cell + 17.0);
   vec3 offset = vec3(hash11(id * 71.0), hash11(id * 13.0), hash11(id * 37.0)) - 0.5;
-  vec3 lightPos = center + offset * 0.26;
+  vec3 lightPos = center + offset * 0.28;
   vec3 delta = lightPos - p;
   float dist = length(delta);
   vec3 l = delta / max(dist, 0.0001);
   float diffuse = max(dot(n, l), 0.0) * 0.85 + 0.15;
-  float atten = 1.0 / (1.0 + dist * dist * 6.5);
-  float intensity = 0.08 + smoothstep(0.40, 0.94, id) * 1.85;
-  vec3 color = mix(vec3(1.52, 1.34, 0.98), vec3(0.76, 0.86, 0.96), smoothstep(0.76, 0.96, id));
-  float fade = 1.0 - smoothstep(0.32, 0.72, dist);
-  return color * diffuse * atten * intensity * fade * 3.8;
-}
-
-// Smooth, grain-free 6-sample atmospheric light glow radiating tightly from active junctions.
-vec3 latticeHaze(vec3 ro, vec3 rd, float maxT, float wWave) {
-  vec3 acc = vec3(0.0);
-  float capT = min(maxT, 9.5);
-  for (int i = 0; i < 6; i++) {
-    float f = (float(i) + 0.5) / 6.0;
-    float t = capT * f;
-    vec3 p = ro + rd * t;
-    vec3 cell = floor(p);
-    vec3 center = cell + 0.5;
-    float id = hash31(cell + 17.0);
-    float glowOn = smoothstep(0.48, 0.94, id);
-    if (glowOn < 0.01) continue;
-    float d2 = dot(p - center, p - center);
-    float pool = exp(-d2 * 7.2) * glowOn;
-    float pulse = 0.90 + 0.10 * sin(wWave * 1.4 + id * TAU);
-    vec3 tint = mix(vec3(1.22, 1.08, 0.80), vec3(0.72, 0.82, 0.92), smoothstep(0.76, 0.96, id));
-    acc += tint * pool * pulse;
-  }
-  return acc * smoothstep(0.35, 2.8, capT) * 0.11;
+  float atten = 1.0 / (1.0 + dist * dist * 8.0);
+  float intensity = 0.08 + smoothstep(0.42, 0.94, id) * 1.15;
+  vec3 color = mix(vec3(1.22, 0.92, 0.58), vec3(0.72, 0.82, 0.92), smoothstep(0.76, 0.96, id));
+  float fade = 1.0 - smoothstep(0.28, 0.62, dist);
+  return color * diffuse * atten * intensity * fade * 2.45;
 }
 
 // Soft ambient glow spilled into the metallic canyon by the 4 dimensional portals!
@@ -372,7 +350,7 @@ vec3 portalGlow(vec3 p, vec3 n) {
     if (d2 < 6.25) {
       float invL = inversesqrt(max(0.01, d2));
       float ndl = max(0.0, dot(n, d * invL));
-      acc += pCol[i] * (ndl * 0.85 + 0.15) / (1.0 + d2 * 2.2) * 1.15;
+      acc += pCol[i] * (ndl * 0.85 + 0.15) / (1.0 + d2 * 2.8) * 0.68;
     }
   }
   return acc;
@@ -393,11 +371,11 @@ vec3 shade(Hit h, vec3 worldP, vec3 worldRD, bool useShadow, float wWave) {
     shadow = 1.0 - occlusion * SHADOW_POWER;
   }
 
-  vec3 ambient = mix(vec3(0.068, 0.060, 0.050), vec3(0.095, 0.102, 0.112), n.y * 0.5 + 0.5);
+  vec3 ambient = mix(vec3(0.135, 0.115, 0.095), vec3(0.165, 0.172, 0.180), n.y * 0.5 + 0.5);
   float zone = noise1(dot(worldP, vec3(0.72, 0.61, 0.43)));
-  ambient *= 0.62 + 0.68 * zone;
+  ambient *= 0.72 + 0.52 * zone;
 
-  vec3 direct = vec3(0.96, 0.88, 0.74) * ndl * shadow * LIGHT_POWER;
+  vec3 direct = vec3(1.0, 0.82, 0.60) * ndl * shadow * LIGHT_POWER;
   vec3 local = junctionLight(worldP, n) + portalGlow(worldP, n);
   vec3 col = albedo * (ambient + direct + local);
 
@@ -461,7 +439,7 @@ void main() {
     col = shade(hit, p, rd, useShadow, wWave);
 
     if (useGlass) {
-      float glass = smoothstep(0.79, 0.965, hash11(hit.id * 113.0)) * GLASS_AMOUNT;
+      float glass = smoothstep(0.84, 0.97, hash11(hit.id * 113.0)) * GLASS_AMOUNT;
       if (glass > 0.01) {
         vec3 nextOrigin = ro + rd * (hit.exitT + 0.00035);
         Hit behind = traceScene(nextOrigin, rd, 12, wWave);
@@ -471,14 +449,14 @@ void main() {
           behind.t += hit.exitT;
           inner = shade(behind, backP, rd, false, wWave);
         }
-        vec3 tint = vec3(0.79, 0.84, 0.86);
-        col = mix(col, inner * tint + col * 0.28, glass);
+        vec3 tint = vec3(0.78, 0.82, 0.84);
+        col = mix(col, inner * tint * 0.82 + col * 0.14, glass);
       }
     }
 
     float fog = 1.0 - exp(-hit.t * FOG_DENSITY);
-    vec3 fogColor = mix(vec3(0.018, 0.017, 0.016), vec3(0.015, 0.016, 0.018), max(0.0, worldRay.y * 0.5 + 0.5));
-    fogColor = mix(fogColor, vec3(0.022, 0.018, 0.014), max(0.0, -uW) * 0.35);
+    vec3 fogColor = mix(vec3(0.024, 0.020, 0.017), vec3(0.020, 0.021, 0.023), max(0.0, worldRay.y * 0.5 + 0.5));
+    fogColor = mix(fogColor, vec3(0.020, 0.015, 0.011), max(0.0, -uW) * 0.35);
     col = mix(col, fogColor, fog);
 
     // Exact linear world-unit depth so portals & Kepler occlude properly behind beams!
@@ -488,9 +466,6 @@ void main() {
       - (2.0 * uCamFar * uCamNear) / ((uCamFar - uCamNear) * zView);
     depth = clamp(ndcZ * 0.5 + 0.5, 0.0, 0.99999);
   }
-
-  // Soft volumetric dust haze radiating from glowing lattice intersections.
-  col += latticeHaze(ro, rd, hit.t < 999.0 ? hit.t : 12.0, wWave);
 
   // Output linear HDR (src/post.glsl applies ACES rolloff, bloom, micro-diffraction & dithering).
   fragColor = vec4(max(col, vec3(0.0)), 1.0);

@@ -673,12 +673,12 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       finalMat.uniforms.uContrast.value=1.03
       finalMat.uniforms.uSat.value=.94
     }else if(phase===7){
-      // IMAX Interstellar desaturated charcoal-walnut shadows with luminous cream junction bloom.
-      finalMat.uniforms.uExposure.value=.98
-      finalMat.uniforms.uBloom.value=.76
-      finalMat.uniforms.uBloomThr.value=.80
-      finalMat.uniforms.uContrast.value=1.08
-      finalMat.uniforms.uSat.value=.78
+      // Balanced midpoint between the desaturated IMAX cathedral and the warm black-hole amber.
+      finalMat.uniforms.uExposure.value=1.06
+      finalMat.uniforms.uBloom.value=.56
+      finalMat.uniforms.uBloomThr.value=.92
+      finalMat.uniforms.uContrast.value=1.02
+      finalMat.uniforms.uSat.value=.92
     }
     const adapt=ultra&&phase===0&&!t
     if(adapt){

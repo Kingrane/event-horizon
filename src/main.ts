@@ -398,7 +398,7 @@ async function start(){
     if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1||f.world===4?'hidden':'visible'
     el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':f.world===4?'#f7c488':f.world===5?'#9ee4ff':f.world===6?'#f0e4d0':f.world===7?'#e8cca0':''
     el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
-    el('throttle').style.width=2+Math.min(1,f.v.length()/(f.world===7?120:BOOST))*98+'%'
+    el('throttle').style.width=2+Math.min(1,f.v.length()/(f.world===7?180:BOOST))*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(Math.abs(f.gravity))*.5)*98+'%'
     el('assist').textContent=landing?(landing.rising?t('Взлёт','Ascent'):landing.progress===1?t('На поверхности','Landed'):t('Снижение','Descent')):f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.world===6?t('Двойная','Binary'):f.world===7?t('Тессеракт','Tesseract')+' ×'+f.throttle:f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
     const dir=forward.clone().applyQuaternion(f.rot)
