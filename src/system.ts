@@ -153,7 +153,7 @@ export const sites:Site[][]=[
   site('tessVesper','Портал  ·  Веспер','Portal  ·  Vesper',tesseractToVesper,0,0,
     'Переход к пульсару Веспер и спасательному маяку Orpheus.',
     'Aperture leading to pulsar Vesper and the Orpheus rescue beacon.'),
-  site('tessCore','Глубь решётки  ·  Узел','Lattice depth  ·  Node',tesseractCore,0,8,
+  site('tessCore','Глубь решётки  ·  Узел','Lattice depth  ·  Node',tesseractCore,0,24,
     'Монументальное перекрестье слоистой временной материи.',
     'Deep intersection of ordered laminated temporal beams.')
  ]

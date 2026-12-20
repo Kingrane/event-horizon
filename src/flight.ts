@@ -4,7 +4,7 @@ import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, binaryExit, r
 import { fractalSpawn, fractalReturn } from './fractal.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
 import { binarySpawn, binaryReturn } from './binary.ts'
-import { tesseractSpawn, tesseractReturn, tesseractToQuasar, tesseractToWhite, tesseractToVesper } from './tesseract4d.ts'
+import { tesseractSpawn, tesseractReturn, tesseractToQuasar, tesseractToWhite, tesseractToVesper, TESSERACT_PORTAL_RADIUS, resolveTesseractCollision } from './tesseract4d.ts'
 import { t } from './i18n.ts'
 import { SHIP_UNIT,MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
@@ -46,7 +46,7 @@ export class Flight {
   auto=false
   cruising=false
   thrustIndex=3
-  get throttle(){return this.world===0?THRUST_STEPS[this.thrustIndex]:1}
+  get throttle(){return this.world===0||this.world===7?THRUST_STEPS[this.thrustIndex]:1}
   adjustSpeed(up:boolean){
     this.thrustIndex=clamp(this.thrustIndex+(up?1:-1),0,THRUST_STEPS.length-1)
   }
@@ -130,10 +130,10 @@ export class Flight {
   cycleSite(){
     this.selectSite((this.selected+2)%(this.signals.length+1)-1)
   }
-  private get transferSpeed(){return this.world===0?TRANSFER:this.world===5?38:this.world===6?24:6.7}
-  private get transferAccel(){return this.world===0?96:this.world===5?34:9}
+  private get transferSpeed(){return this.world===0?TRANSFER:this.world===7?120:this.world===5?38:this.world===6?24:6.7}
+  private get transferAccel(){return this.world===0?96:this.world===7?95:this.world===5?34:9}
   private approachSpeed(distance:number){
-    const braking=this.world===0?112:this.world===5?28:this.world===6?18:9
+    const braking=this.world===0?112:this.world===7?105:this.world===5?28:this.world===6?18:9
     return clamp(distance*1.35,0,Math.min(this.transferSpeed,Math.sqrt(braking*Math.max(0,distance))))
   }
   // Estimate in the target frame. No prediction through a detour or a W gate.
@@ -284,23 +284,24 @@ export class Flight {
         const damping=this.cruising?1.38:fast?.94:1.04
         this.v.multiplyScalar(Math.exp(-dt*damping))
       }
-      const normalDrive=this.world===5?6.5:this.world===6?5.5:2.05*this.throttle
+      const normalDrive=this.world===7?22.0*this.throttle:this.world===5?6.5:this.world===6?5.5:2.05*this.throttle
       // Shift always adds thrust, even on a high wheel setting.
       // Secondary dimensions get real Shift boost and safe B cruise too.
-      const boostDrive=spatial?Math.min(CRUISE,Math.max(BOOST,3.8*this.throttle))*.94:this.world===5?22:this.world===6?18:this.world===4?9.5:8.8
-      const cruiseDrive=spatial?CRUISE*1.38:this.world===5?46:this.world===6?34:this.world===4?17.5:21.0
+      const boostDrive=spatial?Math.min(CRUISE,Math.max(BOOST,3.8*this.throttle))*.94:this.world===7?Math.max(85,26.0*this.throttle):this.world===5?22:this.world===6?18:this.world===4?9.5:8.8
+      const cruiseDrive=spatial?CRUISE*1.38:this.world===7?230:this.world===5?46:this.world===6?34:this.world===4?17.5:21.0
       const drive=this.cruising?cruiseDrive:fast?boostDrive:normalDrive
       accel.addScaledVector(thrust.normalize(),drive)
       if(brake) this.v.multiplyScalar(Math.exp(-dt*3.8))
     }
     // Velocity Verlet, including a second gravity evaluation at the end of the step.
     const gravityAt=(d:number)=>this.world===1||this.world===4||this.world===7||this.auto?0:this.gm/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
-    const maxSpeed=spatial?TRANSFER+5:this.world===5?42:this.world===6?30:this.world===4?13:16
+    const maxSpeed=spatial?TRANSFER+5:this.world===7?260:this.world===5?42:this.world===6?30:this.world===4?13:16
     this.v.addScaledVector(accel,dt*.5).clampLength(0,maxSpeed)
     this.p.addScaledVector(this.v,dt)
     this.v.addScaledVector(accel,dt*.5).addScaledVector(radial,gravityAt(r)*dt*.5)
       .addScaledVector(this.p,-gravityAt(this.p.length())*dt*.5/Math.max(.001,this.p.length()))
     resolveContacts(this.p,this.v,this.world,this.clock,this.system)
+    if(this.world===7)resolveTesseractCollision(this.p,this.v)
     this.recordPath()
     this.checkTransit()
   }
@@ -328,10 +329,10 @@ export class Flight {
     const leaveFractal=this.world===4&&this.p.distanceTo(fractalReturn)<1.95
     const leaveQuasar=this.world===5&&this.p.distanceTo(quasarReturn)<2.2
     const leaveBinary=this.world===6&&this.p.distanceTo(binaryReturn)<2.2
-    const tessToBH=this.world===7&&this.p.distanceTo(tesseractReturn)<2.4
-    const tessToQuasar=this.world===7&&this.p.distanceTo(tesseractToQuasar)<2.4
-    const tessToWhite=this.world===7&&this.p.distanceTo(tesseractToWhite)<2.4
-    const tessToVesper=this.world===7&&this.p.distanceTo(tesseractToVesper)<2.4
+    const tessToBH=this.world===7&&this.p.distanceTo(tesseractReturn)<TESSERACT_PORTAL_RADIUS
+    const tessToQuasar=this.world===7&&this.p.distanceTo(tesseractToQuasar)<TESSERACT_PORTAL_RADIUS
+    const tessToWhite=this.world===7&&this.p.distanceTo(tesseractToWhite)<TESSERACT_PORTAL_RADIUS
+    const tessToVesper=this.world===7&&this.p.distanceTo(tesseractToVesper)<TESSERACT_PORTAL_RADIUS
     if(enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterBinary||leaveWhite||leaveFractal||leaveQuasar||leaveBinary||tessToBH||tessToQuasar||tessToWhite||tessToVesper) {
       this.tracking=false
       this.cruising=false;this.escort=-1

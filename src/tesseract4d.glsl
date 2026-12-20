@@ -35,7 +35,7 @@ const float SHADOW_POWER = 0.68;
 const float REFLECTION   = 0.80;
 const float GLASS_AMOUNT = 0.42;
 const float LIGHT_POWER  = 1.48;
-const float FOG_DENSITY  = 0.034;
+const float FOG_DENSITY  = 0.024;
 const float MICRO_DETAIL = 1.0;
 
 float hash11(float p) {
