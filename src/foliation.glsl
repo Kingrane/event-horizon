@@ -36,7 +36,11 @@ void main(){
   p.x+=sin(lean)*w*4.45;
   p.zw=rot(1.18+.3*slice)*p.zw;
   p.xyz+=vec3(path.xy+.4*pose.xz,.54*path.z)+.42*relay.xyz;
-  p.xy+=rim*lip*(.078+.12*ridge);
+  // Split the exposed edges into steps from the recorded thrust and roll.
+  float flute=sin(a*16.+pose.w*2.+family);
+  float relief=smoothstep(.35,.8,flute)*(.05+.12*path.w);
+  p.xy+=rim*lip*(.078+.12*ridge+relief);
+  p.z+=relief*(.35+.65*ridge);
   p.z-=.169*layer;
   // Fan out the boundary of the active section like the edge of a page.
   float selected=exp(-abs(w)*18.);

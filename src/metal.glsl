@@ -4,7 +4,10 @@ varying vec3 trace;
 varying vec2 uvRail;
 uniform sampler2D archive;
 uniform float elapsed,slice,weave;
-float line(float d,float w){return 1.-smoothstep(w,w+fwidth(d),abs(d));}
+float line(float d,float w){
+  float footprint=max(.0001,fwidth(d));
+  return (1.-smoothstep(max(0.,w-footprint*.5),w+footprint*.5,abs(d)))*min(1.,2.*w/footprint);
+}
 void main(){
   vec3 p=surfacePoint;
   vec3 eye=cameraPosition-p;
@@ -26,8 +29,8 @@ void main(){
   float seam=line(band-.5,.002);
   float gutter=line(abs(y)-.38,.035);
   float heat=trace.x;
-  vec3 graphite=mix(vec3(.021,.024,.029),vec3(.39,.425,.431),clamp(alloy.x*.92,0.,1.));
-  vec3 metal=mix(graphite,vec3(.185,.146,.095),smoothstep(.42,.91,seed));
+  vec3 graphite=mix(vec3(.021,.024,.029),vec3(.44,.45,.415),clamp(alloy.x*.92,0.,1.));
+  vec3 metal=mix(graphite,vec3(.26,.177,.095),smoothstep(.42,.91,seed));
   metal*=.58+.35*streak+.16*brush+.18*step(.48,band);
   vec3 key=normalize(vec3(-.69,.55,-.25));
   float lightMask=.13+.87*smoothstep(-.55,.61,sin(.67*p.x+.71*p.y-.37*p.z+slice*.9)+.43*sin(p.y*2.+p.z*1.5));
@@ -42,7 +45,7 @@ void main(){
   color*=1.-.72*max(seam,gutter);
   float wire=line(abs(y)-.451,.013);
   float lit=step(.93,seed)*(.19+.51*heat)+step(.88,alloy.x)*.04;
-  color+=vec3(1.,.51,.18)*(wire*.14+lit*(.19+wire)*(.31+1.62*a));
+  color+=vec3(1.,.69,.36)*(wire*.14+lit*(.19+wire)*(.31+1.62*a));
   color+=vec3(.72,.86,1.)*pow(max(0.,dot(reflected,normalize(vec3(.42,-.18,.87)))),90.)*edge;
   // Material windows: selected historic light travels along successive
   // slits of the same volume, rather than a separate replay on the HUD.
@@ -64,13 +67,20 @@ void main(){
   float age=abs(trace.y-(.5+.5*slice));
   float front=1.-smoothstep(.004,.012+width,age);
   if(alloy.w>3.5){
-    color+=vec3(.39,.46,.5)*front*edge*(.5+.45*heat);
+    // Selected leaves catch light from the recording. Neighbouring
+    // laminae receive a broader, weaker bounce across the stack.
+    float bounce=exp(-age*24.);
+    float slit=abs(fract(uvRail.x*.83)-.5);
+    float pane=1.-smoothstep(.31,.47,slit);
+    vec3 ivory=mix(vec3(.79,.85,.86),vec3(1.,.78,.44),seed);
+    color+=ivory*(.36+.7*heat)*(.27+.73*streak)*
+      (front*(.32+edge*2.7+pane*.78)+bounce*(.22+.43*edge));
   }
   color+=front*(.025+.085*heat)*vec3(.78,.86,.92)*(.07+.93*edge)*(.17+.83*brush)*occlusion;
   float fade=smoothstep(14.,27.,d);
   float light=pow(max(0.,dot(-view,normalize(vec3(-.19,.08,-1.)))),12.);
-  vec3 air=vec3(.008,.009,.012)+light*vec3(.061,.053,.043);
-  float mist=(1.-exp(-d*.018))*.36;
+  vec3 air=vec3(.008,.009,.012)+light*vec3(.12,.106,.073);
+  float mist=(1.-exp(-d*.031))*.44;
   color=mix(color,air,clamp(fade+mist,0.,1.));
   gl_FragColor=vec4(color,1.);
 }
