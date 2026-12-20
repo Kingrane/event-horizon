@@ -6,7 +6,7 @@ export const SUPERNOVA_WORLD = 6
 
 // Hero panoramic spawn showing the entire expanding Cassiopeia A / Crab Nebula shell,
 // tilted SN 1987A beaded shock ring, cyan inner wind cavity and blazing compact remnant.
-export const supernovaSpawn = new V(14, 24, 102)
+export const supernovaSpawn = new V(22, 44, 184)
 // Return fold cleanly off to the side so the hero arrival shot is unobstructed.
 export const supernovaReturn = new V(-46, 30, 74)
 // Key exploration landmarks inside the supernova remnant.

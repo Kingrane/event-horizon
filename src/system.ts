@@ -4,7 +4,7 @@ import {GRAVITY,TRANSFER} from './scale.ts'
 import {getLang} from './i18n.ts'
 import {fractalReturn,fractalCore,fractalEcho,resolveFractalContact} from './fractal.ts'
 import {quasarReturn,quasarCoreTarget,quasarJetNorth,quasarTorusRim} from './quasar.ts'
-import {binaryReturn,binaryCenter,binaryBridge,binaryOuter} from './binary.ts'
+import {supernovaReturn,supernovaCore,supernovaRingPoint,supernovaFilament,supernovaBlastWave} from './supernova.ts'
 
 export type Site={
   id:string; name:string; nameEn:string; log:string; logEn:string; p:V; radius:number; stop:number; w:number
@@ -19,7 +19,7 @@ export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
 export const whiteExit=new V(-11,-1.5,-18), returnGate=new V(-9.5,2.2,-12), relicShard=new V(11,2.8,9)
 export const fractalExit=new V(11.5,-1.5,-17.5)
 export const quasarExit=new V(0.0,4.8,-22.0)
-export const binaryExit=new V(-9.2,4.4,-16.0)
+export const supernovaExit=new V(-9.2,4.4,-16.0)
 export const WHITE_W=-0.5, FRACTAL_W=0.5
 export const sol=new V(-1260,-261,595)
 export const sites:Site[][]=[
@@ -74,9 +74,9 @@ export const sites:Site[][]=[
   site('quasarGate','Квазар  ·  Корона','Quasar  ·  Corona',quasarExit,0,0,
     'Активное ядро сверхмассивной чёрной дыры с релятивистскими джетами. Проход открыт при любом W.',
     'Active supermassive black hole core with relativistic jets. Open at any W.',0),
-  site('binaryGate','Двойная система  ·  Орбита','Binary  ·  Pair',binaryExit,0,0,
-    'Две сверхмассивные чёрные дыры, искажающие свет друг друга. Проход открыт при любом W.',
-    'Two supermassive black holes lensing each other in real time. Open at any W.',0)
+  site('supernovaGate','Сверхновая  ·  Остаток','Supernova  ·  Remnant',supernovaExit,0,0,
+    'Расширяющиеся газовые оболочки и ионизированные волокна взорвавшейся звезды. Проход открыт при любом W.',
+    'Expanding ionized gas shells and shock filaments of a shattered star. Open at any W.',0)
  ],
  [
   site('ice','Nix  ·  Ледяная луна','Nix  ·  Ice moon',ice,2.23,6,
@@ -126,18 +126,21 @@ export const sites:Site[][]=[
     'A colossal ring of interstellar dust swallows starlight while blazing molten gold along its inner rim.')
  ],
  [
-  site('binaryReturn','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',binaryReturn,0,0,
+  site('supernovaReturn','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',supernovaReturn,0,0,
     'Обратная петля к горизонту событий первой системы. Пролети внутрь, чтобы вернуться.',
     'A fold back to the primary system event horizon. Fly inside to return.'),
-  site('binaryPair','Барицентр  ·  Двойное ядро','Barycenter  ·  Twin core',binaryCenter,0,18,
-    'Две чёрные дыры вращаются вокруг общего центра масс, изгибая свет и тени друг друга.',
-    'Two black holes orbit their common center of mass, bending each other’s light and shadows.'),
-  site('binaryBridge','Приливный мост  ·  Поток','Tidal bridge  ·  Stream',binaryBridge,0,10,
-    'Горящая перемычка плазмы соединяет внутренние мини-диски через точку Лагранжа.',
-    'A blazing bridge of plasma connects the tilted mini-discs through the Lagrange waist.'),
-  site('binaryOuter','Циркумбинарный диск  ·  Край','Circumbinary disc  ·  Rim',binaryOuter,0,14,
-    'Внутренняя полость очищена приливным моментом пары, а рукава закручены гравитационной волной m = 2.',
-    'The inner cavity is cleared by the binary torque while m = 2 spiral arms sweep outward.')
+  site('supernovaCore','Остаток  ·  Нейтронная звезда','Remnant  ·  Neutron star',supernovaCore,1.5,14,
+    'Молодой компактный остаток подсвечивает изнутри бирюзовую полость пульсарного ветра.',
+    'A young compact remnant lights the electric cyan pulsar wind cavity from within.'),
+  site('supernovaRing','Кольцо  ·  Ударный фронт','Shock ring  ·  Knots',supernovaRingPoint,0,12,
+    'Экваториальное кольцо с яркими узелками плазмы напоминает остаток сверхновой SN 1987A.',
+    'An equatorial ring dotted with glowing shock knots echoes the remnant of SN 1987A.'),
+  site('supernovaFilament','Волокна  ·  H-альфа / O-III','Filaments  ·  H-alpha / O-III',supernovaFilament,0,12,
+    'Переплетённые нити ионизированного водорода, кислорода и серы можно пересекать насквозь.',
+    'Tangled tendrils of ionized hydrogen, oxygen and sulfur open to free flight.'),
+  site('supernovaBlast','Фронт взрыва  ·  Внешняя дуга','Blast wave  ·  Outer Veil',supernovaBlastWave,0,14,
+    'Тонкая прозрачная ударная волна уходит в глубокий космос, подобно туманности Вуаль.',
+    'A razor-thin translucent shock arc expands into deep space like the Veil Nebula.')
  ]
 ]
 export function random(seed:number){

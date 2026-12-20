@@ -3,7 +3,7 @@ import noise from './noise.glsl?raw'
 import metal from './metal.glsl?raw'
 import sweep from './sweep.glsl?raw'
 import { buildSweep,History } from './sweep.ts'
-import { exit, whiteExit, fractalExit, quasarExit, binaryExit, WHITE_W, FRACTAL_W } from './system.ts'
+import { exit, whiteExit, fractalExit, quasarExit, supernovaExit, WHITE_W, FRACTAL_W } from './system.ts'
 import type { Flight } from './flight.ts'
 
 export class Continuum {
@@ -20,8 +20,8 @@ export class Continuum {
   private fractalRings:T.Mesh[]=[]
   private quasarGate=new T.Group()
   private quasarRings:T.Mesh[]=[]
-  private binaryGate=new T.Group()
-  private binaryRings:T.Mesh[]=[]
+  private supernovaGate=new T.Group()
+  private supernovaRings:T.Mesh[]=[]
   private aperture={value:1}
   private whiteOpen={value:0}
   private fractalOpen={value:0}
@@ -29,19 +29,19 @@ export class Continuum {
   constructor(grain:T.Texture,ship:T.Group,station:T.Group,archive:T.Texture){
     const latticeFrame=new T.Matrix3().setFromMatrix4(
       new T.Matrix4().makeRotationFromEuler(new T.Euler(-.13,.24,.14)))
-    const uniforms={gates:{value:[exit,whiteExit,fractalExit,quasarExit,binaryExit]},latticeFrame:{value:latticeFrame},aperture:this.aperture,whiteOpen:this.whiteOpen,fractalOpen:this.fractalOpen,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
+    const uniforms={gates:{value:[exit,whiteExit,fractalExit,quasarExit,supernovaExit]},latticeFrame:{value:latticeFrame},aperture:this.aperture,whiteOpen:this.whiteOpen,fractalOpen:this.fractalOpen,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
       elapsed:this.clock,historyMap:{value:this.history.texture}}
     const metalShader=new T.ShaderMaterial({vertexShader:sweep,fragmentShader:noise+metal,uniforms})
     const strands=this.strands=new T.Mesh(buildSweep(ship,station),metalShader)
     strands.frustumCulled=false
     // Restored iconic f7c81c3/997c251 visual: clean obsidian/bronze slit tunnel framing
     // the giant lensed black hole (removed cluttered junctions planks & opaque shells).
-    this.scene.add(strands,this.gate,this.whiteGate,this.fractalGate,this.quasarGate,this.binaryGate)
+    this.scene.add(strands,this.gate,this.whiteGate,this.fractalGate,this.quasarGate,this.supernovaGate)
     this.gate.position.copy(exit)
     this.whiteGate.position.copy(whiteExit)
     this.fractalGate.position.copy(fractalExit)
     this.quasarGate.position.copy(quasarExit)
-    this.binaryGate.position.copy(binaryExit)
+    this.supernovaGate.position.copy(supernovaExit)
     // An opening in the material. No key, alignment threshold or puzzle.
     const film=new T.ShaderMaterial({
       uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
@@ -291,8 +291,8 @@ export class Continuum {
     this.quasarRings=[qRingA,qRingB]
     this.quasarGate.add(qCore,qRingA,qRingB)
     // Billboard planes have one facing sheet, unlike the spherical aperture.
-    // Binary aperture: ultra-cheap analytic orbiting twin-shadow iris (pearl/silver/gold).
-    const binaryIrisMat=new T.ShaderMaterial({
+    // Supernova aperture: expanding crimson/cyan/gold nebula iris with bright remnant star.
+    const supernovaIrisMat=new T.ShaderMaterial({
       uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
       vertexShader:`varying vec2 uv0;
         void main(){
@@ -305,35 +305,34 @@ export class Continuum {
         void main(){
           float r=length(uv0);
           if(r>1.)discard;
-          float a=elapsed*.9;
-          vec2 c1=vec2(cos(a),sin(a)*.45)*.16;
-          vec2 c2=-c1*1.35;
-          float d1=length(uv0-c1), d2=length(uv0-c2);
-          float s1=1.-smoothstep(.065,.085,d1), s2=1.-smoothstep(.045,.062,d2);
-          float pr1=exp(-abs(d1-.085)/.014)*1.6, pr2=exp(-abs(d2-.062)/.012)*1.4;
-          float ring=exp(-pow((r-.42)/.028,2.))*.85;
-          float bridge=exp(-pow(abs(uv0.y-sin(uv0.x*9.-a)*.04)/.028,2.))*exp(-r*4.2)*.8;
-          vec3 col=vec3(.96,.90,.80)*(pr1+bridge)+vec3(.86,.92,1.08)*pr2+vec3(.78,.64,.46)*ring;
-          float alpha=clamp(max(max(s1,s2),max(pr1+pr2,ring+bridge*.8))*(1.-smoothstep(.74,.99,r))*aperture,0.,1.);
-          gl_FragColor=vec4(col*(1.-max(s1,s2)*.95),alpha);
+          float a=atan(uv0.y,uv0.x);
+          float fil=.5+.5*sin(a*7.+elapsed*1.1+sin(r*14.-elapsed*1.6));
+          float rx=(r-.46)/.09;
+          float shell=exp(-rx*rx)*(.45+.75*fil);
+          float ox=(r-.24)/.06;
+          float cavity=exp(-ox*ox)*.65;
+          float star=exp(-r*11.)*2.2;
+          vec3 col=mix(vec3(1.02,.24,.38),vec3(1.08,.72,.28),fil)*shell+vec3(.18,.82,1.02)*cavity+vec3(1.1,1.15,1.35)*star;
+          float alpha=clamp((shell*.9+cavity*.65+star*.8)*(1.-smoothstep(.76,.99,r))*aperture,0.,1.);
+          gl_FragColor=vec4(col,alpha);
         }`})
-    const bCore=new T.Mesh(new T.PlaneGeometry(5.0,5.0),binaryIrisMat)
-    bCore.renderOrder=5
-    const bRingMat=new T.ShaderMaterial({
+    const sCore=new T.Mesh(new T.PlaneGeometry(5.2,5.2),supernovaIrisMat)
+    sCore.renderOrder=5
+    const sRingMat=new T.ShaderMaterial({
       uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
       vertexShader:`varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader:`varying vec2 uv0;uniform float elapsed,aperture;
         void main(){
-          float pulse=.45+.55*sin(uv0.x*6.28318*6.+elapsed*2.1);
-          vec3 col=mix(vec3(.84,.72,.56),vec3(.92,.95,1.05),pulse);
-          gl_FragColor=vec4(col*1.15,(.28+.40*pulse)*aperture);
+          float pulse=.45+.55*sin(uv0.x*6.28318*7.+elapsed*2.4);
+          vec3 col=mix(vec3(1.02,.32,.44),vec3(.32,.86,1.08),pulse);
+          gl_FragColor=vec4(col*1.2,(.28+.42*pulse)*aperture);
         }`})
-    const bRingA=new T.Mesh(new T.TorusGeometry(1.74,.020,10,72),bRingMat)
-    const bRingB=new T.Mesh(new T.TorusGeometry(2.12,.014,10,72),bRingMat)
-    bRingB.rotation.x=Math.PI*.42
-    this.binaryRings=[bRingA,bRingB]
-    this.binaryGate.add(bCore,bRingA,bRingB)
-    for(const core of [wCore,fCore,qCore,bCore])core.material.forceSinglePass=true
+    const sRingA=new T.Mesh(new T.TorusGeometry(1.78,.020,10,72),sRingMat)
+    const sRingB=new T.Mesh(new T.TorusGeometry(2.16,.014,10,72),sRingMat)
+    sRingB.rotation.x=Math.PI*.42
+    this.supernovaRings=[sRingA,sRingB]
+    this.supernovaGate.add(sCore,sRingA,sRingB)
+    for(const core of [wCore,fCore,qCore,sCore])core.material.forceSinglePass=true
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,f:Flight,time:number,reduced:boolean,unfold=1){
     this.history.capture(f)
@@ -351,7 +350,7 @@ export class Continuum {
     this.whiteGate.visible=this.aperture.value>.001
     this.fractalGate.visible=this.aperture.value>.001
     this.quasarGate.visible=this.aperture.value>.001
-    this.binaryGate.visible=this.aperture.value>.001
+    this.supernovaGate.visible=this.aperture.value>.001
     const s=T.MathUtils.lerp(.72,1.18,open)
     this.whiteGate.scale.setScalar(s)
     this.fractalGate.scale.setScalar(T.MathUtils.lerp(.72,1.18,fOpen))
@@ -361,8 +360,8 @@ export class Continuum {
     this.fractalRings[1].rotation.set(time*.15+Math.PI*.32,-time*.21,0)
     this.quasarRings[0].rotation.set(time*.26,-time*.22,time*.10)
     this.quasarRings[1].rotation.set(-time*.20+Math.PI*.38,time*.29,0)
-    this.binaryRings[0].rotation.set(-time*.24,time*.32,0)
-    this.binaryRings[1].rotation.set(time*.19+Math.PI*.42,-time*.26,time*.12)
+    this.supernovaRings[0].rotation.set(-time*.24,time*.32,0)
+    this.supernovaRings[1].rotation.set(time*.19+Math.PI*.42,-time*.26,time*.12)
     this.strands.rotation.set(.044,-.086,.027)
     gpu.render(this.scene,this.camera)
   }

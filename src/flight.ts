@@ -1,9 +1,9 @@
 import { MathUtils as M, Matrix4, Quaternion, Vector3 as V } from 'three'
 
-import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, binaryExit, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
+import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, supernovaExit, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
 import { fractalSpawn, fractalReturn } from './fractal.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
-import { binarySpawn, binaryReturn } from './binary.ts'
+import { supernovaSpawn, supernovaReturn } from './supernova.ts'
 import { t } from './i18n.ts'
 import { SHIP_UNIT,MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
@@ -234,7 +234,7 @@ export class Flight {
     }
     if(this.tracking||this.auto){
       const look=forward.clone().applyQuaternion(this.rot)
-      const inward=this.auto?to.clone().normalize():this.world===1?(this.selected===5?binaryExit:this.selected===4?quasarExit:this.selected===3?fractalExit:this.selected===2?whiteExit:exit).clone().sub(this.p).normalize():this.p.clone().normalize().negate()
+      const inward=this.auto?to.clone().normalize():this.world===1?(this.selected===5?supernovaExit:this.selected===4?quasarExit:this.selected===3?fractalExit:this.selected===2?whiteExit:exit).clone().sub(this.p).normalize():this.p.clone().normalize().negate()
       if(inward.lengthSq()===0)inward.copy(look)
       const aim=new Quaternion().setFromUnitVectors(look,inward).multiply(this.rot)
       this.rot.rotateTowards(aim,Math.min(1.7*dt,this.rot.angleTo(aim)*turn))
@@ -322,16 +322,16 @@ export class Flight {
     const enterWhite=this.world===1&&this.w<=WHITE_W&&this.p.distanceTo(whiteExit)<1.85
     const enterFractal=this.world===1&&this.w>=FRACTAL_W&&this.p.distanceTo(fractalExit)<1.85
     const enterQuasar=this.world===1&&this.p.distanceTo(quasarExit)<1.85
-    const enterBinary=this.world===1&&this.p.distanceTo(binaryExit)<1.85
+    const enterSupernova=this.world===1&&this.p.distanceTo(supernovaExit)<1.85
     const leaveWhite=this.world===3&&this.p.distanceTo(returnGate)<1.85
     const leaveFractal=this.world===4&&this.p.distanceTo(fractalReturn)<1.95
     const leaveQuasar=this.world===5&&this.p.distanceTo(quasarReturn)<2.2
-    const leaveBinary=this.world===6&&this.p.distanceTo(binaryReturn)<2.2
-    if(enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterBinary||leaveWhite||leaveFractal||leaveQuasar||leaveBinary) {
+    const leaveSupernova=this.world===6&&this.p.distanceTo(supernovaReturn)<2.2
+    if(enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterSupernova||leaveWhite||leaveFractal||leaveQuasar||leaveSupernova) {
       this.tracking=false
       this.cruising=false;this.escort=-1
       this.entry.copy(this.rot)
-      this.dest=enterBH?1:enterVesper?2:enterWhite?3:enterFractal?4:enterQuasar?5:enterBinary?6:0
+      this.dest=enterBH?1:enterVesper?2:enterWhite?3:enterFractal?4:enterQuasar?5:enterSupernova?6:0
       this.transit=.001
       this.orbit=false
       this.auto=false
@@ -370,7 +370,7 @@ export class Flight {
       const aimDir=new V(0,6,0).sub(this.p).normalize()
       this.rot.setFromUnitVectors(forward,aimDir)
     }else if(this.world===6){
-      this.p.copy(binarySpawn)
+      this.p.copy(supernovaSpawn)
       this.v.set(0,0,0)
       const aimDir=new V(0,2,0).sub(this.p).normalize()
       this.rot.setFromUnitVectors(forward,aimDir)

@@ -8,7 +8,7 @@ import { Debris } from './debris.ts'
 import { sites, giant, station, ember, ice, returnGate, relicShard, moonPosition, moons,type Orrery } from './system.ts'
 import { fractalReturn, fractalCore, fractalEcho, FRACTAL_SHIP_SCALE } from './fractal.ts'
 import { quasarReturn } from './quasar.ts'
-import { binaryReturn } from './binary.ts'
+import { supernovaReturn } from './supernova.ts'
 import { makeAtmosphere } from './atmosphere.ts'
 import { RingDebrisField, makeVulcanFragments, makeComet } from './rings.ts'
 const V=T.Vector3
@@ -149,7 +149,7 @@ export class Objects {
   private fractalGroup=new T.Group()
   private fractalParts:T.Object3D[]=[]
   private quasarGroup=new T.Group()
-  private binaryGroup=new T.Group()
+  private supernovaGroup=new T.Group()
   private debris:Debris
   private ringDebris:RingDebrisField
   private vulcanSlabs:T.Group
@@ -460,18 +460,18 @@ export class Objects {
     qFoldCore.renderOrder=4
     qFold.add(qFoldCore)
     this.quasarGroup.add(qFold)
-    const bFold=new T.Group()
-    bFold.position.copy(binaryReturn)
-    const bFoldCore=new T.Mesh(new T.PlaneGeometry(6.8,6.8),foldMat)
-    bFoldCore.renderOrder=4
-    bFold.add(bFoldCore)
-    this.binaryGroup.add(bFold)
+    const sFold=new T.Group()
+    sFold.position.copy(supernovaReturn)
+    const sFoldCore=new T.Mesh(new T.PlaneGeometry(6.8,6.8),foldMat)
+    sFoldCore.renderOrder=4
+    sFold.add(sFoldCore)
+    this.supernovaGroup.add(sFold)
     this.debris=new Debris(grain)
     this.primary.add(this.debris.group)
     this.edge=bendGeometry(this.primary,lens)
     this.occluder.renderOrder=-10
     this.scene.environment=environment;this.scene.environmentIntensity=.21
-    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.fractalGroup,this.quasarGroup,this.binaryGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
+    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.fractalGroup,this.quasarGroup,this.supernovaGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number,system:Orrery){
     const camera=this.camera
@@ -508,7 +508,7 @@ export class Objects {
       const ring=this.planets[0].children[1] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
       ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
     }
-    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3;this.fractalGroup.visible=world===4;this.quasarGroup.visible=world===5;this.binaryGroup.visible=world===6
+    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3;this.fractalGroup.visible=world===4;this.quasarGroup.visible=world===5;this.supernovaGroup.visible=world===6
     if(world===3){
       this.whiteParts[0].rotation.set(time*.09,time*.16,time*.06)
     }
