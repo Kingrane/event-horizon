@@ -388,7 +388,9 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       rim.intensity=1.65
     }else{
       rim.color.setHex(0x89bbff)
-      sun.intensity*=1+.22*Math.sin(time*6.)
+      sun.position.copy(dir).multiplyScalar(24)
+      const pulse=Math.sin(time*6.-Math.max(0,unit-.97)*2.3)
+      sun.intensity*=1+(rig.reduced?.035:.17)*pulse
     }
     // The light reaching the hull continuously follows the changing source.
     const dark=f.world===0?(1-M.smoothstep(unit,1.015,2.1))*(1-M.smoothstep(progress,.11,.39)):0

@@ -1,5 +1,41 @@
-// Rotating dipole, optically thin polar jets and the magnetosphere.
+// Integrate the equatorial wind only inside its finite emitting slab.
+// The rotation axis stays fixed while the inclined magnetic poles sweep.
+vec3 vesperWind(vec3 ray,vec3 spin,float d,float r,float limit){
+  if(r>=10.)return vec3(0.);
+  float chord=sqrt(100.-r*r);
+  float lo=max(0.,d-chord),hi=min(limit,d+chord);
+  float slope=dot(ray,spin),height=dot(eye,spin);
+  if(abs(slope)>.0001){
+    float mid=-height/slope,halfSpan=2.3/abs(slope);
+    lo=max(lo,mid-halfSpan);
+    hi=min(hi,mid+halfSpan);
+  }
+  if(hi<=lo)return vec3(0.);
+  float stepSize=(hi-lo)/14.;
+  vec3 light=vec3(0.);
+  for(int i=0;i<14;i++){
+    vec3 p=eye+ray*(lo+(float(i)+.5)*stepSize);
+    float h=dot(spin,p);
+    vec3 radial=p-spin*h;
+    float rho=length(radial);
+    if(rho<1.12)continue;
+    vec3 n=radial/rho;
+    float swirl=detail(n*3.1+vec3(rho*.34-time*.32,h*.67,0.));
+    float layer=h+.31*(swirl-.5)+.095*sin(1.7*rho-time*1.6+n.x*3.);
+    float spread=.19+.053*rho;
+    float sheet=exp(-layer*layer/(spread*spread+.07*stepSize*stepSize*slope*slope));
+    float shock=rho+(swirl-.5)*.81;
+    float crest=exp(-abs(shock-3.85)*2.9)+.43*exp(-abs(shock-6.1)*1.6);
+    float wave=.5+.5*cos(shock*5.2-time*4.3+n.z*2.);
+    float intensity=sheet*(.04+crest)*(.26+wave*wave)*swirl*swirl;
+    intensity*=smoothstep(1.12,2.5,rho)*(1.-smoothstep(7.,10.,rho));
+    float approach=clamp(.5-.5*dot(ray,n),0.,1.);
+    light+=mix(vec3(.39,.21,.38),vec3(.11,.53,.85),approach)*intensity*(.44+1.9*approach);
+  }
+  return light*stepSize*(.62+.38*abs(slope));
+}
 vec3 vesper(vec3 ray){
+  vec3 spin=normalize(vec3(.44,1.,.36));
   vec3 axis=normalize(vec3(.44+.12*cos(time*1.14),1.,.34*sin(time*1.14)));
   float d=dot(ray,-eye);
   float r=length(cross(ray,eye));
@@ -9,31 +45,57 @@ vec3 vesper(vec3 ray){
   float dust=detail(ray*34.+nebula*6.);
   float gas=exp(-abs(ray.y+ray.x*.35-.03+nebula*.5)*3.);
   c+=mix(vec3(.24,.065,.37),vec3(.035,.31,.48),dust)*gas*pow(nebula,3.);
+  float limit=1e5;
+  float beat=.5+.5*sin(time*6.);
   if(d>0.){
-    float outDist=max(0.,r-.97);
-    c+=vec3(.32,.68,1.)*(.92*exp(-outDist*3.1)+.14*exp(-outDist*.32));
-    vec3 n=normalize(eye+ray*(d-sqrt(max(0.,.9409-r*r))));
-    if(r<.97) {
-      float storm=fbm(n*8.+time*.23);
-      c=vec3(1.65,3.,4.7)*(.55+storm*storm*3.);
+    float gap=max(0.,r-.97);
+    if(r<.97){
+      limit=d-sqrt(max(0.,.9409-r*r));
+      vec3 n=normalize(eye+ray*limit);
+      float poleHeat=pow(abs(dot(n,axis)),12.);
+      vec3 crust=n*cos(time*.48)+cross(spin,n)*sin(time*.48)+spin*dot(spin,n)*(1.-cos(time*.48));
+      float cell=fbm(crust*7.+time*.13);
+      float seam=detail(crust*29.+cell*4.);
+      float fissure=exp(-abs(seam-.52)*24.);
+      float limb=sqrt(max(0.,dot(n,-ray)));
+      c=mix(vec3(.045,.18,.45),vec3(1.07,1.96,3.1),smoothstep(.32,.79,cell+.12*(seam-.5)));
+      c*=.23+.82*limb;
+      c+=vec3(.29,.83,1.)*fissure*.57+vec3(.9,1.6,2.)*poleHeat*(1.+beat);
+    }else{
+      c+=vec3(.24,.62,1.)*(.65*exp(-gap*4.6)+.095*exp(-gap*.42))*(.84+.32*beat);
     }
-    // Dipole field lines r = L sin²(theta), sampled on the sky plane.
-    vec3 p=eye+ray*d;
-    float lat=dot(axis,p)/max(.001,r);
-    float L=r/max(.018,1.-lat*lat);
-    float strand=abs(sin(L*3.5+sin(L*.76)+time*.32+2.*dust));
-    float arc=exp(-16.*strand)*smoothstep(.97,1.32,r)*exp(-L*.19);
-    c+=vec3(.12,.48,1.)*arc*(.05+nebula)*dust*.62;
+    c+=vec3(.55,.84,1.)*.72*exp(-abs(r-.97)*32.);
   }
+  c+=vesperWind(ray,spin,d,r,limit);
   float k=dot(axis,ray);
-  float dist=(dot(axis,eye)*k-dot(eye,ray))/max(.001,1.-k*k);
-  if(dist>0.){
-    vec3 p=eye+ray*dist;
-    float z=abs(dot(axis,p)), w=length(cross(p,axis));
-    float width=.095+z*.051;
-    float knot=detail(vec3(p*2.-axis*sign(dot(axis,p))*time*2.7));
-    float jet=exp(-w/width)*(1.+knot*2.)*exp(-.094*z);
-    c+=vec3(.14,.46,1.)*jet+vec3(.6,1.,1.)*exp(-w*5./width)*jet*2.;
+  // Integrate a finite chord instead of switching the closest point on
+  // and off when the observer crosses the pole or flies inside a jet.
+  float sin2=max(.00001,1.-k*k);
+  float closest=(dot(axis,eye)*k+d)/sin2;
+  float end=min(limit,d+36.);
+  if(end>0.){
+    float centre=clamp(closest,0.,end);
+    vec3 q=eye+ray*centre;
+    float width=.092+abs(dot(axis,q))*.051;
+    float span=min(32.,4.8*width/sqrt(sin2));
+    float lo=max(0.,centre-span),hi=min(end,centre+span);
+    if(length(cross(axis,q))<width*8.){
+      float dt=(hi-lo)/8.;
+      vec3 beam=vec3(0.);
+      for(int i=0;i<8;i++){
+        vec3 p=eye+ray*(lo+(float(i)+.5)*dt);
+        float z=abs(dot(axis,p)), w=length(cross(p,axis));
+        float jetWidth=.092+z*.051;
+        float x=w/jetWidth;
+        float knot=noise3(p*2.-axis*sign(dot(axis,p))*time*2.7);
+        float pulse=.5+.5*sin(time*6.-max(0.,z-.97)*2.3);
+        float jet=exp(-x*1.6)*(1.+knot*2.)*smoothstep(.74,1.05,z);
+        vec3 glow=(vec3(.12,.38,1.)+vec3(.44,.8,.93)*exp(-x*x*1.5))*jet*(.65+.76*pulse);
+        glow+=vec3(.04,.18,.4)*exp(-abs(x-1.6)*3.)*pulse*knot;
+        beam+=glow*exp(-z*.105)*dt/jetWidth;
+      }
+      c+=beam/(1.+.23*beam.b);
+    }
   }
   return c;
 }

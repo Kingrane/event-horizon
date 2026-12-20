@@ -11,6 +11,8 @@ try {
   await page.goto('http://127.0.0.1:5173/')
   await page.waitForFunction(()=>window.sim!==undefined,null,{timeout:60000})
   await page.waitForTimeout(500)
+  // Allow the full-resolution stellar atlas to replace the startup preview.
+  await page.evaluate(async()=>{for(let i=0;i<24;i++)await new Promise(requestAnimationFrame)})
   for(const name of process.argv.slice(2)){
     await page.evaluate(({name,r})=>{
       const {view,reset}=sim
@@ -54,7 +56,13 @@ try {
           if(name.startsWith('out')){
             f.p.copy(f.target.p);f.step(1/120,new Set());f.transit=scalar
           }
-          if(name==='new'){f.world=2;f.p.set(0,0,24);f.selected=-1}
+          if(name.startsWith('new')){
+            f.world=2;f.selected=-1
+            f.p.set(0,0,scalar||24)
+            if(name==='newPole')f.p.set(4.4,10,3.6)
+            if(name==='newEdge')f.p.set(0,-4.32,12)
+            f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),f.p.clone().normalize().negate())
+          }
         }
       }
       f.v.setScalar(0)
