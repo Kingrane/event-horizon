@@ -1,8 +1,9 @@
 import { MathUtils as M, Quaternion, Vector3 as V } from 'three'
 
-import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
+import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, binaryExit, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
 import { fractalSpawn, fractalReturn } from './fractal.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
+import { binarySpawn, binaryReturn } from './binary.ts'
 import { t } from './i18n.ts'
 import { MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
@@ -56,7 +57,7 @@ export class Flight {
     return first+(last-first)*M.clamp((1+w)*.5,0,1)
   }
   get radiusUnit(){return this.world===0?MASS:1}
-  get gm(){return this.world===0?mu:this.world===2?4:this.world===3?-5.5:this.world===5?24:0}
+  get gm(){return this.world===0?mu:this.world===2?4:this.world===3?-5.5:this.world===5?24:this.world===6?14:0}
   get gravity(){
     const d2=Math.max(.5,this.p.lengthSq())
     if(this.world===3){
@@ -144,7 +145,7 @@ export class Flight {
     }
     if(this.tracking||this.auto){
       const look=forward.clone().applyQuaternion(this.rot)
-      const inward=this.auto?to.clone().normalize():this.world===1?(this.selected===4?quasarExit:this.selected===3?fractalExit:this.selected===2?whiteExit:exit).clone().sub(this.p).normalize():this.p.clone().normalize().negate()
+      const inward=this.auto?to.clone().normalize():this.world===1?(this.selected===5?binaryExit:this.selected===4?quasarExit:this.selected===3?fractalExit:this.selected===2?whiteExit:exit).clone().sub(this.p).normalize():this.p.clone().normalize().negate()
       if(inward.lengthSq()===0)inward.copy(look)
       const aim=new Quaternion().setFromUnitVectors(look,inward).multiply(this.rot)
       this.rot.rotateTowards(aim,Math.min(1.7*dt,this.rot.angleTo(aim)*turn))
@@ -167,8 +168,8 @@ export class Flight {
     }
     if(this.auto){
       const remaining=distance-this.target.stop
-      const autoMax=spatial?TRANSFER:this.world===5?38:6.7
-      const autoAccel=spatial?112:this.world===5?28:9
+      const autoMax=spatial?TRANSFER:this.world===5?38:this.world===6?24:6.7
+      const autoAccel=spatial?112:this.world===5?28:this.world===6?18:9
       const speed=clamp(remaining*1.35,0,Math.min(autoMax,Math.sqrt(autoAccel*Math.max(0,remaining))))
       const target=to.normalize().multiplyScalar(speed)
       const drift=spatial?this.system.bodies[this.selected].velocity:null
@@ -195,18 +196,18 @@ export class Flight {
         const damping=this.cruising?1.38:fast?.94:1.04
         this.v.multiplyScalar(Math.exp(-dt*damping))
       }
-      const normalDrive=this.world===5?6.5:2.05*this.throttle
+      const normalDrive=this.world===5?6.5:this.world===6?5.5:2.05*this.throttle
       // Shift always adds thrust, even on a high wheel setting.
       // Secondary dimensions get real Shift boost and safe B cruise too.
-      const boostDrive=spatial?Math.min(CRUISE,Math.max(BOOST,3.8*this.throttle))*.94:this.world===5?22:this.world===4?9.5:8.8
-      const cruiseDrive=spatial?CRUISE*1.38:this.world===5?46:this.world===4?17.5:21.0
+      const boostDrive=spatial?Math.min(CRUISE,Math.max(BOOST,3.8*this.throttle))*.94:this.world===5?22:this.world===6?18:this.world===4?9.5:8.8
+      const cruiseDrive=spatial?CRUISE*1.38:this.world===5?46:this.world===6?34:this.world===4?17.5:21.0
       const drive=this.cruising?cruiseDrive:fast?boostDrive:normalDrive
       accel.addScaledVector(thrust.normalize(),drive)
       if(brake) this.v.multiplyScalar(Math.exp(-dt*3.8))
     }
     // Velocity Verlet, including a second gravity evaluation at the end of the step.
     const gravityAt=(d:number)=>this.world===1||this.world===4||this.auto?0:this.gm/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
-    const maxSpeed=spatial?TRANSFER+5:this.world===5?42:this.world===4?13:16
+    const maxSpeed=spatial?TRANSFER+5:this.world===5?42:this.world===6?30:this.world===4?13:16
     this.v.addScaledVector(accel,dt*.5).clampLength(0,maxSpeed)
     this.p.addScaledVector(this.v,dt)
     this.v.addScaledVector(accel,dt*.5).addScaledVector(radial,gravityAt(r)*dt*.5)
@@ -228,14 +229,16 @@ export class Flight {
     const enterWhite=this.world===1&&this.w<=WHITE_W&&this.p.distanceTo(whiteExit)<1.85
     const enterFractal=this.world===1&&this.w>=FRACTAL_W&&this.p.distanceTo(fractalExit)<1.85
     const enterQuasar=this.world===1&&this.p.distanceTo(quasarExit)<1.85
+    const enterBinary=this.world===1&&this.p.distanceTo(binaryExit)<1.85
     const leaveWhite=this.world===3&&this.p.distanceTo(returnGate)<1.85
     const leaveFractal=this.world===4&&this.p.distanceTo(fractalReturn)<1.95
     const leaveQuasar=this.world===5&&this.p.distanceTo(quasarReturn)<2.2
-    if(enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||leaveWhite||leaveFractal||leaveQuasar) {
+    const leaveBinary=this.world===6&&this.p.distanceTo(binaryReturn)<2.2
+    if(enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterBinary||leaveWhite||leaveFractal||leaveQuasar||leaveBinary) {
       this.tracking=false
       this.cruising=false;this.escort=-1
       this.entry.copy(this.rot)
-      this.dest=enterBH?1:enterVesper?2:enterWhite?3:enterFractal?4:enterQuasar?5:0
+      this.dest=enterBH?1:enterVesper?2:enterWhite?3:enterFractal?4:enterQuasar?5:enterBinary?6:0
       this.transit=.001
       this.orbit=false
       this.auto=false
@@ -272,6 +275,11 @@ export class Flight {
       this.v.set(0,0,0)
       // Orient Kepler slightly above center so Chase framing centers the blazing core & jets.
       const aimDir=new V(0,6,0).sub(this.p).normalize()
+      this.rot.setFromUnitVectors(forward,aimDir)
+    }else if(this.world===6){
+      this.p.copy(binarySpawn)
+      this.v.set(0,0,0)
+      const aimDir=new V(0,2,0).sub(this.p).normalize()
       this.rot.setFromUnitVectors(forward,aimDir)
     }else{
       this.p.set(0,0,24)

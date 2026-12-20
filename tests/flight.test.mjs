@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight, mu, start, forward} from '../src/flight.ts'
 import {MASS} from '../src/scale.ts'
-import {rocks, resolveContacts, giant, moons, moonPosition, whiteExit, returnGate, WHITE_W, fractalExit, FRACTAL_W, quasarExit} from '../src/system.ts'
+import {rocks, resolveContacts, giant, moons, moonPosition, whiteExit, returnGate, WHITE_W, fractalExit, FRACTAL_W, quasarExit, binaryExit} from '../src/system.ts'
 import {fractalReturn} from '../src/fractal.ts'
 import {quasarReturn, quasarSpawn} from '../src/quasar.ts'
+import {binaryReturn, binarySpawn, binaryPositions} from '../src/binary.ts'
 import {Lens, criticalImpact} from '../src/lens.ts'
 function fly(f, seconds, ...buttons) {
   const keys=new Set(buttons)
@@ -271,4 +272,27 @@ test('quasar gate is open at any W, spawns above the disc with orbit support, an
   fly(f,6)
   assert.equal(f.world,0)
   assert.equal(f.p.z,start)
+})
+
+test('binary gate opens at any W, orbits two black holes, supports orbit assist and returns to world 0',()=>{
+  const a=binarySpawn.clone(), b=binarySpawn.clone()
+  binaryPositions(0,a,b)
+  const sep0=a.distanceTo(b)
+  const a2=a.clone(), b2=b.clone()
+  binaryPositions(20,a2,b2)
+  assert.ok(a.distanceTo(a2)>2 && Math.abs(a2.distanceTo(b2)-sep0)<1e-6)
+  const f=new Flight()
+  f.world=1; f.selected=5; f.w=0; f.p.copy(binaryExit); f.v.setScalar(0)
+  fly(f,.2)
+  assert.ok(f.transit>0 && f.dest===6)
+  fly(f,6)
+  assert.equal(f.world,6)
+  assert.ok(f.p.distanceTo(binarySpawn)<.01)
+  f.toggleOrbit()
+  assert.equal(f.orbit,true)
+  f.p.copy(binaryReturn); f.v.setScalar(0)
+  fly(f,.2)
+  assert.ok(f.transit>0 && f.dest===0)
+  fly(f,6)
+  assert.equal(f.world,0)
 })

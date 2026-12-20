@@ -4,6 +4,7 @@ import {GRAVITY,TRANSFER} from './scale.ts'
 import {getLang} from './i18n.ts'
 import {fractalReturn,fractalCore,fractalEcho,resolveFractalContact} from './fractal.ts'
 import {quasarReturn,quasarCoreTarget,quasarJetNorth,quasarTorusRim} from './quasar.ts'
+import {binaryReturn,binaryCenter,binaryBridge,binaryOuter} from './binary.ts'
 
 export type Site={
   id:string; name:string; nameEn:string; log:string; logEn:string; p:V; radius:number; stop:number; w:number
@@ -18,6 +19,7 @@ export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
 export const whiteExit=new V(-11,-1.5,-18), returnGate=new V(-9.5,2.2,-12), relicShard=new V(11,2.8,9)
 export const fractalExit=new V(11.5,-1.5,-17.5)
 export const quasarExit=new V(0.0,4.8,-22.0)
+export const binaryExit=new V(-9.2,4.4,-16.0)
 export const WHITE_W=-0.5, FRACTAL_W=0.5
 export const sol=new V(-1080,-224,510)
 export const sites:Site[][]=[
@@ -62,7 +64,10 @@ export const sites:Site[][]=[
     'Opens in the future. Hold X until W ≥ +0.50, then fly inside.',.65),
   site('quasarGate','Квазар  ·  Корона','Quasar  ·  Corona',quasarExit,0,0,
     'Активное ядро сверхмассивной чёрной дыры с релятивистскими джетами. Проход открыт при любом W.',
-    'Active supermassive black hole core with relativistic jets. Open at any W.',0)
+    'Active supermassive black hole core with relativistic jets. Open at any W.',0),
+  site('binaryGate','Двойная система  ·  Орбита','Binary  ·  Pair',binaryExit,0,0,
+    'Две сверхмассивные чёрные дыры, искажающие свет друг друга. Проход открыт при любом W.',
+    'Two supermassive black holes lensing each other in real time. Open at any W.',0)
  ],
  [
   site('ice','Nix  ·  Ледяная луна','Nix  ·  Ice moon',ice,2.23,6,
@@ -110,6 +115,20 @@ export const sites:Site[][]=[
   site('quasarTorus','Пылевой тор  ·  Внешняя стена','Dusty torus  ·  Outer wall',quasarTorusRim,0,18,
     'Колоссальное кольцо межзвёздной пыли поглощает звёздный свет, вспыхивая золотом на обращённой к ядру кромке.',
     'A colossal ring of interstellar dust swallows starlight while blazing molten gold along its inner rim.')
+ ],
+ [
+  site('binaryReturn','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',binaryReturn,0,0,
+    'Обратная петля к горизонту событий первой системы. Пролети внутрь, чтобы вернуться.',
+    'A fold back to the primary system event horizon. Fly inside to return.'),
+  site('binaryPair','Барицентр  ·  Двойное ядро','Barycenter  ·  Twin core',binaryCenter,0,18,
+    'Две чёрные дыры вращаются вокруг общего центра масс, изгибая свет и тени друг друга.',
+    'Two black holes orbit their common center of mass, bending each other’s light and shadows.'),
+  site('binaryBridge','Приливный мост  ·  Поток','Tidal bridge  ·  Stream',binaryBridge,0,10,
+    'Горящая перемычка плазмы соединяет внутренние мини-диски через точку Лагранжа.',
+    'A blazing bridge of plasma connects the tilted mini-discs through the Lagrange waist.'),
+  site('binaryOuter','Циркумбинарный диск  ·  Край','Circumbinary disc  ·  Rim',binaryOuter,0,14,
+    'Внутренняя полость очищена приливным моментом пары, а рукава закручены гравитационной волной m = 2.',
+    'The inner cavity is cleared by the binary torque while m = 2 spiral arms sweep outward.')
  ]
 ]
 export function random(seed:number){

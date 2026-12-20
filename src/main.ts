@@ -159,7 +159,9 @@ async function start(){
       ?t('Белая дыра, дистанция '+(f.p.length().toFixed(2)),'White hole, distance '+(f.p.length().toFixed(2)))
       :f.world===4
       ?t('Фрактальный чертог, координата '+f.p.length().toFixed(1),'Fractal vault, coordinate '+f.p.length().toFixed(1))
-      :t('Квазар, дистанция '+f.p.length().toFixed(1)+' Rₛ','Quasar, distance '+f.p.length().toFixed(1)+' Rₛ')
+      :f.world===5
+      ?t('Квазар, дистанция '+f.p.length().toFixed(1)+' Rₛ','Quasar, distance '+f.p.length().toFixed(1)+' Rₛ')
+      :t('Двойная система, дистанция '+f.p.length().toFixed(1),'Binary pair, distance '+f.p.length().toFixed(1))
     el('routeNow').textContent=status
   }
   onLang(()=>{
@@ -310,11 +312,12 @@ async function start(){
     notice-=dt
     if(lastWorld!==f.world){
       lastWorld=f.world
-      if(f.world===1)report(t('Z → −0.50 открывает Белую дыру. X → +0.50 открывает Фрактал. Выходы к Весперу и Квазару открыты всегда. Справка: U.','Z → −0.50 opens the White Hole. X → +0.50 opens the Fractal Vault. Vesper and Quasar exits are always open. Guide: U.'))
+      if(f.world===1)report(t('Z → −0.50 открывает Белую дыру. X → +0.50 открывает Фрактал. Веспер, Квазар и Двойная система открыты всегда. Справка: U.','Z → −0.50 opens the White Hole. X → +0.50 opens the Fractal Vault. Vesper, Quasar and Binary are always open. Guide: U.'))
       if(f.world===2)report(t('Система Vesper. Спасательный маяк повторяет сигнал Orpheus. Клавиша N выбирает сигналы.','Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.'))
       if(f.world===3)report(t('Белая дыра · Выворот. Гравитация отталкивает. Выбери «Обратный разлом» (N → J), чтобы вернуться.','White hole · Inversion. Gravity repels here. Select “Return fold” (N → J) to go back.'))
       if(f.world===4)report(t('Фрактал · Чертог. Стены и своды физически твёрдые — исследуй галереи. Выход: «Обратный разлом» (N → J).','Fractal · Vault. Every arch and pillar is solid — explore the galleries. Exit: “Return fold” (N → J).'))
       if(f.world===5)report(t('Квазар. Сверхмассивное ядро с релятивистскими джетами и пылевым тором. Выход: «Обратный разлом» (N → J).','Quasar. Supermassive core with relativistic jets and a dusty torus. Exit: “Return fold” (N → J).'))
+      if(f.world===6)report(t('Двойная система. Совместное линзирование двух чёрных дыр, приливный мост и общий диск. Выход: «Обратный разлом» (N → J).','Binary pair. Joint lensing of two orbiting black holes, tidal bridge and circumbinary disc. Exit: “Return fold” (N → J).'))
     }
     const body=f.target
     const dist=body?f.p.distanceTo(body.p):0
@@ -330,11 +333,11 @@ async function start(){
     el('speed').textContent=(f.v.length()/LIGHT_SPEED).toFixed(3)
     el('range').textContent=(f.world===1||f.world===4?dist:f.p.length()/f.radiusUnit).toFixed(2)
     if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1||f.world===4?'hidden':'visible'
-    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':f.world===4?'#f7c488':f.world===5?'#9ee4ff':''
+    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':f.world===4?'#f7c488':f.world===5?'#9ee4ff':f.world===6?'#f0e4d0':''
     el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
     el('throttle').style.width=2+Math.min(1,f.v.length()/BOOST)*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(Math.abs(f.gravity))*.5)*98+'%'
-    el('assist').textContent=f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
+    el('assist').textContent=f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.world===6?t('Двойная','Binary'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')
