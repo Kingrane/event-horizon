@@ -10,6 +10,7 @@ import { fractalReturn, fractalCore, fractalEcho, FRACTAL_SHIP_SCALE } from './f
 import { quasarReturn } from './quasar.ts'
 import { supernovaReturn } from './supernova.ts'
 import { makeAtmosphere } from './atmosphere.ts'
+import { makeAurora } from './aurora.ts'
 import { RingDebrisField, makeVulcanFragments, makeComet } from './rings.ts'
 const V=T.Vector3
 const vertexShader=`
@@ -230,6 +231,7 @@ export class Objects {
     const cirrusAir=makeAtmosphere(1.038,0x83deff,0xd1c4f6,.87,grain,this.now)
     this.eos[2].add(cirrusAir)
     cirrusAir.material.uniforms.sunDir=this.eos[2].material.uniforms.sunDir
+    this.eos[2].add(makeAurora(grain,this.eos[2].material.uniforms.sunDir,this.now))
     // 03.2 Rayleigh/Mie atmospheres on Nereid (eos[1]) and Vulcan/Cinder (cracked).
     const nerAtmo=makeAtmosphere(1.055,0x4da8ff,0xffb878,1.25,grain,this.now)
     this.eos[1].add(nerAtmo)
