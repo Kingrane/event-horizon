@@ -1,0 +1,106 @@
+{
+  "hardware": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "browser": "159.0.8154.113",
+  "results": [
+    {
+      "name": "weave",
+      "ms": 6000,
+      "mean": 25.43,
+      "calls": 55,
+      "triangles": 466584,
+      "gpu": "32.13 ms",
+      "memory": "164.7",
+      "w": 1920,
+      "h": 1080,
+      "chunks": 8,
+      "level": 3,
+      "position": [
+        0,
+        0,
+        47.716334182001134
+      ],
+      "velocity": 49.03643080832748,
+      "frames": 237,
+      "fps": 39.3,
+      "p50": 25,
+      "p95": 50,
+      "p99": 58.9,
+      "gpuMedian": 23.5
+    },
+    {
+      "name": "continuum",
+      "ms": 3100,
+      "mean": 18.55,
+      "calls": 58,
+      "triangles": 485096,
+      "gpu": "10.87 ms",
+      "memory": "164.7",
+      "w": 1920,
+      "h": 1080,
+      "chunks": 8,
+      "level": 3,
+      "position": [
+        0,
+        0,
+        -4.9574051581673375
+      ],
+      "velocity": 1.9262312007556972,
+      "frames": 168,
+      "fps": 53.9,
+      "p50": 16.7,
+      "p95": 25.5,
+      "p99": 33.4,
+      "gpuMedian": 17.66
+    },
+    {
+      "name": "static slice",
+      "ms": 3500,
+      "mean": 21.95,
+      "calls": 53,
+      "triangles": 464902,
+      "gpu": "7.20 ms",
+      "memory": "164.7",
+      "w": 1920,
+      "h": 1080,
+      "chunks": 8,
+      "level": 3,
+      "position": [
+        0,
+        0,
+        -6.769916337992798
+      ],
+      "velocity": 0.06734290690415029,
+      "frames": 161,
+      "fps": 45.6,
+      "p50": 8.9,
+      "p95": 108.2,
+      "p99": 200,
+      "gpuMedian": 10.63
+    },
+    {
+      "name": "exit",
+      "ms": 5600,
+      "mean": 95.14,
+      "calls": 71,
+      "triangles": 485060,
+      "gpu": "93.44 ms",
+      "memory": "164.7",
+      "w": 1920,
+      "h": 1080,
+      "chunks": 8,
+      "level": 3,
+      "position": [
+        5.474020895750297,
+        1.8246736319167673,
+        -21.579753922207413
+      ],
+      "velocity": 3.15462145805525,
+      "frames": 60,
+      "fps": 10.5,
+      "p50": 67.2,
+      "p95": 216.8,
+      "p99": 374.9,
+      "gpuMedian": 98.16
+    }
+  ]
+}
