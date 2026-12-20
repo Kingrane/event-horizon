@@ -28,7 +28,7 @@ try{
   await page.keyboard.down('b')
   await waitForStatus('Континуум|Continuum')
   await page.keyboard.up('b')
-  await fly('supernovaGate',6)
+  await fly('supernovaGate',7)
   await waitForStatus('Сверхновая|Supernova')
   await page.waitForTimeout(1000)
   await page.screenshot({path:'.tests/release-nova.jpg'})

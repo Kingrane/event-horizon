@@ -40,7 +40,7 @@ export function openCatalog(dialog:HTMLDialogElement,f:Flight,choose:(index:numb
       identity.append(desc)
       const range=document.createElement('span'),eta=document.createElement('small')
       const d=f.p.distanceTo(s.p)/f.radiusUnit,seconds=f.approachSeconds(i)
-      range.textContent=d.toFixed(d<1?4:2)+(f.world===1||f.world===4?'':' Rₛ')
+      range.textContent=d.toFixed(d<1?4:2)+(f.world===1||f.world===4||f.world===7?'':' Rₛ')
       eta.textContent=seconds===null?'—':seconds===0?t('На месте','In range'):'≈ '+seconds+t(' с',' s')
       range.append(eta)
       pick.append(thumb,identity,range)

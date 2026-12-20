@@ -360,7 +360,7 @@ test('direct navigation shares cycle state and respects transition locks',()=>{
   assert.ok(f.selectSite(5))
   assert.equal(f.target.id,'supernovaGate')
   assert.equal(f.approachSeconds(5),null)
-  assert.equal(f.selectSite(6),false)
+  assert.equal(f.selectSite(7),false)
 })
 
 import {PlanetLight} from '../src/incident-light.ts'

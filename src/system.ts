@@ -1,3 +1,4 @@
+import {tesseractReturn,tesseractToQuasar,tesseractToWhite,tesseractToVesper} from './tesseract4d.ts'
 import { Vector3 as V } from 'three'
 
 import {GRAVITY,TRANSFER} from './scale.ts'
@@ -19,6 +20,7 @@ export const exit=new V(6,2,-23), ice=new V(9,-1.7,3)
 export const whiteExit=new V(-11,-1.5,-18), returnGate=new V(-9.5,2.2,-12), relicShard=new V(11,2.8,9)
 export const fractalExit=new V(11.5,-1.5,-17.5)
 export const quasarExit=new V(0.0,4.8,-22.0)
+export const tesseractExit=new V(-4,-4,-14)
 export const supernovaExit=new V(-9.2,4.4,-16.0)
 export const WHITE_W=-0.5, FRACTAL_W=0.5
 export const sol=new V(-1260,-261,595)
@@ -76,7 +78,10 @@ export const sites:Site[][]=[
     'Active supermassive black hole core with relativistic jets. Open at any W.',0),
   site('supernovaGate','Сверхновая  ·  Остаток','Supernova  ·  Remnant',supernovaExit,0,0,
     'Расширяющиеся газовые оболочки и ионизированные волокна взорвавшейся звезды. Проход открыт при любом W.',
-    'Expanding ionized gas shells and shock filaments of a shattered star. Open at any W.',0)
+    'Expanding ionized gas shells and shock filaments of a shattered star. Open at any W.',0),
+  site('tessGate','Тессеракт  ·  Складка времени','Tesseract  ·  Time fold',tesseractExit,0,0,
+    'Внутри можно сдвигать слои времени. Центральная арка ведёт обратно к моменту входа.',
+    'Shift the time layers inside. The central arch leads back to your entry time.')
  ],
  [
   site('ice','Nix  ·  Ледяная луна','Nix  ·  Ice moon',ice,2.23,6,
@@ -141,6 +146,20 @@ export const sites:Site[][]=[
   site('supernovaBlast','Фронт взрыва  ·  Внешняя дуга','Blast wave  ·  Outer Veil',supernovaBlastWave,0,14,
     'Тонкая прозрачная ударная волна уходит в глубокий космос, подобно туманности Вуаль.',
     'A razor-thin translucent shock arc expands into deep space like the Veil Nebula.')
+ ],
+ [
+  site('tessReturn','Обратный разлом  ·  Континуум','Return fold  ·  Continuum',tesseractReturn,0,0,
+    'Обратная петля из 4D-тессеракта к сохранённому моменту W.',
+    'A fold from the 4D Tesseract back to the saved moment in the Continuum.'),
+  site('tessQuasar','Портал  ·  Квазар','Portal  ·  Quasar',tesseractToQuasar,0,0,
+    'Переход к сверхмассивному квазару с релятивистскими джетами и пылевым тором.',
+    'Aperture leading straight to the supermassive quasar and dusty torus.'),
+  site('tessWhite','Портал  ·  Белая дыра','Portal  ·  White hole',tesseractToWhite,0,0,
+    'Переход в инверсию времени с отталкивающим белым горизонтом.',
+    'Aperture opening onto the time-inverted white horizon.'),
+  site('tessVesper','Портал  ·  Веспер','Portal  ·  Vesper',tesseractToVesper,0,0,
+    'Переход к пульсару Веспер и спасательному маяку Orpheus.',
+    'Aperture leading to pulsar Vesper and the Orpheus rescue beacon.'),
  ]
 ]
 export function random(seed:number){

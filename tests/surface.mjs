@@ -9,7 +9,7 @@ try{
   page.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,400))})
   await mkdir('.tests',{recursive:true})
   await page.goto('http://127.0.0.1:5173/')
-  await page.waitForFunction(()=>window.sim!==undefined,null,{timeout:100000})
+  await page.waitForFunction(()=>window.sim?.flight.site.ready,null,{timeout:100000})
   await page.evaluate(()=>{
     sim.reset()
     const f=sim.flight
@@ -20,6 +20,9 @@ try{
     for(let i=0;i<3100;i++)f.step(1/120,keys)
   })
   await page.waitForSelector('#loading',{state:'detached'})
+  await page.mouse.move(640,350)
+  await page.mouse.wheel(0,-100)
+  await page.waitForFunction(()=>sim.flight.surfaceMultiplier===1.5)
   await page.keyboard.down('Space')
   await page.keyboard.down('w')
   await page.keyboard.down('Shift')
@@ -32,7 +35,7 @@ try{
     return {position:s.position.toArray(),speed:s.velocity.length(),clearance:s.clearance}
   })
   console.log(result)
-  assert.ok(result.speed>500&&result.clearance>=0)
+  assert.ok(result.speed>1100&&result.clearance>=0)
   await page.keyboard.up('w')
   await page.keyboard.up('Shift')
   await page.keyboard.press('l')

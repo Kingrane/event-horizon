@@ -24,6 +24,9 @@ import supernovaFrag from './supernova.glsl?raw'
 import post from './post.glsl?raw'
 import { FRACTAL_WORLD_SCALE, FRACTAL_SHIP_SCALE, fractalSpawn, clampFractalCamera } from './fractal.ts'
 import { createQuasarNoiseTexture, createQuasarVolumeTexture, createQuasarMaterial, applyQuasarLighting, quasarSpawn } from './quasar.ts'
+import {makeTimeFold} from './time-fold.ts'
+import tesseractFrag from './tesseract4d.glsl?raw'
+import {createTesseractMaterial, applyTesseractLighting, clampTesseractCamera, TESSERACT_SHIP_SCALE, tesseractSpawn} from './tesseract4d.ts'
 import { createSupernovaMaterial, applySupernovaLighting, supernovaSpawn } from './supernova.ts'
 
 const V=T.Vector3, Q=T.Quaternion, M=T.MathUtils
@@ -230,6 +233,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const quasarTex=createQuasarNoiseTexture()
   const quasarVol=createQuasarVolumeTexture()
   const quasarMat=createQuasarMaterial(noise,quasarFrag,grain,quasarTex,quasarVol,stars.texture)
+  const timeFold=makeTimeFold(continuum.history.texture,archive.texture)
+  const tesseractMat=createTesseractMaterial(tesseractFrag,stars.texture)
   const supernovaMat=createSupernovaMaterial(noise,supernovaFrag,grain,quasarVol,stars.texture)
   const reveal=pass(`
     varying vec2 uv0;
@@ -354,22 +359,24 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     const ultra=quality===4
     const t=f.transit
     const progress=t/f.crossing
-    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4,leavingQuasar=!!t&&f.world===5,leavingSupernova=!!t&&f.world===6
+    const returning=!!t&&f.world===7&&f.dest===1, shortcut=!!t&&f.world===7&&!returning
+    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1||shortcut,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4,leavingQuasar=!!t&&f.world===5,leavingSupernova=!!t&&f.world===6
     const toWhite=leaving&&f.dest===3, toFractal=leaving&&f.dest===4, toQuasar=leaving&&f.dest===5, toSupernova=leaving&&f.dest===6
-    const interlace=entering?M.smoothstep(progress,.46,.985):leaving?1-M.smoothstep(progress,.025,.97):+(f.world===1)
-    if(f.world===1||entering)playback(f)
+    const interlace=returning?M.smoothstep(progress,.025,.97):entering?M.smoothstep(progress,.46,.985):leaving?1-M.smoothstep(progress,.025,.97):+(f.world===1)
+    if(f.world===1||entering||f.world===7)playback(f)
     rig.update(f,dt,keys)
     ship.quaternion.copy(f.rot).multiply(new Q().setFromAxisAngle(forward,-f.bank))
     animate(time,f.engine,f.boost)
     const u=skyMat.uniforms
     const eye=u.eye.value as T.Vector3
-    worldEye.copy(f.p).addScaledVector(cam.position,f.world===4?FRACTAL_SHIP_SCALE:f.world?.00018:SHIP_UNIT)
+    worldEye.copy(f.p).addScaledVector(cam.position,f.world===7?TESSERACT_SHIP_SCALE:f.world===4?FRACTAL_SHIP_SCALE:f.world?.00018:SHIP_UNIT)
+    if(f.world===7)clampTesseractCamera(worldEye)
     if(f.world===4&&!t)clampFractalCamera(f.p,worldEye,worldEye)
     eye.copy(worldEye).multiplyScalar(f.world===0?1/MASS:1)
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
-    const phase=leaving?(toWhite?3:toFractal?4:toQuasar?5:toSupernova?6:2):(leavingWhite||leavingFractal||leavingQuasar||leavingSupernova)?0:f.world
+    const phase=leaving?f.dest:(leavingWhite||leavingFractal||leavingQuasar||leavingSupernova)?0:f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -471,6 +478,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       rim.intensity=1.65
     }else if(phase===5){
       applyQuasarLighting(f.p,time,rig.reduced,sun,rim,bounce,ambient,scene)
+    }else if(phase===7){
+      applyTesseractLighting(leaving?tesseractSpawn:f.p,f.w,time,rig.reduced,sun,rim,bounce,ambient,scene)
     }else if(phase===6){
       applySupernovaLighting(f.p,time,rig.reduced,sun,rim,bounce,ambient,scene)
     }else{
@@ -486,7 +495,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       sun.position.lerp(dir.multiplyScalar(24),1-light)
       sun.intensity=M.lerp(1.6,sun.intensity,light)
     }
-    if(leaving){
+    if(leaving&&phase!==7){
       const open=M.smoothstep(progress,.02,1)
       sun.position.lerpVectors(new V(-11,14,-4),new V(0,8,-21),open)
       rim.position.lerpVectors(new V(6,8,2),new V(9,-17,-22),open)
@@ -521,7 +530,9 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       objects.draw(gpu,cam,worldEye,0,f.clock,lens.angle,f.system)
     }
     if(leaving){
-      if(toFractal){
+      if(phase===7){
+        eye.copy(tesseractSpawn).addScaledVector(cam.position,TESSERACT_SHIP_SCALE)
+      }else if(toFractal){
         eye.copy(fractalSpawn).add(new V(0,0,10*(1-progress)**2))
       }else if(toQuasar){
         eye.copy(quasarSpawn).add(new V(0,18*(1-progress)**2,34*(1-progress)**2))
@@ -532,7 +543,31 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
       u.warp.value=0
     }
-    if(phase===4){
+    const drawTesseract=(target:T.WebGLRenderTarget,origin:T.Vector3)=>{
+      const tu=tesseractMat.uniforms
+      tu.sky.value=stars.texture
+      tu.frame.value.copy(u.frame.value)
+      tu.plane.value.copy(u.plane.value)
+      tu.eye.value.copy(origin)
+      tu.uW.value=f.w
+      tu.time.value=time
+      tu.reduced.value=+rig.reduced
+      tu.uQuality.value=u.quality.value
+      tu.uCamNear.value=cam.near
+      tu.uCamFar.value=cam.far
+      tu.uPixels.value=target.height
+      gpu.setRenderTarget(target)
+      gpu.clear(true,true,false)
+      draw(target,tesseractMat)
+      geodesicScale.value=1
+      continuum.history.capture(f)
+      timeFold.draw(gpu,cam,origin,f.w)
+      objects.draw(gpu,cam,origin,7,f.clock,lens.angle,f.system)
+      gpu.clearDepth()
+    }
+    if(phase===7){
+      drawTesseract(main,eye)
+    }else if(phase===4){
       const fu=fractalMat.uniforms
       fu.frame.value.copy(u.frame.value)
       fu.plane.value.copy(u.plane.value)
@@ -595,14 +630,15 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       gpu.clearDepth()
     }
     if(interlace>0){
-      {
+      if(shortcut)drawTesseract(layer,worldEye)
+      else{
         u.phase.value=1;u.jump.value=0;u.warp.value=0
         draw(layer,skyMat)
         gpu.clearDepth()
+        const pathEye=returning?f.continuumReturn:entering?new V(0,0,8*(1-progress)**1.45):worldEye.clone()
+        if(leaving)pathEye.addScaledVector(f.v,Math.min(t,1.5))
+        continuum.draw(gpu,cam,pathEye,f,time,rig.reduced,entering?M.smoothstep(progress,.45,.97):interlace)
       }
-      const pathEye=entering?new V(0,0,8*(1-progress)**1.45):worldEye.clone()
-      if(leaving)pathEye.addScaledVector(f.v,Math.min(t,1.5))
-      continuum.draw(gpu,cam,pathEye,f,time,rig.reduced,entering?M.smoothstep(progress,.45,.97):interlace)
       {
         reveal.uniforms.amount.value=interlace
         reveal.uniforms.leaving.value=+leaving
@@ -670,6 +706,12 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       finalMat.uniforms.uBloomThr.value=1.08
       finalMat.uniforms.uContrast.value=1.06
       finalMat.uniforms.uSat.value=1.14
+    }else if(phase===7){
+      finalMat.uniforms.uExposure.value=1.06
+      finalMat.uniforms.uBloom.value=.56
+      finalMat.uniforms.uBloomThr.value=.92
+      finalMat.uniforms.uContrast.value=1.02
+      finalMat.uniforms.uSat.value=.92
     }
     const adapt=ultra&&phase===0&&!t
     if(adapt){
@@ -709,7 +751,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     })
     for(const res of resources)res.dispose()
     for(const res of [quad.geometry,main,probe,meter,history,nextExposure,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
-      background,skyMat,fractalMat,quasarMat,quasarTex,quasarVol,supernovaMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
+      background,skyMat,fractalMat,quasarMat,quasarTex,quasarVol,supernovaMat,tesseractMat,timeFold,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {site,rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1,1][n])},get scale(){return scale}}
 }

@@ -2,7 +2,7 @@
 // world indices so the same recording is found on a return flight.
 uniform sampler2D historyMap;
 uniform mat3 latticeFrame;
-uniform vec3 gates[5];
+uniform vec3 gates[6];
 uniform float slice,weave;
 varying vec3 surfacePoint,facet,trace;
 varying vec4 alloy;
@@ -50,6 +50,7 @@ void main(){
   gap=min(gap,length((transpose(basis)*gates[2]).xy-base.xy));
   gap=min(gap,length((transpose(basis)*gates[3]).xy-base.xy));
   gap=min(gap,length((transpose(basis)*gates[4]).xy-base.xy));
+  gap=min(gap,length((transpose(basis)*gates[5]).xy-base.xy));
   float amount=weave*clearance*distanceFade*smoothstep(.9,2.12,gap);
   if(amount<.001 || group<.21){
     gl_Position=vec4(2.,2.,2.,1.);

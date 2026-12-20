@@ -3,13 +3,13 @@ import noise from './noise.glsl?raw'
 import metal from './metal.glsl?raw'
 import sweep from './sweep.glsl?raw'
 import { buildSweep,History } from './sweep.ts'
-import { exit, whiteExit, fractalExit, quasarExit, supernovaExit, WHITE_W, FRACTAL_W } from './system.ts'
+import { exit, whiteExit, fractalExit, quasarExit, supernovaExit, tesseractExit, WHITE_W, FRACTAL_W } from './system.ts'
 import type { Flight } from './flight.ts'
 
 export class Continuum {
   scene=new T.Scene()
   camera=new T.PerspectiveCamera(49,1,.115,98)
-  private history=new History()
+  readonly history=new History()
   private slice={value:0}
   private weave={value:1}
   private clock={value:0}
@@ -20,6 +20,7 @@ export class Continuum {
   private fractalRings:T.Mesh[]=[]
   private quasarGate=new T.Group()
   private quasarRings:T.Mesh[]=[]
+  private tessGate=new T.Group()
   private supernovaGate=new T.Group()
   private supernovaRings:T.Mesh[]=[]
   private aperture={value:1}
@@ -29,19 +30,20 @@ export class Continuum {
   constructor(grain:T.Texture,ship:T.Group,station:T.Group,archive:T.Texture){
     const latticeFrame=new T.Matrix3().setFromMatrix4(
       new T.Matrix4().makeRotationFromEuler(new T.Euler(-.13,.24,.14)))
-    const uniforms={gates:{value:[exit,whiteExit,fractalExit,quasarExit,supernovaExit]},latticeFrame:{value:latticeFrame},aperture:this.aperture,whiteOpen:this.whiteOpen,fractalOpen:this.fractalOpen,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
+    const uniforms={gates:{value:[exit,whiteExit,fractalExit,quasarExit,supernovaExit,tesseractExit]},latticeFrame:{value:latticeFrame},aperture:this.aperture,whiteOpen:this.whiteOpen,fractalOpen:this.fractalOpen,archive:{value:archive},grain:{value:grain},slice:this.slice,weave:this.weave,
       elapsed:this.clock,historyMap:{value:this.history.texture}}
     const metalShader=new T.ShaderMaterial({vertexShader:sweep,fragmentShader:noise+metal,uniforms})
     const strands=this.strands=new T.Mesh(buildSweep(ship,station),metalShader)
     strands.frustumCulled=false
     // Restored iconic f7c81c3/997c251 visual: clean obsidian/bronze slit tunnel framing
     // the giant lensed black hole (removed cluttered junctions planks & opaque shells).
-    this.scene.add(strands,this.gate,this.whiteGate,this.fractalGate,this.quasarGate,this.supernovaGate)
+    this.scene.add(strands,this.gate,this.whiteGate,this.fractalGate,this.quasarGate,this.supernovaGate,this.tessGate)
     this.gate.position.copy(exit)
     this.whiteGate.position.copy(whiteExit)
     this.fractalGate.position.copy(fractalExit)
     this.quasarGate.position.copy(quasarExit)
     this.supernovaGate.position.copy(supernovaExit)
+    this.tessGate.position.copy(tesseractExit)
     // An opening in the material. No key, alignment threshold or puzzle.
     const film=new T.ShaderMaterial({
       uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
@@ -332,6 +334,26 @@ export class Continuum {
     sRingB.rotation.x=Math.PI*.42
     this.supernovaRings=[sRingA,sRingB]
     this.supernovaGate.add(sCore,sRingA,sRingB)
+    const fold=new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+      vertexShader:supernovaIrisMat.vertexShader,
+      fragmentShader:`varying vec2 uv0;
+        uniform float aperture,slice,elapsed;
+        void main(){
+          vec3 light=vec3(0.);
+          float pixel=max(fwidth(uv0.x),.002);
+          for(int i=0;i<10;i++){
+            float z=float(i)/10.;
+            float a=.12+z*(.29+slice*.66)+.07*sin(elapsed*.28+z*4.);
+            vec2 p=abs(mat2(cos(a),sin(a),-sin(a),cos(a))*uv0);
+            float d=abs(max(p.x,p.y)-.67*exp(-2.35*z));
+            vec3 tint=mix(vec3(1.,.61,.28),vec3(.65,.84,1.),z);
+            light+=tint*(.003/max(pixel,d)+.12*exp(-d*43.))*(1.-smoothstep(.72,.94,length(p)));
+          }
+          gl_FragColor=vec4(light,aperture);
+        }`
+    })
+    this.tessGate.add(new T.Mesh(new T.PlaneGeometry(5,5),fold))
     for(const core of [wCore,fCore,qCore,sCore])core.material.forceSinglePass=true
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,f:Flight,time:number,reduced:boolean,unfold=1){
@@ -351,6 +373,7 @@ export class Continuum {
     this.fractalGate.visible=this.aperture.value>.001
     this.quasarGate.visible=this.aperture.value>.001
     this.supernovaGate.visible=this.aperture.value>.001
+    this.tessGate.visible=this.aperture.value>.001
     const s=T.MathUtils.lerp(.72,1.18,open)
     this.whiteGate.scale.setScalar(s)
     this.fractalGate.scale.setScalar(T.MathUtils.lerp(.72,1.18,fOpen))
