@@ -47,6 +47,7 @@ export class Flight {
   w=0
   private savedW=0
   private returnW=0
+  private reentryLock=0
   private foldIndex=THRUST_STEPS.indexOf(2)
   readonly continuumReturn=tesseractExit.clone().add(new V(0,0,3.8))
   private surfaceIndex=surfaceSteps.indexOf(1)
@@ -80,6 +81,7 @@ export class Flight {
     if(this.landing){
       this.landing.rising=!this.landing.rising
       this.landing.pilot?.velocity.setScalar(0)
+      if(this.landing.rising)this.reentryLock=8
       return true
     }
     if(this.world||this.transit||this.site?.ready===false||!this.target||!SURFACE_IDS.has(this.target.id))return false
@@ -87,7 +89,8 @@ export class Flight {
     const altitude=origin.length()-this.target.radius
     if(altitude>this.target.stop*1.5-this.target.radius||altitude<=0)return false
     origin.normalize()
-    // Orient the terminator relative to the planet's active light source (Eos for outer system, black hole for inner).
+    // Orient relative to the active light source (Eos for outer system, black hole for inner).
+    // Lift inner landing sites closer to the sub-hole point so the black hole sits cleanly above the horizon.
     const arrival=new Orrery()
     arrival.at(this.clock+6)
     const bodyPos=arrival.bodies[this.selected].p
@@ -95,10 +98,11 @@ export class Flight {
     const bend=origin.clone().cross(light)
     if(bend.lengthSq()<1e-8)bend.copy(origin).cross(Math.abs(origin.y)<.9?up:right)
     bend.normalize()
+    const elev=this.selected===4?1.29:this.selected===1?1.34:this.selected===2?1.30:1.41
     this.auto=this.orbit=this.tracking=this.cruising=false
     this.stabilised=true
     this.escort=-1
-    this.landing={bodyIndex:this.selected,pilot:null,origin,altitude,bend,angle:origin.angleTo(light)-1.41,progress:0,rising:false,
+    this.landing={bodyIndex:this.selected,pilot:null,origin,altitude,bend,angle:origin.angleTo(light)-elev,progress:0,rising:false,
       start:this.rot.clone(),attitude:new Quaternion()}
     return true
   }
@@ -109,6 +113,12 @@ export class Flight {
       if(l.pilot){
         const pilot=l.pilot,turn=1-Math.exp(-dt*12)
         pilot.step(this.site,dt,keys,this.yaw*turn,this.pitch*turn,this.surfaceMultiplier)
+        if(pilot.position.y>=this.site.ceiling-1&&keys.has('Space')){
+          l.rising=true
+          pilot.velocity.setScalar(0)
+          this.reentryLock=8
+          return
+        }
         this.yaw*=1-turn;this.pitch*=1-turn
         const next=fromBasin(pilot.position,body.p,body.radius,l.attitude)
         this.v.subVectors(next,this.p).divideScalar(dt)
@@ -144,6 +154,7 @@ export class Flight {
     if(l.rising&&t===0){
       this.landing=null
       this.escort=l.bodyIndex
+      this.reentryLock=8
       this.v.copy(body.velocity)
     }
   }
@@ -239,6 +250,7 @@ export class Flight {
   }
   step(dt:number, keys:Set<string>) {
     this.clock+=dt
+    if(this.reentryLock>0)this.reentryLock=Math.max(0,this.reentryLock-dt)
     if(!this.world)this.system.at(this.clock)
     this.sinceJump+=dt
     if(this.transit) {
@@ -348,6 +360,20 @@ export class Flight {
       .addScaledVector(this.p,-gravityAt(this.p.length())*dt*.5/Math.max(.001,this.p.length()))
     if(this.world===7)resolveTesseractCollision(this.p,this.v)
     else resolveContacts(this.p,this.v,this.world,this.clock,this.system)
+    // Seamless atmospheric entry when diving closely toward a landable body (keeps L as manual toggle too).
+    if(!this.world&&!this.transit&&!this.landing&&!this.auto&&this.reentryLock<=0&&this.site?.ready!==false){
+      for(let i=0;i<this.system.bodies.length;i++){
+        const b=this.system.bodies[i]
+        if(!SURFACE_IDS.has(b.id)||this.escort===i)continue
+        const rel=this.p.clone().sub(b.p)
+        const alt=rel.length()-b.radius
+        if(alt>0&&alt<b.radius*.38&&this.v.clone().sub(b.velocity).dot(rel)<0){
+          this.selected=i
+          this.toggleLanding()
+          break
+        }
+      }
+    }
     this.recordPath()
     this.checkTransit()
   }
