@@ -14,6 +14,11 @@ try{
   const press=k=>page.keyboard.press(k)
   const read=id=>page.locator('#'+id).textContent()
   const ready=async name=>page.waitForFunction(name=>document.getElementById('navReadout').textContent.includes(name),name)
+  if(process.argv.includes('--land')){
+    await press('p')
+    await page.locator('#quality').selectOption({index:4})
+    await press('p')
+  }
   await press('Tab')
   await page.waitForSelector('#catalog[open]')
   assert.equal(await page.locator('.signalRow').count(),11)
@@ -40,6 +45,18 @@ try{
   await press('r')
   await press('Tab')
   assert.ok((await read('catalogCount')).includes('1 / 11'))
+  if(process.argv.includes('--land')){
+    await press('Escape')
+    await press('l')
+    await page.waitForFunction(()=>document.getElementById('assist').textContent==='Landed',null,{timeout:90000})
+    await press('h')
+    await page.waitForTimeout(500)
+    await page.screenshot({path:'.tests/compare-basin.jpg',quality:95})
+    await press('h')
+    await press('l')
+    await page.waitForFunction(()=>document.getElementById('assist').textContent.includes('Stabilized'),null,{timeout:60000})
+    await press('Tab')
+  }
   await page.locator('#catalogClear').click()
   await press('n')
   await ready('Kestrel')

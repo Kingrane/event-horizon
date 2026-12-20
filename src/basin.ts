@@ -1,34 +1,22 @@
 import * as T from 'three'
+import {axis,segments} from './rime-height.ts'
 import noise from './noise.glsl?raw'
 
 // Tangent patch in ship coordinates. Exponential spacing keeps the landing
 // site detailed while the outermost vertices reach the distant ridgelines.
-export function makeSaltBasin(grain:T.Texture){
-  const grid=new T.PlaneGeometry(2,2,336,336).rotateX(-Math.PI/2)
+export function makeSaltBasin(grain:T.Texture,heights:Float32Array){
+  const grid=new T.PlaneGeometry(2,2,segments,segments).rotateX(-Math.PI/2)
   const pos=grid.attributes.position
-  const spread=(u:number)=>Math.sign(u)*12*Math.expm1(Math.abs(u)*6.45)
-  for(let i=0;i<pos.count;i++)pos.setXYZ(i,spread(pos.getX(i)),0,spread(pos.getZ(i)))
+  for(let i=0;i<pos.count;i++)pos.setXYZ(i,axis[i%axis.length],heights[i],axis[Math.floor(i/axis.length)])
+  grid.computeVertexNormals()
   const material=new T.ShaderMaterial({
     uniforms:{grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0}},
     side:T.DoubleSide,transparent:true,
-    vertexShader:noise+`
+    vertexShader:`
       varying vec3 local,slope;
-      float elevation(vec2 xz){
-        float d=length(xz);
-        vec3 p=vec3(xz*.00175,9.);
-        float bed=fbm(p);
-        float cliff=1.-abs(2.*fbm(p*.78+bed*.57)-1.);
-        float ridge=smoothstep(.39,.76,bed)*cliff*cliff;
-        float rough=fbm(p*26.+bed*3.);
-        float basin=(ridge*324.+(rough-.48)*22.)*smoothstep(80.,1390.,d);
-        basin+=(rough-.45)*4.*smoothstep(8.,95.,d);
-        return basin+(noise3(p*153.)-.5)*.49*smoothstep(4.,24.,d);
-      }
       void main(){
         local=position;
-        float e=.19+.022*length(local.xz);
-        local.y=elevation(local.xz);
-        slope=normalize(vec3(local.y-elevation(local.xz+vec2(e,0.)),e,local.y-elevation(local.xz+vec2(0.,e))));
+        slope=normal;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(local,1.);
       }`,
     fragmentShader:noise+`

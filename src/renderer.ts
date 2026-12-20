@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { toBasin } from './basin-frame.ts'
+import { groundAt } from './rime-height.ts'
 import { makeSaltBasin } from './basin.ts'
 import { Continuum } from './continuum.ts'
 import { Objects } from './objects.ts'
@@ -153,11 +155,11 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       exposure:1.07,bloom:1.25,bloomThr:0,contrastP:1,satP:1,gamma:2.2}
   ]
   let bhView=1
-  const [{ship,animate,patina,hullLight},{grain,environment,tilt}]=await Promise.all([makeShip(),makeWorld()])
+  const [{ship,animate,patina,hullLight},{grain,environment,tilt,heights}]=await Promise.all([makeShip(),makeWorld()])
   scene.environment=environment
   scene.environmentRotation.copy(tilt)
   scene.environmentIntensity=.38
-  const basin=makeSaltBasin(grain)
+  const basin=makeSaltBasin(grain,heights)
   scene.add(ship,basin)
   const sun=new T.DirectionalLight(0xffd5a5,4.2)
   sun.castShadow=true
@@ -600,14 +602,15 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     basin.visible=false
     if(f.landing){
       const body=f.system.bodies[9]
-      const altitude=(f.p.distanceTo(body.p)-body.radius)/SHIP_UNIT
+      const local=toBasin(f.p,body.p,body.radius,f.landing.attitude)
+      const altitude=local.y/10
       if(altitude<5200){
         basin.visible=true
         basin.quaternion.copy(f.landing.attitude)
-        basin.position.set(0,-altitude,0).applyQuaternion(basin.quaternion)
+        basin.position.copy(local).multiplyScalar(-.1).applyQuaternion(basin.quaternion)
         const surface=basin.material.uniforms
         surface.blend.value=1-M.smoothstep(altitude,530,5200)
-        surface.height.value=altitude
+        surface.height.value=altitude-(groundAt(heights,local.x,-local.z)?.metres??0)/10
         surface.lightDir.value.copy(sun.position).normalize().applyQuaternion(basin.quaternion.clone().invert())
       }
     }

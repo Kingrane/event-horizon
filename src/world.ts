@@ -3,7 +3,7 @@ import { normal } from './flight.ts'
 
 export async function makeWorld(){
   const worker=new Worker(new URL('./sky.worker.ts',import.meta.url),{type:'module'})
-  const result=await new Promise<{pixels:Uint8Array,env:Float32Array}>((resolve,reject)=>{
+  const result=await new Promise<{pixels:Uint8Array,env:Float32Array,heights:Float32Array}>((resolve,reject)=>{
     worker.onmessage=e=>resolve(e.data)
     worker.onerror=e=>reject(new Error(e.message))
   }).finally(()=>worker.terminate())
@@ -15,7 +15,7 @@ export async function makeWorld(){
   environment.mapping=T.EquirectangularReflectionMapping
   environment.needsUpdate=true
   const tilt=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),normal))
-  return {grain,environment,tilt}
+  return {grain,environment,tilt,heights:result.heights}
 }
 
 // One low-resolution sky for the first frame, then eight full-detail sectors.

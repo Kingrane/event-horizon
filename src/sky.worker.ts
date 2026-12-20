@@ -1,3 +1,5 @@
+import {bakeBasin} from './rime-height.ts'
+
 // The reflection probe follows the disk normal. Build linear HDR pixels and
 // the two adjacent 3D noise slices off the flight thread, once per session.
 const pixels=new Uint8Array(256*256*2)
@@ -21,4 +23,5 @@ for(let y=0;y<256;y++)for(let x=0;x<512;x++){
   env[i]=.052+radiance;env[i+1]=.056+.62*radiance
   env[i+2]=.091+.34*radiance;env[i+3]=1
 }
-self.postMessage({pixels,env},{transfer:[pixels.buffer,env.buffer]})
+const heights=bakeBasin(pixels)
+self.postMessage({pixels,env,heights},{transfer:[pixels.buffer,env.buffer,heights.buffer]})
