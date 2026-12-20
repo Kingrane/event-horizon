@@ -73,9 +73,11 @@ void main(){
     color=mix(color,vec3(.92,.78,.57),smoothstep(.55,.88,front));
     color*=.41+.32*foam;
     color=mix(color,vec3(.43,.2,.08),.67*exp(-cyclone*cyclone*80.));
-    float shadow=-lat/dot(axis,sunDir);
+    float tilt=dot(axis,sunDir);
+    float shadow=-lat/(abs(tilt)<.0001?.0001:tilt);
     float rad=length(n+sunDir*shadow);
-    if(shadow>0.)color*=1.-.7*smoothstep(1.23,1.35,rad)*(1.-smoothstep(2.,2.24,rad));
+    float width=fwidth(rad);
+    if(shadow>0. && rad<2.26)color*=.18+.82*exp(-ringDepth(rad,width)/max(.08,abs(tilt)));
     rim=vec3(.19,.42,.71)*pow(fres,3.)*smoothstep(-.4,.51,mu);
   } else if(kind==1.){
     vec3 plate=p*4.3+f*1.65;

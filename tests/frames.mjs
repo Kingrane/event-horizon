@@ -25,6 +25,13 @@ try {
         f.escort=f.selected
         f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),dir)
       }
+      if(name.startsWith('lyra')){
+        f.selected=1
+        const dir=f.v.clone().set(.32,name==='lyraBelow'?.51:-.9,-1).normalize()
+        f.p.copy(f.target.p).addScaledVector(dir,-94)
+        f.escort=1
+        f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),dir)
+      }
       if(name==='galaxy')f.rot.setFromAxisAngle(f.v.clone().set(0,1,0),-1.08)
       if(/^(ref|alt|dive)/.test(name))f.p.set(0,0,r*scalar)
       if(name.startsWith('skim')||name.startsWith('under')||name.startsWith('above')){

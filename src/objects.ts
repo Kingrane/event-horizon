@@ -13,19 +13,35 @@ void main(){
   localP=position;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`
+const ringProfile=`
+float ringDepth(float r,float width){
+  float w=max(.001,width*.5);
+  float mask=smoothstep(1.23,1.43,r)*(1.-smoothstep(2.07,2.25,r));
+  mask*=smoothstep(.019-w,.019+w,abs(r-1.84))*smoothstep(.006-w,.006+w,abs(r-1.99));
+  float coarse=noise3(vec3(r*34.,2.,3.));
+  float fine=noise3(vec3(r*93.,1.,1.));
+  float silk=noise3(vec3(r*280.,3.,5.));
+  float bands=.47*coarse+.31*mix(fine,.5,smoothstep(.004,.016,width))
+                       +.22*mix(silk,.5,smoothstep(.001,.006,width));
+  return mask*(.65+5.1*smoothstep(.19,.74,bands));
+}
+`
 const rings=`
 varying vec3 localP;
-uniform vec3 sunDir;
+uniform vec3 sunDir,axis;
+uniform mat4 modelMatrix;
 void main(){
   float r=length(localP);
-  float bands=noise3(vec3(r*34.,2.,3.))*.4+noise3(vec3(r*93.,1.,1.))*.26+noise3(vec3(r*280.,3.,5.))*.34;
-  float a=smoothstep(.15,.55,bands)*smoothstep(1.22,1.57,r)*(1.-smoothstep(1.91,2.25,r));
-  a*=smoothstep(.018,.022,abs(r-1.84))*smoothstep(.003,.008,abs(r-1.99));
-  vec3 c=mix(vec3(.18,.16,.145),vec3(.85,.706,.48),bands);
+  float tau=ringDepth(r,fwidth(r));
+  vec3 eye=normalize(cameraPosition-(modelMatrix*vec4(localP,1.)).xyz);
+  float incidence=dot(axis,eye);
+  float opacity=1.-exp(-tau/max(.08,abs(incidence)));
+  if(opacity<.012)discard;
+  vec3 c=mix(vec3(.135,.115,.098),vec3(.85,.737,.56),tau/5.75);
   float facing=dot(localP,sunDir);
-  if(facing<0.)c*=.09+.91*smoothstep(.96,1.03,length(localP-facing*sunDir));
-  if(a<.012)discard;
-  gl_FragColor=vec4(c*.62,.81*a);
+  if(facing<0.)c*=.065+.935*smoothstep(.96,1.03,length(localP-facing*sunDir));
+  float lit=smoothstep(-.04,.04,incidence*dot(axis,sunDir));
+  gl_FragColor=vec4(c*mix(.19,.76,lit),opacity);
 }`
 const axis=new V(-.25,1,-.32).normalize()
 
@@ -129,7 +145,7 @@ export class Objects {
   constructor(grain:T.Texture,environment:T.Texture,lens:Lens){
     const surface=(p:T.Vector3,r:number,kind:number)=>{
       const sunDir=p.clone().negate().normalize()
-      const m=new T.ShaderMaterial({vertexShader,fragmentShader:'uniform mat4 modelMatrix;\n'+noise+planet,
+      const m=new T.ShaderMaterial({vertexShader,fragmentShader:'uniform mat4 modelMatrix;\n'+noise+ringProfile+planet,
         uniforms:{grain:{value:grain},kind:{value:kind},time:this.now,axis:{value:axis},sunDir:{value:sunDir}}})
       const g=new T.SphereGeometry(1,kind===2?40:112,kind===2?28:72)
       const mesh=new T.Mesh(g,m)
@@ -137,10 +153,10 @@ export class Objects {
       return mesh
     }
     const gas=surface(giant,sites[0][1].radius,0)
-    const ring=new T.Mesh(new T.RingGeometry(1.22,2.27,224).rotateX(-Math.PI/2)
+    const ring=new T.Mesh(new T.RingGeometry(1.22,2.27,224,12).rotateX(-Math.PI/2)
       .applyQuaternion(new T.Quaternion().setFromUnitVectors(new V(0,1,0),axis)),
-      new T.ShaderMaterial({vertexShader,fragmentShader:noise+rings,transparent:true,side:T.DoubleSide,
-        depthWrite:true,uniforms:{grain:{value:grain},sunDir:{value:giant.clone().negate().normalize()}}}))
+      new T.ShaderMaterial({vertexShader,fragmentShader:noise+ringProfile+rings,transparent:true,side:T.DoubleSide,
+        depthWrite:true,uniforms:{grain:{value:grain},axis:{value:axis},sunDir:{value:giant.clone().negate().normalize()}}}))
     gas.add(ring)
     this.satellites=moons.map(m=>surface(giant,m.r,2))
     this.relay.position.copy(station)
