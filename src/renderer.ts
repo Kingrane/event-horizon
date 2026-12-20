@@ -18,7 +18,7 @@ import quasarFrag from './quasar.glsl?raw'
 import binaryFrag from './binary.glsl?raw'
 import post from './post.glsl?raw'
 import { FRACTAL_WORLD_SCALE, FRACTAL_SHIP_SCALE, fractalSpawn, clampFractalCamera } from './fractal.ts'
-import { createQuasarNoiseTexture, createQuasarMaterial, applyQuasarLighting, quasarSpawn } from './quasar.ts'
+import { createQuasarNoiseTexture, createQuasarVolumeTexture, createQuasarMaterial, applyQuasarLighting, quasarSpawn } from './quasar.ts'
 import { createBinaryMaterial, binaryPositions, applyBinaryLighting, binarySpawn } from './binary.ts'
 
 const V=T.Vector3, Q=T.Quaternion, M=T.MathUtils
@@ -202,7 +202,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
   })
   const quasarTex=createQuasarNoiseTexture()
-  const quasarMat=createQuasarMaterial(noise,quasarFrag,grain,quasarTex,stars.texture)
+  const quasarVol=createQuasarVolumeTexture()
+  const quasarMat=createQuasarMaterial(noise,quasarFrag,grain,quasarTex,quasarVol,stars.texture)
   const binaryMat=createBinaryMaterial(noise,binaryFrag,grain,quasarTex,stars.texture)
   const binA=new V(), binB=new V()
   const reveal=pass(`
@@ -586,7 +587,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     })
     for(const res of resources)res.dispose()
     for(const res of [quad.geometry,main,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
-      background,skyMat,fractalMat,quasarMat,quasarTex,binaryMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
+      background,skyMat,fractalMat,quasarMat,quasarTex,quasarVol,binaryMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1][n])},get scale(){return scale}}
 }
