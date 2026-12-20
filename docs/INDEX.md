@@ -8,6 +8,7 @@
 
 | Тема | Кадры |
 | --- | --- |
+| Выпуск Pages | [Диск](../art/flight/disk-soft.jpg) · [Сверхновая](../art/flight/supernova.jpg) · [Циррус](../art/flight/cirrus-aurora.jpg) |
 | Навигация | [Каталог сигналов](../art/flight/catalog.jpg) |
 | Ultra | [Подлёт](../art/flight/approach-ultra.jpg) · [Эос](../art/flight/eos-ultra.jpg) · [Лира](../art/flight/lyra-ultra.jpg) |
 | Горизонт | [Подлёт](../art/flight/approach.jpg) · [Над диском](../art/flight/skim5.jpg) · [Под диском](../art/flight/under5.jpg) · [Небо](../art/flight/galaxy.jpg) |
