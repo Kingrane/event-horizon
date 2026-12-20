@@ -1,7 +1,8 @@
-import { tesseractSpawn, resolveTesseractCollision } from './tesseract4d.ts'
+import { tesseractSpawn, tesseractToContinuum, tesseractToVesper, tesseractToWhite, tesseractToFractal, tesseractToQuasar, tesseractToSupernova, TESSERACT_PORTAL_RADIUS, resolveTesseractCollision } from './tesseract4d.ts'
 import { MathUtils as M, Matrix4, Quaternion, Vector3 as V } from 'three'
 
 import {SurfaceFlight,surfaceSteps,surfaceBoost,surfaceCruise,belly,type LandingSite} from './surface-flight.ts'
+import {SURFACE_IDS} from './surface-profiles.ts'
 import {fromBasin} from './basin-frame.ts'
 import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, supernovaExit, tesseractExit, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
 import { fractalSpawn, fractalReturn } from './fractal.ts'
@@ -81,15 +82,16 @@ export class Flight {
       this.landing.pilot?.velocity.setScalar(0)
       return true
     }
-    if(this.world||this.transit||this.site?.ready===false||this.target?.id!==(this.site?.id??'rime'))return false
+    if(this.world||this.transit||this.site?.ready===false||!this.target||!SURFACE_IDS.has(this.target.id))return false
     const origin=this.p.clone().sub(this.target.p)
     const altitude=origin.length()-this.target.radius
     if(altitude>this.target.stop*1.5-this.target.radius||altitude<=0)return false
     origin.normalize()
-    // Pick a terminator site with Eos just above the local horizon.
+    // Orient the terminator relative to the planet's active light source (Eos for outer system, black hole for inner).
     const arrival=new Orrery()
-    arrival.at(this.clock+25)
-    const light=arrival.bodies[5].p.clone().sub(arrival.bodies[this.selected].p).normalize()
+    arrival.at(this.clock+6)
+    const bodyPos=arrival.bodies[this.selected].p
+    const light=this.selected===2||this.selected===4?bodyPos.clone().negate().normalize():arrival.bodies[5].p.clone().sub(bodyPos).normalize()
     const bend=origin.clone().cross(light)
     if(bend.lengthSq()<1e-8)bend.copy(origin).cross(Math.abs(origin.y)<.9?up:right)
     bend.normalize()
@@ -117,7 +119,7 @@ export class Flight {
         return
       }
     }
-    l.progress=clamp(l.progress+dt*(l.rising?-1/17:1/25),0,1)
+    l.progress=clamp(l.progress+dt*(l.rising?-1/4:1/6),0,1)
     const t=l.progress
     const normal=l.origin.clone().applyAxisAngle(l.bend,l.angle*M.smootherstep(t,0,.49))
     const height=M.lerp(l.altitude,SHIP_UNIT*1.45,(1-Math.exp(-16*M.smootherstep(t,0,1)))/(1-Math.exp(-16)))
@@ -174,16 +176,16 @@ export class Flight {
   cycleSite(){
     this.selectSite((this.selected+2)%(this.signals.length+1)-1)
   }
-  private get transferSpeed(){return this.world===0?TRANSFER:this.world===5?38:this.world===6?24:6.7}
-  private get transferAccel(){return this.world===0?96:this.world===5?34:9}
+  private get transferSpeed(){return this.world===0?TRANSFER:this.world===7?260:this.world===5?38:this.world===6?24:6.7}
+  private get transferAccel(){return this.world===0?96:this.world===7?190:this.world===5?34:9}
   private approachSpeed(distance:number){
-    const braking=this.world===0?112:this.world===5?28:this.world===6?18:9
+    const braking=this.world===0?112:this.world===7?220:this.world===5?28:this.world===6?18:9
     return clamp(distance*1.35,0,Math.min(this.transferSpeed,Math.sqrt(braking*Math.max(0,distance))))
   }
   // Estimate in the target frame. No prediction through a detour or a W gate.
   approachSeconds(index:number){
     const body=this.signals[index]
-    if(!body||this.world===1||this.world===7)return null
+    if(!body||this.world===1)return null
     const to=body.p.clone().sub(this.p)
     let d=to.length()-body.stop
     const v=this.v.clone()
@@ -204,7 +206,6 @@ export class Flight {
   }
   autopilot(){
     if(this.transit||this.landing)return
-    if(this.world===7){this.checkTransit(true);return}
     if(!this.target)this.selected=0
     this.escort=-1
     this.auto=!this.auto
@@ -376,17 +377,23 @@ export class Flight {
     const leaveQuasar=this.world===5&&this.p.distanceTo(quasarReturn)<2.2
     const leaveSupernova=this.world===6&&this.p.distanceTo(supernovaReturn)<2.2
     const enterTess=this.world===1&&this.p.distanceTo(tesseractExit)<1.8
-    if(enterTess||returnToContinuum||enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterSupernova||leaveWhite||leaveFractal||leaveQuasar||leaveSupernova) {
+    const tessToCont=this.world===7&&this.p.distanceTo(tesseractToContinuum)<TESSERACT_PORTAL_RADIUS
+    const tessToVesper=this.world===7&&this.p.distanceTo(tesseractToVesper)<TESSERACT_PORTAL_RADIUS
+    const tessToWhite=this.world===7&&this.p.distanceTo(tesseractToWhite)<TESSERACT_PORTAL_RADIUS
+    const tessToFractal=this.world===7&&this.p.distanceTo(tesseractToFractal)<TESSERACT_PORTAL_RADIUS
+    const tessToQuasar=this.world===7&&this.p.distanceTo(tesseractToQuasar)<TESSERACT_PORTAL_RADIUS
+    const tessToSupernova=this.world===7&&this.p.distanceTo(tesseractToSupernova)<TESSERACT_PORTAL_RADIUS
+    if(enterTess||returnToContinuum||tessToCont||tessToVesper||tessToWhite||tessToFractal||tessToQuasar||tessToSupernova||enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterSupernova||leaveWhite||leaveFractal||leaveQuasar||leaveSupernova) {
       this.tracking=false
       this.cruising=false;this.escort=-1
       this.entry.copy(this.rot)
       this.rest.identity()
-      if(returnToContinuum)this.returnW=this.w
-      if(enterTess){
-        this.savedW=this.w
+      if(returnToContinuum||tessToCont)this.returnW=this.w
+      if(enterTess||enterBH){
+        this.savedW=this.world===1?this.w:0
         this.rest.setFromUnitVectors(forward,new V(0,0,1))
       }
-      this.dest=enterTess?7:returnToContinuum||enterBH?1:enterVesper?2:enterWhite?3:enterFractal?4:enterQuasar?5:enterSupernova?6:0
+      this.dest=(enterTess||enterBH)?7:(returnToContinuum||tessToCont)?1:(enterVesper||tessToVesper)?2:(enterWhite||tessToWhite)?3:(enterFractal||tessToFractal)?4:(enterQuasar||tessToQuasar)?5:(enterSupernova||tessToSupernova)?6:0
       this.transit=.001
       this.orbit=false
       this.auto=false
@@ -404,7 +411,7 @@ export class Flight {
     this.world=next
     this.sinceJump=0
     this.w=returning||next===7?this.savedW:0
-    this.selected=this.world===1||this.world===3||this.world===4?0:-1
+    this.selected=this.world===1||this.world===3||this.world===4||this.world===7?0:-1
     this.escort=-1
     this.rot.identity()
     if(this.world===0){

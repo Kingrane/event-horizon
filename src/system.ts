@@ -5,6 +5,7 @@ import {getLang} from './i18n.ts'
 import {fractalReturn,fractalCore,fractalEcho,resolveFractalContact} from './fractal.ts'
 import {quasarReturn,quasarCoreTarget,quasarJetNorth,quasarTorusRim} from './quasar.ts'
 import {supernovaReturn,supernovaCore,supernovaRingPoint,supernovaFilament,supernovaBlastWave} from './supernova.ts'
+import {tesseractToContinuum,tesseractToVesper,tesseractToWhite,tesseractToFractal,tesseractToQuasar,tesseractToSupernova} from './tesseract4d.ts'
 
 export type Site={
   id:string; name:string; nameEn:string; log:string; logEn:string; p:V; radius:number; stop:number; w:number
@@ -147,6 +148,24 @@ export const sites:Site[][]=[
     'A razor-thin translucent shock arc expands into deep space like the Veil Nebula.')
  ],
  [
+  site('continuumGate','Континуум  ·  Срезы времени','Continuum  ·  Time slices',tesseractToContinuum,0,0,
+    'Бывший мир за горизонтом событий с записью траектории корабля и сдвигом времени Z / X.',
+    'The former realm beyond the event horizon holding your flight recording and W-time shifts.'),
+  site('tessVesper','Апертура  ·  Веспер','Aperture  ·  Vesper',tesseractToVesper,0,0,
+    'Переход к пульсару Веспер, ледяной луне Nix и спасательному маяку Orpheus.',
+    'Portal leading to pulsar Vesper, icy moon Nix and the Orpheus rescue beacon.'),
+  site('tessWhite','Выворот  ·  Белая дыра','Inversion  ·  White hole',tesseractToWhite,0,0,
+    'Переход в инверсию времени с отталкивающим белым горизонтом.',
+    'Portal opening onto the time-inverted repulsive white horizon.'),
+  site('tessFractal','Чертог  ·  Фрактал','Vault  ·  Fractal',tesseractToFractal,0,0,
+    'Трёхмерный фрактальный чертог со свободным полётом среди колонн и сводов.',
+    'Three-dimensional fractal vault open to free flight among arches and pillars.'),
+  site('tessQuasar','Квазар  ·  Корона','Quasar  ·  Corona',tesseractToQuasar,0,0,
+    'Сверхмассивное ядро с релятивистскими джетами и объёмным пылевым тором.',
+    'Supermassive core with relativistic jets and a volumetric dusty torus.'),
+  site('tessSupernova','Сверхновая  ·  Остаток','Supernova  ·  Remnant',tesseractToSupernova,0,0,
+    'Расширяющиеся оболочки и ударные волокна взорвавшейся звезды.',
+    'Expanding ionized shells and shock filaments of a shattered star.')
  ]
 ]
 export function random(seed:number){

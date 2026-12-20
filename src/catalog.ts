@@ -1,5 +1,6 @@
 import type {Flight} from './flight.ts'
 import {siteName,WHITE_W,FRACTAL_W} from './system.ts'
+import {SURFACE_IDS} from './surface-profiles.ts'
 import {t} from './i18n.ts'
 import atlas from './catalog.webp?inline'
 
@@ -33,7 +34,7 @@ export function openCatalog(dialog:HTMLDialogElement,f:Flight,choose:(index:numb
       }else thumb.textContent='◇'
       const identity=document.createElement('span'),desc=document.createElement('small')
       identity.textContent=name+(f.discoveries.has(s.id)?'  ✓':'')
-      const hint=s.id==='rime'?t(' · посадка',' · landing')
+      const hint=SURFACE_IDS.has(s.id)?t(' · посадка',' · landing')
         :s.id==='whiteGate'&&f.w>WHITE_W?' · Z → W ≤ '+WHITE_W
         :s.id==='fractalGate'&&f.w<FRACTAL_W?' · X → W ≥ '+FRACTAL_W:''
       desc.textContent=(type||'')+hint

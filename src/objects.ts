@@ -9,6 +9,7 @@ import { sites, giant, station, ember, ice, returnGate, relicShard, moonPosition
 import { fractalReturn, fractalCore, fractalEcho, FRACTAL_SHIP_SCALE } from './fractal.ts'
 import { quasarReturn } from './quasar.ts'
 import { supernovaReturn } from './supernova.ts'
+import { tesseractToContinuum, tesseractToVesper, tesseractToWhite, tesseractToFractal, tesseractToQuasar, tesseractToSupernova } from './tesseract4d.ts'
 import { makeAtmosphere } from './atmosphere.ts'
 import { makeAurora } from './aurora.ts'
 import { RingDebrisField, makeVulcanFragments, makeComet } from './rings.ts'
@@ -151,6 +152,8 @@ export class Objects {
   private fractalParts:T.Object3D[]=[]
   private quasarGroup=new T.Group()
   private supernovaGroup=new T.Group()
+  private tesseractGroup=new T.Group()
+  private tesseractRings:T.Group[]=[]
   private debris:Debris
   private ringDebris:RingDebrisField
   private vulcanSlabs:T.Group
@@ -471,19 +474,69 @@ export class Objects {
     sFoldCore.renderOrder=4
     sFold.add(sFoldCore)
     this.supernovaGroup.add(sFold)
+    // Six monumental 3D portals inside the Tesseract hub (world 7).
+    const makeTessPortal=(pos:T.Vector3,cInner:number,cOuter:number)=>{
+      const g=new T.Group()
+      g.position.copy(pos)
+      const irisMat=new T.ShaderMaterial({
+        transparent:true,depthWrite:false,side:T.DoubleSide,
+        uniforms:{uTime:this.now,uA:{value:new T.Color(cInner)},uB:{value:new T.Color(cOuter)}},
+        vertexShader:`varying vec2 uv0;
+          void main(){
+            uv0=uv*2.-1.;
+            vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.);
+            mv.xy+=position.xy;
+            gl_Position=projectionMatrix*mv;
+          }`,
+        fragmentShader:`varying vec2 uv0;uniform float uTime;uniform vec3 uA,uB;
+          void main(){
+            float r=length(uv0);
+            if(r>1.)discard;
+            float a=atan(uv0.y,uv0.x);
+            float swirl=.5+.5*sin(a*6.+r*11.-uTime*2.2);
+            float rx=(r-.52)/.09;
+            float ring=exp(-rx*rx)*(.55+.75*swirl);
+            float core=exp(-r*3.6)*1.45;
+            vec3 col=mix(uB,uA,clamp(swirl*.7+core*.5,0.,1.))*(ring*1.45+core);
+            float alpha=clamp((ring*.92+core*.78)*(1.-smoothstep(.76,.99,r)),0.,1.);
+            gl_FragColor=vec4(col,alpha);
+          }`})
+      irisMat.forceSinglePass=true
+      const iris=new T.Mesh(new T.PlaneGeometry(48.0,48.0),irisMat)
+      iris.renderOrder=4
+      const ringSet=new T.Group()
+      const frameMat=new T.MeshStandardMaterial({color:0x232730,metalness:.88,roughness:.24})
+      const trimMat=new T.MeshBasicMaterial({color:new T.Color(cInner).multiplyScalar(1.15)})
+      const r1=new T.Mesh(new T.TorusGeometry(20.5,.58,12,72),frameMat)
+      const r2=new T.Mesh(new T.TorusGeometry(22.5,.20,10,72),trimMat)
+      const r3=new T.Mesh(new T.TorusGeometry(18.0,.16,10,72),trimMat)
+      r3.rotation.x=Math.PI*.36
+      ringSet.add(r1,r2,r3)
+      g.add(iris,ringSet)
+      this.tesseractRings.push(ringSet)
+      return g
+    }
+    this.tesseractGroup.add(
+      makeTessPortal(tesseractToContinuum,0xffcf88,0x496889),
+      makeTessPortal(tesseractToVesper,0x7ee8ff,0x2a66b8),
+      makeTessPortal(tesseractToWhite,0xeef6ff,0x7cb8e8),
+      makeTessPortal(tesseractToFractal,0xf7c488,0x6e4a2b),
+      makeTessPortal(tesseractToQuasar,0xffbd62,0x3a88cc),
+      makeTessPortal(tesseractToSupernova,0xff8ca8,0x3298b8)
+    )
     this.debris=new Debris(grain)
     this.primary.add(this.debris.group)
     this.edge=bendGeometry(this.primary,lens)
     this.occluder.renderOrder=-10
     this.scene.environment=environment;this.scene.environmentIntensity=.21
-    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.fractalGroup,this.quasarGroup,this.supernovaGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
+    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.fractalGroup,this.quasarGroup,this.supernovaGroup,this.tesseractGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number,system:Orrery){
     const camera=this.camera
     camera.position.copy(eye);camera.quaternion.copy(cam.quaternion)
     camera.aspect=cam.aspect;camera.fov=cam.fov
-    camera.near=world===4?cam.near*FRACTAL_SHIP_SCALE:.001
-    camera.far=world===4?cam.far*FRACTAL_SHIP_SCALE:4800
+    camera.near=world===4?cam.near*FRACTAL_SHIP_SCALE:world===7?cam.near:.001
+    camera.far=world===4?cam.far*FRACTAL_SHIP_SCALE:world===7?cam.far:4800
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     if(world===0){
@@ -513,7 +566,10 @@ export class Objects {
       const ring=this.planets[0].children[1] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
       ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
     }
-    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3;this.fractalGroup.visible=world===4;this.quasarGroup.visible=world===5;this.supernovaGroup.visible=world===6
+    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3;this.fractalGroup.visible=world===4;this.quasarGroup.visible=world===5;this.supernovaGroup.visible=world===6;this.tesseractGroup.visible=world===7
+    if(world===7){
+      this.tesseractRings.forEach((r,i)=>r.rotation.set(time*(.12+i*.03),time*(.18-i*.04),time*.05))
+    }
     if(world===3){
       this.whiteParts[0].rotation.set(time*.09,time*.16,time*.06)
     }

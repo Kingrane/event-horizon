@@ -1,5 +1,6 @@
 import './style.css'
 import {surfaceBoost} from './surface-flight.ts'
+import {SURFACE_IDS} from './surface-profiles.ts'
 import {openCatalog} from './catalog.ts'
 import { MathUtils as M, Vector3 } from 'three'
 import { sites, siteName, siteLog, WHITE_W, FRACTAL_W } from './system.ts'
@@ -271,7 +272,7 @@ async function start(){
         rig.change(0)
         sound.event('approach')
         recordUntil=0
-      }else tell(t('Выберите Иней и подлетите на J','Select Rime and approach with J'))
+      }else tell(t('Выберите Иней, Cinder, Sable или Нереиду и подлетите на J','Select Rime, Cinder, Sable or Nereid and approach with J'))
     }
     if(flight.landing&&['KeyN','KeyJ','KeyT','KeyO','KeyI'].includes(e.code))return
     if(e.code==='KeyN'){
@@ -364,7 +365,7 @@ async function start(){
       if(f.world===3)report(t('Белая дыра · Выворот. Гравитация отталкивает. Выбери «Обратный разлом» (N → J), чтобы вернуться.','White hole · Inversion. Gravity repels here. Select “Return fold” (N → J) to go back.'))
       if(f.world===4)report(t('Фрактал · Чертог. Стены и своды физически твёрдые — исследуй галереи. Выход: «Обратный разлом» (N → J).','Fractal · Vault. Every arch and pillar is solid — explore the galleries. Exit: “Return fold” (N → J).'))
       if(f.world===5)report(t('Квазар. Сверхмассивное ядро с релятивистскими джетами и пылевым тором. Выход: «Обратный разлом» (N → J).','Quasar. Supermassive core with relativistic jets and a dusty torus. Exit: “Return fold” (N → J).'))
-      if(f.world===7)report(t('Z / X — сдвиг слоёв. J — возврат в Континуум.','Z / X shift the layers. J returns to the Continuum.'))
+      if(f.world===7)report(t('Тессеракт. 6 порталов (впереди — Континуум). Колёсико — тяга, Z/X — W, N/J — к порталу.','Tesseract. 6 portals (ahead: Continuum). Wheel — thrust, Z/X — W, N/J — to portal.'))
       if(f.world===6)report(t('Сверхновая. Расширяющиеся оболочки ионизированного газа, кольцо SN 1987A и компактный остаток. Выход: «Обратный разлом» (N → J).','Supernova remnant. Expanding ionized gas shells, SN 1987A ring and compact core. Exit: “Return fold” (N → J).'))
     }
     const body=f.target
@@ -372,13 +373,13 @@ async function start(){
     const ready=body&&dist<=Math.max(3,body.stop*1.5)
     const wLocked=f.world===1&&f.selected===2&&f.w>WHITE_W
     const xLocked=f.world===1&&f.selected===3&&f.w<FRACTAL_W
-    const axis=f.world===7?'W '+f.w.toFixed(2)+'   Z / X   ·   '+t('J — возврат','J return'):f.world===1?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'s   Z / X   ·   '):''
+    const axis=f.world===7?'W '+f.w.toFixed(2)+'   Z / X   ·   ':f.world===1?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'s   Z / X   ·   '):''
     const landing=f.landing
     const pilot=f.surface
     const metres=pilot?Math.round(pilot.clearance):landing?Math.max(0,Math.round((dist-body.radius)*METRES_PER_UNIT-14.5)):0
     const elevation=metres>=10000?Math.round(metres/1000)+t(' км',' km'):metres+t(' м',' m')
     const hint=pilot?(pilot.edge?t('Край зоны · L — на орбиту','Zone edge · L to orbit'):t('Колесо — тяга · L — на орбиту','Wheel for thrust · L to orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
-      ready&&body?.id==='rime'?t('L — посадка · R — сканировать','L land · R scan'):wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
+      ready&&body&&SURFACE_IDS.has(body.id)?t('L — посадка · R — сканировать','L land · R scan'):wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
     el('navReadout').textContent=body?siteName(body)+'  /  '+(landing?elevation:(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4||f.world===7?'':' Rₛ'))+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
     el('interface').classList.toggle('hidden',!hud||!!f.transit)

@@ -1,4 +1,5 @@
-import {bakeTile,makeElevation} from './rime-height.ts'
+import {bakeTile} from './rime-height.ts'
+import {makeSurfaceElevation} from './surface-profiles.ts'
 
 // The reflection probe follows the disk normal. Build linear HDR pixels and
 // the two adjacent 3D noise slices off the flight thread, once per session.
@@ -26,8 +27,14 @@ for(let y=0;y<256;y++)for(let x=0;x<512;x++){
 // Transfer the large HDR image immediately. The small noise field is
 // cloned so the terrain job can still sample it after this message.
 self.postMessage({pixels,env},{transfer:[env.buffer]})
-const elevation=makeElevation(pixels)
-self.onmessage=({data:{x,z,epoch}})=>{
-  const heights=bakeTile(elevation,x,z)
+const elevations=new Map<number,ReturnType<typeof makeSurfaceElevation>>()
+const getElevation=(kind:number)=>{
+  let fn=elevations.get(kind)
+  if(!fn){fn=makeSurfaceElevation(kind,pixels);elevations.set(kind,fn)}
+  return fn
+}
+getElevation(0)
+self.onmessage=({data:{x,z,epoch,kind=0}})=>{
+  const heights=bakeTile(getElevation(kind),x,z)
   self.postMessage({x,z,epoch,heights},{transfer:[heights.buffer]})
 }

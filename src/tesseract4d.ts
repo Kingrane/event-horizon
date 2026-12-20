@@ -7,12 +7,30 @@ const V = T.Vector3
 // dwarfing Kepler so the cathedral feels truly astronomical.
 export const TESSERACT_SCALE = 0.0048
 export const TESSERACT_SHIP_SCALE = 0.72
+export const TESSERACT_PORTAL_RADIUS = 21.0
 export const TESSERACT_SHIP_RADIUS = 3.4
 
 const fromVoxel = (x: number, y: number, z: number) =>
   new V(x / TESSERACT_SCALE, y / TESSERACT_SCALE, z / TESSERACT_SCALE)
 
-export const tesseractSpawn    = fromVoxel(0.5, 0.5, 0.08)
+export const tesseractSpawn       = fromVoxel(0.5, 0.5, 0.08)
+
+// Six monumental 3D portals placed inside carved cathedral bays/corridors.
+export const tesseractToContinuum = fromVoxel(0.5, 0.5, 2.5)   // -> World 1 (Continuum, straight ahead)
+export const tesseractToVesper    = fromVoxel(0.5, 1.5, 1.5)   // -> World 2 (Vesper pulsar, upper bay)
+export const tesseractToWhite     = fromVoxel(-1.0, 0.5, 1.5)  // -> World 3 (White hole, far left)
+export const tesseractToFractal   = fromVoxel(2.0, 0.5, 1.5)   // -> World 4 (Fractal vault, far right)
+export const tesseractToQuasar    = fromVoxel(1.5, 0.5, 0.5)   // -> World 5 (Quasar, near right)
+export const tesseractToSupernova = fromVoxel(-0.5, 0.5, 0.5)  // -> World 6 (Supernova, near left)
+
+const PORTAL_VOXELS: readonly [number, number, number][] = [
+  [0.5, 0.5, 2.5],
+  [0.5, 1.5, 1.5],
+  [-1.0, 0.5, 1.5],
+  [2.0, 0.5, 1.5],
+  [1.5, 0.5, 0.5],
+  [-0.5, 0.5, 0.5]
+]
 
 // Keep exact geometry constants synchronized with src/tesseract4d.glsl!
 const THICKNESS = 0.215
@@ -49,6 +67,10 @@ export function isTesseractCarvedCell(wx: number, wy: number, wz: number): boole
   if (Math.abs(cx - 0.5) < 0.75 && Math.abs(cy - 0.5) < 0.85 && cz > -0.6 && cz < 3.6) return true
   if (Math.abs(cy - 0.5) < 0.75 && Math.abs(cz - 1.5) < 0.75 && cx > -1.5 && cx < 2.6) return true
   if (Math.abs(cx - 0.5) < 0.75 && Math.abs(cz - 1.5) < 0.75 && cy > 0.0 && cy < 2.1) return true
+  for (let i = 0; i < PORTAL_VOXELS.length; i++) {
+    const p = PORTAL_VOXELS[i]
+    if (Math.max(Math.abs(cx - p[0]), Math.abs(cy - p[1]), Math.abs(cz - p[2])) < 0.78) return true
+  }
   return false
 }
 

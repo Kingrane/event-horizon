@@ -25,6 +25,7 @@ import { FRACTAL_WORLD_SCALE, FRACTAL_SHIP_SCALE, fractalSpawn, clampFractalCame
 import { createQuasarNoiseTexture, createQuasarVolumeTexture, createQuasarMaterial, applyQuasarLighting, quasarSpawn } from './quasar.ts'
 import tesseractFrag from './tesseract4d.glsl?raw'
 import {createTesseractMaterial, applyTesseractLighting, clampTesseractCamera, TESSERACT_SHIP_SCALE, tesseractSpawn} from './tesseract4d.ts'
+import { surfaceKindForId } from './surface-profiles.ts'
 import { createSupernovaMaterial, applySupernovaLighting, supernovaSpawn } from './supernova.ts'
 
 const V=T.Vector3, Q=T.Quaternion, M=T.MathUtils
@@ -354,9 +355,10 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     const t=f.transit
     const progress=t/f.crossing
     const returning=!!t&&f.world===7&&f.dest===1
+    const leavingTess=!!t&&f.world===7&&f.dest!==1
     const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4,leavingQuasar=!!t&&f.world===5,leavingSupernova=!!t&&f.world===6
-    const toWhite=leaving&&f.dest===3, toFractal=leaving&&f.dest===4, toQuasar=leaving&&f.dest===5, toSupernova=leaving&&f.dest===6
-    const interlace=returning?M.smoothstep(progress,.025,.97):entering?M.smoothstep(progress,.46,.985):leaving?1-M.smoothstep(progress,.025,.97):+(f.world===1)
+    const toWhite=(leaving||leavingTess)&&f.dest===3, toFractal=(leaving||leavingTess)&&f.dest===4, toQuasar=(leaving||leavingTess)&&f.dest===5, toSupernova=(leaving||leavingTess)&&f.dest===6
+    const interlace=returning?M.smoothstep(progress,.025,.97):entering&&f.dest===1?M.smoothstep(progress,.46,.985):leaving?1-M.smoothstep(progress,.025,.97):+(f.world===1)
     if(f.world===1||entering||returning)playback(f)
     rig.update(f,dt,keys)
     ship.quaternion.copy(f.rot).multiply(new Q().setFromAxisAngle(forward,-f.bank))
@@ -364,13 +366,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     const u=skyMat.uniforms
     const eye=u.eye.value as T.Vector3
     worldEye.copy(f.p).addScaledVector(cam.position,f.world===7?TESSERACT_SHIP_SCALE:f.world===4?FRACTAL_SHIP_SCALE:f.world?.00018:SHIP_UNIT)
-    if(f.world===7)clampTesseractCamera(worldEye)
+    if(f.world===7&&!t)clampTesseractCamera(worldEye)
     if(f.world===4&&!t)clampFractalCamera(f.p,worldEye,worldEye)
     eye.copy(worldEye).multiplyScalar(f.world===0?1/MASS:1)
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
-    const phase=leaving?f.dest:(leavingWhite||leavingFractal||leavingQuasar||leavingSupernova)?0:f.world
+    const phase=leaving||leavingTess?f.dest:(leavingWhite||leavingFractal||leavingQuasar||leavingSupernova)?0:entering&&progress>.52&&f.dest===7?7:f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -473,7 +475,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }else if(phase===5){
       applyQuasarLighting(f.p,time,rig.reduced,sun,rim,bounce,ambient,scene)
     }else if(phase===7){
-      applyTesseractLighting(leaving?tesseractSpawn:f.p,f.w,time,rig.reduced,sun,rim,bounce,ambient,scene)
+      applyTesseractLighting(leaving||entering?tesseractSpawn:f.p,f.w,time,rig.reduced,sun,rim,bounce,ambient,scene)
     }else if(phase===6){
       applySupernovaLighting(f.p,time,rig.reduced,sun,rim,bounce,ambient,scene)
     }else{
@@ -523,7 +525,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       geodesicScale.value=MASS
       objects.draw(gpu,cam,worldEye,0,f.clock,lens.angle,f.system)
     }
-    if(leaving){
+    if(leaving||leavingTess){
       if(phase===7){
         eye.copy(tesseractSpawn).addScaledVector(cam.position,TESSERACT_SHIP_SCALE)
       }else if(toFractal){
@@ -536,6 +538,9 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
         eye.set(0,0,24+17*(1-progress)**2)
       }
       u.warp.value=0
+    }
+    if(entering&&phase===7){
+      eye.copy(tesseractSpawn).addScaledVector(cam.position,TESSERACT_SHIP_SCALE)
     }
     const drawTesseract=(target:T.WebGLRenderTarget,origin:T.Vector3)=>{
       const tu=tesseractMat.uniforms
@@ -553,8 +558,9 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       gpu.setRenderTarget(target)
       gpu.clear(true,true,false)
       draw(target,tesseractMat)
+      // Preserve real gl_FragDepth so the 6 monumental portals occlude authentically behind beams!
       geodesicScale.value=1
-      gpu.clearDepth()
+      objects.draw(gpu,cam,origin,7,f.clock,lens.angle,f.system)
     }
     if(phase===7){
       drawTesseract(main,eye)
@@ -645,7 +651,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       // During descent the tangent frame turns towards the site. Preload
       // the destination instead of following the approach across space.
       const close=altitude<5200
-      terrain.update(f.landing.pilot?.position.x??0,f.landing.pilot?.position.z??0,close)
+      const kind=surfaceKindForId(body.id)
+      terrain.update(f.landing.pilot?.position.x??0,f.landing.pilot?.position.z??0,close,kind)
       if(close){
         basin.quaternion.copy(f.landing.attitude)
         basin.position.copy(local).multiplyScalar(-.1).applyQuaternion(basin.quaternion)
