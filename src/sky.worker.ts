@@ -23,5 +23,8 @@ for(let y=0;y<256;y++)for(let x=0;x<512;x++){
   env[i]=.052+radiance;env[i+1]=.056+.62*radiance
   env[i+2]=.091+.34*radiance;env[i+3]=1
 }
+// Transfer the large HDR image immediately. The small noise field is
+// cloned so the terrain job can still sample it after this message.
+self.postMessage({pixels,env},{transfer:[env.buffer]})
 const heights=bakeBasin(pixels)
-self.postMessage({pixels,env,heights},{transfer:[pixels.buffer,env.buffer,heights.buffer]})
+self.postMessage(heights,{transfer:[heights.buffer]})

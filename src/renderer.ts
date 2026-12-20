@@ -165,14 +165,17 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       exposure:1.07,bloom:1.25,bloomThr:0,contrastP:1,satP:1,gamma:2.2}
   ]
   let bhView=1
-  const [{ship,animate,patina,hullLight},{grain,environment,tilt,heights}]=await Promise.all([makeShip(),makeWorld()])
+  const [{ship,animate,patina,hullLight},{grain,environment,tilt,heights,dispose:stopWorld}]=await Promise.all([makeShip(),makeWorld()])
   scene.environment=environment
   scene.environmentRotation.copy(tilt)
   scene.environmentIntensity=.38
-  const basin=makeSaltBasin(grain,heights)
-  const site={id:'rime',radius:48000,ceiling:4800,
-    ground:(east:number,north:number)=>groundAt(heights,east,north)?.metres??0}
-  scene.add(ship,basin)
+  let grid:Float32Array|undefined, basin:ReturnType<typeof makeSaltBasin>|undefined
+  heights.then(data=>{grid=data}).catch(err=>{
+    if(err.name!=='AbortError')console.error('Rime terrain unavailable',err)
+  })
+  const site={id:'rime',radius:48000,ceiling:4800,get ready(){return !!grid},
+    ground:(east:number,north:number)=>grid?groundAt(grid,east,north)?.metres??0:0}
+  scene.add(ship)
   const sun=new T.DirectionalLight(0xffd5a5,4.2)
   sun.castShadow=true
   Object.assign(sun.shadow.camera,{left:-7,right:7,bottom:-7,top:7,near:.1,far:65})
@@ -608,8 +611,19 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
       gpu.clearDepth()
     }
-    basin.visible=false
-    if(f.landing){
+    if(basin&&!f.landing){
+      scene.remove(basin)
+      basin.geometry.dispose()
+      basin.material.dispose()
+      basin=undefined
+    }
+    if(basin)basin.visible=false
+    if(f.landing&&grid){
+      if(!basin){
+        basin=makeSaltBasin(grain,grid)
+        basin.visible=false
+        scene.add(basin)
+      }
       const body=f.system.bodies[f.landing.bodyIndex]
       const local=toBasin(f.p,body.p,body.radius,f.landing.attitude)
       const altitude=local.y/10
@@ -625,7 +639,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
     }
     hullLight.hullGain.value=0
-    if(ultra&&ship.visible&&phase===0&&!t&&!basin.visible){
+    if(ultra&&ship.visible&&phase===0&&!t&&!basin?.visible){
       blurMat.uniforms.source.value=main.texture
       blurMat.uniforms.stepSize.value.set(.38/probe.width,.38/probe.height)
       draw(probe,blurMat)
@@ -684,6 +698,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
   }
   function dispose(){
+    stopWorld()
     window.removeEventListener('resize',handleResize)
     const resources=new Set<{dispose:()=>void}>()
     for(const root of [scene,objects.scene,continuum.scene])root.traverse(obj=>{

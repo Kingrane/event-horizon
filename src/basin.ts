@@ -5,9 +5,21 @@ import noise from './noise.glsl?raw'
 // Tangent patch in ship coordinates. Exponential spacing keeps the landing
 // site detailed while the outermost vertices reach the distant ridgelines.
 export function makeSaltBasin(grain:T.Texture,heights:Float32Array){
-  const grid=new T.PlaneGeometry(2,2,segments,segments).rotateX(-Math.PI/2)
-  const pos=grid.attributes.position
-  for(let i=0;i<pos.count;i++)pos.setXYZ(i,axis[i%axis.length],heights[i],axis[Math.floor(i/axis.length)])
+  // Emit the same triangles as PlaneGeometry directly into typed buffers.
+  // No temporary JS arrays, UVs or plane rotation for this world-space shader.
+  const grid=new T.BufferGeometry(),stride=axis.length
+  const pos=new T.BufferAttribute(new Float32Array(stride*stride*3),3)
+  const indices=new Uint32Array(segments*segments*6)
+  let k=0
+  for(let z=0;z<stride;z++)for(let x=0;x<stride;x++){
+    const a=z*stride+x,b=a+stride
+    pos.setXYZ(a,axis[x],heights[a],axis[z])
+    if(x===segments||z===segments)continue
+    indices[k++]=a;indices[k++]=b;indices[k++]=a+1
+    indices[k++]=b;indices[k++]=b+1;indices[k++]=a+1
+  }
+  grid.setAttribute('position',pos)
+  grid.setIndex(new T.BufferAttribute(indices,1))
   grid.computeVertexNormals()
   const material=new T.ShaderMaterial({
     uniforms:{shipXZ:{value:new T.Vector2()},grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0}},
