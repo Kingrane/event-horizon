@@ -34,4 +34,4 @@
 
 ## Источники
 
-[Расширение](../EXPANSION_PROGRESS.md) · [Прежние итерации](../PROGRESS.md) · [Квазар](../DONE.md) · [Исследование](../EXPLORATION.md) · [Метрики](../PERFORMANCE.md). Локальный future_plans.md содержит каталог идей, включая раздел 07 о приливном разрушении.
+[Расширение](EXPANSION_PROGRESS.md) · [Прежние итерации](../../PROGRESS.md) · [Квазар](DONE.md) · [Исследование](../ideas/EXPLORATION.md) · [Метрики](../../PERFORMANCE.md). Локальный future_plans.md содержит каталог идей, включая раздел 07 о приливном разрушении.
