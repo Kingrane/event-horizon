@@ -46,12 +46,12 @@ vec3 microDiffraction(vec2 p){
   return min(sx+sy,vec3(1.4))*uDiffract*.016;
 }
 
-// ACES Filmic curve with gentle hue-preserving highlight rolloff (never flattens plasma core!).
+// ACES Filmic curve with gentle hue-preserving highlight rolloff (retains plasma filament detail!).
 vec3 acesRolloff(vec3 x){
   x=max(x,vec3(0.));
   vec3 mapped=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14);
   float peak=max(x.r,max(x.g,x.b));
-  return mix(mapped,vec3(1.),.18*smoothstep(2.2,8.5,peak));
+  return mix(mapped,vec3(1.),.14*smoothstep(3.2,10.5,peak));
 }
 
 // Smooth triangular-PDF dither eliminates 8-bit banding in deep space gradients.
@@ -70,18 +70,22 @@ void main() {
 
   // Physically weighted multi-octave bloom: bright cores get crisp halation without washing blacks.
   vec3 broad=texture2D(b4,p).rgb*.118+texture2D(b5,p).rgb*.135;
+  vec3 b3s=texture2D(b3,p).rgb;
   vec3 glow=texture2D(b0,p).rgb*.055+texture2D(b1,p).rgb*.070+
-    texture2D(b2,p).rgb*.088+texture2D(b3,p).rgb*.105+
+    texture2D(b2,p).rgb*.088+b3s*.105+
     broad;
   float glowLum=L(glow);
   float gate=uBloomThr<=0.001?1.:smoothstep(uBloomThr-.08,uBloomThr+.75,max(lum,glowLum*1.35));
   // Limit the broad veil in shadows, preserve short-range halation.
   glow*=uBloom*gate*adaptation*mix(1.,.58+.32*smoothstep(.005,.24,glowLum),uUltra);
-  // Scatter the bright disk into nearby dark pixels. Reject faint starlight
-  // and avoid increasing the peak of the already white photon ring.
-  float scatter=smoothstep(.018,.19,L(broad))*(1.-smoothstep(.06,.68,lum));
-  c+=broad*(.135*uHalation*scatter*adaptation);
-  c+=glow*.155+microDiffraction(p);
+  // Soft warm-champagne volumetric scattering emerging from darkness. Reuses existing
+  // b3/b4/b5 bloom octaves (zero extra passes), keeps deep shadow center pitch black.
+  vec3 veil=b3s*.08+broad;
+  float scatter=smoothstep(.016,.21,L(veil))*(1.-smoothstep(.045,.66,lum));
+  float emergeBoost=1.+.48*smoothstep(.92,1.28,adaptation);
+  vec3 scatterTint=mix(vec3(1.),vec3(1.07,.92,.74),.55);
+  c+=veil*scatterTint*(.16*uHalation*scatter*emergeBoost*adaptation);
+  c+=glow*.145+microDiffraction(p);
 
   // Gentle lens vignette keeping shadows deep & neutral.
   c*=1.10-.28*dot(p-.5,p-.5);

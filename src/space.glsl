@@ -100,6 +100,24 @@ float streamGain(vec2 d,float fil,float eddy,float knots,float footprint){
   float gain=smoothstep(-.28,.28,breakup);
   return mix(.61+.75*gain,1.,smoothstep(.055,.32,footprint));
 }
+// Large-scale spiral density waves visible even from 9.5 Rs (zero extra texture fetches).
+float macroWave(vec2 d,float r,float eddy){
+  float spiral=atan(d.y,d.x)-log(max(r,1.6))*2.8;
+  float arm=.5+.5*sin(spiral*2.0+(eddy-.5)*3.1);
+  float patchiness=.5+.5*sin(spiral*3.0-r*.85+(eddy-.5)*4.2);
+  float env=smoothstep(2.9,5.0,r);
+  return mix(1.,.64+.68*(arm*.62+patchiness*.38),env*.82);
+}
+// Sparse smoky bronze/charcoal dust wisps hovering near the outer accretion edge.
+vec4 outerDust(vec2 d,float r,float tt,float eddy,float altitude){
+  if(r<6.4||r>12.8)return vec4(0.);
+  float band=smoothstep(6.4,8.0,r)*(1.-smoothstep(9.8,12.8,r));
+  float clump=noise3(vec3(d*(r*.44)+vec2(eddy*.85,-tt*.009),r*.68+altitude*.35));
+  float wisp=smoothstep(.38,.76,clump+(eddy-.5)*.48)*band*(1.-altitude*altitude*.65);
+  float rimGlow=exp(-abs(r-8.1)*.92)*smoothstep(.32,.74,clump);
+  vec3 col=mix(vec3(.020,.012,.009),vec3(.24,.115,.046),rimGlow*.88)+vec3(.78,.36,.11)*rimGlow*wisp*.56;
+  return vec4(col,wisp*.56);
+}
 vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   float tt=time*uSpeed;
   vec3 v=normalize(pos);
@@ -133,8 +151,8 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   strands=mix(strands,.5,.5*smoothstep(.03,.24,grainSize));
   float ripples=detail(vec3(d*r*15.,fil*24.+knots*.3));
   float torn=r+1.5*(knots-.5)+.74*(ripples-.5);
-  float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.15,7.77,torn));
-  edge+=(.0095+.076*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.))*uDensity;
+  float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.45,8.95,torn));
+  edge+=(.010+.072*smoothstep(11.,27.,length(eye)))*smoothstep(6.4,9.6,r)*(1.-smoothstep(10.,16.5,r+eddy*2.))*uDensity;
   float emission=exp2((strands-.48)*8.2+(eddy-.48)*4.7+ragged*((knots-.5)*8.+(ripples-.51)*8.));
   float rHeat=max(r,2.68);
   float doppler=pow(1.+vel*.68/sqrt(rHeat),2.65);
@@ -172,8 +190,13 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   radiance+=vec3(1.65,.42,.045)*boundary*ragged*edge*smoothstep(.38,.60,eddy);
   radiance+=skin*edge*heat*mix(vec3(2.7,2.1,1.36),vec3(3.9,.97,.14),ragged);
   radiance+=vec3(.34,.21,.115)*heat*edge*(.35+.65*curl)*(1.-ragged);
-  radiance*=streamGain(d,fil,eddy,knots,grainSize);
+  radiance*=streamGain(d,fil,eddy,knots,grainSize)*macroWave(d,r,eddy);
   radiance+=vec3(1.31,.375,.047)*ridge*ragged*max(.0,eddy-.45)*2.1;
+  if(r>6.4){
+    vec4 dust=outerDust(d,r,tt,eddy,altitude);
+    radiance=mix(radiance,dust.rgb,dust.a*.85);
+    alpha=clamp(alpha+dust.a*.55*uDensity,0.,1.);
+  }
   radiance*=uGlow;
   float lum=dot(radiance,vec3(.299,.587,.114));
   radiance=mix(vec3(lum),radiance,uSat);
@@ -242,8 +265,8 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   float temp=clamp(baseT*1.22+.38*(strands-.5)+.18*(eddy-.5)-.46*clump+.12*(f0-.2),0.,1.);
   temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
   vec3 paint=plasmaPalette(temp);
-  float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.15,7.77,r+.85*(warpB-.5)+.5*(warpA-.5)));
-  edge+=(.0095+.076*smoothstep(11.,27.,length(eye)))*smoothstep(6.,9.,r)*(1.-smoothstep(9.,15.,r+eddy*2.))*uDensity;
+  float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.45,8.95,r+.85*(warpB-.5)+.5*(warpA-.5)));
+  edge+=(.010+.072*smoothstep(11.,27.,length(eye)))*smoothstep(6.4,9.6,r)*(1.-smoothstep(10.,16.5,r+eddy*2.))*uDensity;
   float thickness=1.-altitude*altitude*.7;
   float alpha=clamp(edge*thickness*(.10+.28*min(emission,2.)+.24*fibers+.58*clump),0.,1.);
   vec3 radiance=paint*heat*min(emission,6.)*1.55;
@@ -252,12 +275,17 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   // Glowing orange rims where dark clouds meet the hot flow.
   float rim=exp(-pow(abs(cval-.47)/.075,2.));
   radiance+=vec3(1.,.54,.22)*rim*edge*(.35+.65*smoothstep(.3,.7,eddy))*uHot*.36;
-  radiance*=streamGain(d,fil,eddy,warpB,grainSize);
+  radiance*=streamGain(d,fil,eddy,warpB,grainSize)*macroWave(d,r,eddy);
   // Sparse hot orange veins between the clumps.
   float nv=noise3(vec3(d*3.5,fil*12.+tt*.05));
   float vein=pow(max(0.,1.-abs(nv-.5)*8.5),7.);
   vein*=smoothstep(.44,.72,eddy)*(.3+.7*ragged)*uHot;
   radiance+=vec3(.98,.32,.05)*vein*edge*(.2+.5*clump)*1.05;
+  if(r>6.4){
+    vec4 dust=outerDust(d,r,tt,eddy,altitude);
+    radiance=mix(radiance,dust.rgb,dust.a*.85);
+    alpha=clamp(alpha+dust.a*.55*uDensity,0.,1.);
+  }
   radiance*=uGlow;
   float lum=dot(radiance,vec3(.299,.587,.114));
   radiance=mix(vec3(lum),radiance,uSat);

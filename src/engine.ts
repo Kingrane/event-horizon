@@ -62,7 +62,9 @@ export async function makeShip() {
   patina.generateMipmaps=true
   patina.needsUpdate=true
   const hullLight={
-    hullSky:{value:null as T.Texture|null},hullPlane:{value:new T.Vector2()},hullGain:{value:0}
+    hullSky:{value:null as T.Texture|null},hullPlane:{value:new T.Vector2()},hullGain:{value:0},
+    hullDiskDir:{value:new T.Vector3(0,-1,0)},hullDiskCol:{value:new T.Color(0,0,0)},
+    hullPlanetDir:{value:new T.Vector3(0,0,1)},hullPlanetCol:{value:new T.Color(0,0,0)}
   }
   ship.traverse(node=>{
     if(!(node instanceof T.Mesh))return
@@ -71,19 +73,27 @@ export async function makeShip() {
     mat.onBeforeCompile=shader=>{
       shader.uniforms.patina={value:patina}
       Object.assign(shader.uniforms,hullLight)
-      shader.fragmentShader='uniform sampler2D hullSky;uniform vec2 hullPlane;uniform float hullGain;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-        // Project a reflected view ray into the pre-ship HDR image. Fade at
-        // the frustum edge so the existing environment takes over offscreen.
+      shader.fragmentShader='uniform sampler2D hullSky;uniform vec2 hullPlane;uniform float hullGain;uniform vec3 hullDiskDir,hullDiskCol,hullPlanetDir,hullPlanetCol;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        // Project a reflected view ray into the pre-ship HDR image, plus zero-fetch
+        // hemisphere wrap reflections from the accretion disk and nearest planet.
+        vec3 eyeDir=normalize(vViewPosition);
+        float ndotv=clamp(dot(eyeDir,normal),0.,1.);
+        float grazing=pow(1.-ndotv,4.2);
+        vec3 fresnel=mix(vec3(.055),diffuseColor.rgb,metalnessFactor);
+        float specMask=1.-.68*roughnessFactor;
         if(hullGain>0.0){
-          vec3 eyeDir=normalize(vViewPosition);
           vec3 ray=reflect(-eyeDir,normal);
           vec2 uv=ray.xy/(max(.001,-ray.z)*hullPlane);
-          float coverage=1.-smoothstep(.62,1.,max(abs(uv.x),abs(uv.y)));
-          float grazing=pow(1.-clamp(dot(eyeDir,normal),0.,1.),5.);
-          vec3 reflected=textureLod(hullSky,.5+.5*uv,roughnessFactor*4.5).rgb;
-          vec3 fresnel=mix(vec3(.055),diffuseColor.rgb,metalnessFactor);
-          outgoingLight+=reflected*mix(fresnel,vec3(1.),grazing)*coverage*hullGain*(1.-.72*roughnessFactor);
+          float coverage=1.-smoothstep(.58,1.,max(abs(uv.x),abs(uv.y)));
+          vec3 reflected=min(textureLod(hullSky,.5+.5*uv,roughnessFactor*4.2).rgb,vec3(2.8));
+          outgoingLight+=reflected*mix(fresnel,vec3(1.),grazing)*coverage*hullGain*specMask;
         }
+        // Off-screen warm disk & tinted planet bounce (always smooth, zero extra samples).
+        float dWrap=smoothstep(-.25,.92,dot(normal,hullDiskDir));
+        float pWrap=smoothstep(-.15,.95,dot(normal,hullPlanetDir));
+        float coat=mix(.22,1.0,grazing)*specMask;
+        outgoingLight+=hullDiskCol*(diffuseColor.rgb*dWrap*.44+mix(fresnel,vec3(1.),grazing)*pow(max(0.,dot(normal,hullDiskDir)),1.8)*coat*1.05);
+        outgoingLight+=hullPlanetCol*(diffuseColor.rgb*pWrap*.56+mix(fresnel,vec3(1.),grazing)*pow(max(0.,dot(normal,hullPlanetDir)),1.6)*coat*1.25);
         #include <opaque_fragment>
       `)
       shader.vertexShader='varying vec3 localPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPos=position;')

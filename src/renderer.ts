@@ -278,12 +278,12 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       float sum=0.;
       for(int y=0;y<6;y++)for(int x=0;x<10;x++){
         vec3 c=texture2D(frameLight,(vec2(float(x),float(y))+.5)/vec2(10.,6.)).rgb;
-        sum+=log(.045+min(1.6,dot(c,vec3(.2126,.7152,.0722))));
+        sum+=log(.024+min(1.85,dot(c,vec3(.2126,.7152,.0722))));
       }
-      float average=exp(sum/60.)-.045;
-      float target=clamp(pow(.15/(.075+average),.36),.56,1.08);
+      float average=exp(sum/60.)-.024;
+      float target=clamp(pow(.135/(.058+average),.36),.48,1.34);
       float old=texture2D(previous,vec2(.5)).r*2.;
-      float adaptation=1.-exp(-elapsed*(target<old?3.2:1.15));
+      float adaptation=1.-exp(-elapsed*(target<old?2.25:1.05));
       float exposure=mix(old,target,max(adaptation,resetMeter));
       gl_FragColor=vec4(.5*exposure,0.,0.,1.);
     }`,{frameLight:bloom[5].texture,previous:null,elapsed:0,resetMeter:1})
@@ -328,6 +328,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   window.addEventListener('resize',handleResize)
   let elapsed=0,frames=0
   const worldEye=new V(), playbackCamera=cam.clone(), pastSystem=new Orrery()
+  const invCamQ=new Q(), hullDiskVec=new V(), hullPlaneVec=new V()
   let previousRecording:Flight['tape']|undefined, previousSlice=-10
   // Reconstruct an optical frame at the selected instant. The actual
   // ray, orbital positions, orientation and plasma time follow the tape.
@@ -420,6 +421,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     u.phase.value=intoHub?0:phase
 
     bounce.intensity=0
+    hullLight.hullDiskCol.value.setRGB(0,0,0)
+    hullLight.hullPlanetCol.value.setRGB(0,0,0)
     if(phase===1||entering){
       scene.environmentIntensity=.69
       scene.environmentRotation.z=tilt.z-.63
@@ -485,6 +488,34 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
         rim.intensity*=.88-.25*coverage
         scene.environmentIntensity*=.78
       }
+      // Compute directional off-screen hull wrap light from the accretion disk
+      // and nearest lit planet so Kepler's ceramic bevels shift warmly/coolly
+      // even when those sources sit off-screen (zero extra draw calls / samples).
+      invCamQ.copy(cam.quaternion).invert()
+      const planeH=disk.dot(f.p)
+      hullPlaneVec.copy(f.p).addScaledVector(disk,-planeH)
+      const planeR=hullPlaneVec.length()
+      const targetR=M.clamp(planeR,3.2*MASS,7.6*MASS)
+      if(planeR>.001)hullPlaneVec.multiplyScalar(targetR/planeR)
+      else hullPlaneVec.set(targetR,0,0)
+      hullDiskVec.subVectors(hullPlaneVec,f.p)
+      const diskDist=Math.max(MASS*.45,hullDiskVec.length())
+      hullDiskVec.divideScalar(diskDist).applyQuaternion(invCamQ)
+      hullLight.hullDiskDir.value.copy(hullDiskVec)
+      const diskPower=u.uFed.value*(.25+.75*light)/(1.+0.10*Math.max(0,diskDist/MASS-1.2))
+      const nearDiskBoost=1.+0.65*(1.-M.smoothstep(Math.abs(planeH)/MASS,.15,2.4))*(1.-M.smoothstep(unit,4.,12.))
+      const dGain=Math.min(1.85,diskPower*nearDiskBoost*.92)
+      hullLight.hullDiskCol.value.setRGB(1.0*dGain,.56*dGain,.20*dGain)
+      const pFill=ultra?planetLight:planetLight.update(f.p,f.system)
+      if(pFill.strength>.001){
+        hullLight.hullPlanetDir.value.copy(pFill.direction).applyQuaternion(invCamQ)
+        const pGain=Math.min(2.2,pFill.strength*.92)
+        hullLight.hullPlanetCol.value.copy(pFill.color).multiplyScalar(pGain)
+      }
+      // Pull back flat studio fill so warm disk + cool planet bounce sculpt Kepler's ceramic hull.
+      const wrapMix=Math.min(1.,dGain*.55+pFill.strength*.55)
+      ambient.intensity*=M.lerp(1.,.54,wrapMix)
+      sun.intensity*=M.lerp(1.,.78,wrapMix)
     }else if(phase===3){
       scene.environmentIntensity=.82
       sun.color.setHex(0xfff6e8)
@@ -532,6 +563,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     rim.intensity*=1-.97*dark
     ambient.intensity*=1-.81*dark
     scene.environmentIntensity*=1-.96*dark
+    hullLight.hullDiskCol.value.multiplyScalar(1-.95*dark)
+    hullLight.hullPlanetCol.value.multiplyScalar(1-.90*dark)
     if(leavingVesper||leavingWhite||leavingFractal||leavingQuasar||leavingSupernova){
       const open=M.smoothstep(progress,.05,1)
       sun.color.setHex(leavingVesper?0x9fe5ff:leavingFractal?0xffdfb4:leavingQuasar?0xffd6a0:leavingSupernova?0xd8eeff:0xfff6e8).lerp(new T.Color(0xffd5a5),open)
@@ -713,7 +746,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       draw(level,blurMat)
       prev=level
     }
-    finalMat.uniforms.uHalation.value=phase===0&&!t?(1-M.smoothstep(unit,14,24))*M.smoothstep(unit,1.15,2.4):0
+    finalMat.uniforms.uHalation.value=phase===0&&!t?(1-M.smoothstep(unit,14,26))*M.smoothstep(unit,1.04,1.85):0
     finalMat.uniforms.uMotion.value=rig.reduced?0:M.clamp(f.boost*.85,0,1)
     finalMat.uniforms.uDiffract.value=phase===5?.65:phase===6?.55:phase===0?.38:.28
     if(phase===5){
