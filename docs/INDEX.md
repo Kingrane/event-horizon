@@ -14,6 +14,7 @@
 
 | Тема | Кадры |
 | --- | --- |
+| Нереида | [Лагуна](../art/flight/nereid-lagoon.jpg) · [В кабине](../art/flight/nereid-cockpit.jpg) · [Выше облаков](../art/flight/nereid-above.jpg) · [Сумерки](../art/flight/nereid-dusk.jpg) |
 | Выпуск Pages | [Диск](../art/flight/disk-soft.jpg) · [Сверхновая](../art/flight/supernova.jpg) · [Циррус](../art/flight/cirrus-aurora.jpg) |
 | Навигация | [Каталог сигналов](../art/flight/catalog.jpg) |
 | Ultra | [Подлёт](../art/flight/approach-ultra.jpg) · [Эос](../art/flight/eos-ultra.jpg) · [Лира](../art/flight/lyra-ultra.jpg) |
