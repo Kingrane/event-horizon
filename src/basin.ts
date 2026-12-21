@@ -145,6 +145,22 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           col=mix(col,vec3(.08,.18,.34),mist*.80);
           gl_FragColor=vec4(col,blend*(1.-smoothstep(2350.,3120.,d)));
           return;
+        }else if(kind>5.5){
+          // Cirrus. Sheared ice clouds and high silver crests over teal troughs.
+          vec2 uv=local.xz*vec2(.0022,.0052);
+          float drift=time*.016;
+          float curl=fbm(vec3(uv*.54+vec2(drift,.0),48.));
+          float jet=sin(uv.y+curl*3.1+uv.x*.27);
+          vec3 q=vec3(uv.x*1.12+jet*.72+drift,uv.y*2.+curl,local.y*.021);
+          float field=fbm(q);
+          float wisps=noise3(q*vec3(3.,7.,2.)+field*2.);
+          float frost=smoothstep(.35,.91,.49*field+.24*wisps+.0038*local.y+.09*jet);
+          vec3 cloud=mix(vec3(.012,.065,.132),vec3(.066,.36,.435),field+.25*jet);
+          cloud=mix(cloud,vec3(.79,.91,.93),frost);
+          float wrap=max(0.,dot(n,lightDir)*.62+.38);
+          vec3 scatter=vec3(.75,.89,.92)*wrap*wrap;
+          col=cloud*(vec3(.19,.32,.49)+scatter*1.75)*(.74+.26*shadow);
+          col=mix(col,vec3(.19,.36,.47),haze*.7);
         }else{
           // Ochre: deep bronze, copper & amber converging storm decks
           vec2 wind=vec2(-time*4.2,time*.75);
@@ -191,6 +207,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
         float n2=noise3(vec3(uv*2.9+n1*.9,time*.03));
         float wisp=smoothstep(.40,.84,n1*.66+n2*.34);
         vec3 tint=kind<4.5?mix(vec3(.18,.34,.56),vec3(.58,.74,.92),n2):mix(vec3(.42,.20,.085),vec3(.78,.54,.30),n2);
+        if(kind>5.5)tint=mix(vec3(.085,.34,.42),vec3(.71,.95,1.),n2);
         float edge=1.-smoothstep(650.,1950.,d);
         float nearHole=smoothstep(10.,48.,d);
         gl_FragColor=vec4(tint,wisp*edge*nearHole*blend*.26);

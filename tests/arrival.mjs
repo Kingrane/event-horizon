@@ -49,7 +49,8 @@ try{
   const frames=result.frames
   const byTime=frames.map(a=>a[1]).sort((a,b)=>a-b)
   console.log({count:frames.length,median:byTime[frames.length>>1],p95:byTime[Math.floor(frames.length*.95)],maxFrame:byTime.at(-1),maxJump:frames.reduce((a,b)=>a[2]>b[2]?a:b)})
+  if(process.argv.includes('--regions'))await (await import('./regions.mjs')).regions(page)
+  assert.deepEqual(errors,[])
   assert.equal(result.count,6)
   assert.ok(frames.length>10&&frames.every(row=>row[2]<20),'Visible cut during arrival')
-  assert.deepEqual(errors,[])
 }finally{await browser.close()}

@@ -295,7 +295,7 @@ async function start(){
         rig.change(0)
         sound.event('approach')
         recordUntil=0
-      }else tell(t('Выберите Лиру, Охру, Иней, Cinder, Sable или Нереиду и подлетите на J','Select Lyra, Ochre, Rime, Cinder, Sable or Nereid and approach with J'))
+      }else tell(t('Выберите цель с отметкой «посадка» и подлетите на J','Choose a landing destination in Tab and approach with J'))
     }
     if(flight.landing&&['KeyN','KeyJ','KeyT','KeyO','KeyI'].includes(e.code))return
     if(e.code==='KeyN'){
@@ -327,7 +327,7 @@ async function start(){
       tell(flight.stabilised?t('Стабилизатор включён','Stabilizer on'):t('Инерционный полёт','Inertial flight'))
     }
     if(e.code==='KeyT'){
-      if(flight.world===7){tell(t('J — возврат в Континуум','J returns to the Continuum'));return}
+      if(flight.world===7){tell(t('Tab — выбор портала · J — подлёт','Tab selects a portal · J approaches it'));return}
       flight.auto=false
       if(flight.world===1||flight.world===7){flight.selected=0}
       else flight.selected=-1
@@ -399,7 +399,7 @@ async function start(){
     const axis=f.world===7?'W '+f.w.toFixed(2)+'   Z / X   ·   ':f.world===1?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'s   Z / X   ·   '):''
     const landing=f.landing
     const pilot=f.surface
-    const metres=pilot?Math.round(pilot.clearance):landing?Math.max(0,Math.round((dist-body.radius)*METRES_PER_UNIT-14.5)):0
+    const metres=pilot?Math.round(pilot.clearance):landing?Math.max(0,Math.round((dist-body.radius)*METRES_PER_UNIT-14.5-landing.floor)):0
     const elevation=metres>=10000?Math.round(metres/1000)+t(' км',' km'):metres+t(' м',' m')
     const hint=pilot?(pilot.edge?t('Край зоны · L — на орбиту','Zone edge · L to orbit'):t('Колесо — тяга · L — на орбиту','Wheel for thrust · L to orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
       ready&&body&&SURFACE_IDS.has(body.id)?t('L — посадка · R — сканировать','L land · R scan'):wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')

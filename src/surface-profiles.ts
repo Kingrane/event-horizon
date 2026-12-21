@@ -1,17 +1,14 @@
 import { makeElevation, type Elevation } from './rime-height.ts'
 
-// 0 = Rime (untouched original), 1 = Cinder (volcanic), 2 = Sable (cratered moon),
-// 3 = Nereid (ocean islands), 4 = Lyra (sapphire gas giant cloud deck), 5 = Ochre (copper gas giant cloud deck).
-export const SURFACE_IDS = new Set(['rime', 'ember', 'sable', 'nereid', 'giant', 'ochre'])
-
-export function surfaceKindForId(id: string | undefined): number {
-  if (id === 'ember') return 1
-  if (id === 'sable') return 2
-  if (id === 'nereid') return 3
-  if (id === 'giant') return 4
-  if (id === 'ochre') return 5
-  return 0
+// Index is shared by the worker, the collision sampler and the terrain shader.
+const surfaces=['rime','ember','sable','nereid','giant','ochre','cirrus']
+export const SURFACE_IDS=new Set(surfaces)
+export function surfaceKindForId(id:string|undefined){
+  return Math.max(0,surfaces.indexOf(id??''))
 }
+// Contact patches are authored in 10 m terrain units. Nereid starts on
+// a shoal above sea level, so the flight datum must include its elevation.
+export const padHeight=(id:string)=>id==='nereid'?140:0
 
 function smooth(t: number) {
   const u = Math.min(1, Math.max(0, t))
@@ -105,13 +102,26 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
     }
   }
 
+  if(kind===6){
+    // Cirrus: low swept channels between banks of high methane ice.
+    return (east:number,south:number)=>{
+      const x=east*.00072,y=south*.0013
+      const curl=fbm(x,y,428,4)
+      const jet=y+.54*curl+.18*Math.sin(x*2.7)
+      const tops=fbm(x*2.1+curl,jet*2.5,502,4)
+      const front=1-Math.abs(Math.sin(jet*2.5+x*.34))
+      const bank=front*front*(.5+tops)*122+tops*62
+      return Math.fround(bank*smooth((Math.hypot(east,south)-65)/650))
+    }
+  }
+
   // Nereid: serene turquoise ocean at y = 0 with terraced slate-green volcanic islands.
   return (east: number, south: number) => {
     const d = Math.hypot(east, south)
     const x = east * 0.0014, y = south * 0.0014
     const continent = fbm(x, y, 131)
     const detail = fbm(x * 7, y * 7, 173, 4)
-    const pad = smooth((140 - d) / 140) * 14 // Guaranteed landing shoal right under spawn.
+    const pad = smooth((140 - d) / 110) * (padHeight("nereid")/10) // Guaranteed landing shoal right under spawn.
     const land = smooth((continent - 0.48) / 0.24) * (145 + (detail - 0.45) * 65)
     return Math.fround(Math.max(0, land * smooth((d - 60) / 550) + pad))
   }

@@ -2,7 +2,7 @@ import { tesseractSpawn, tesseractToContinuum, tesseractToVesper, tesseractToWhi
 import { MathUtils as M, Matrix4, Quaternion, Vector3 as V } from 'three'
 
 import {SurfaceFlight,surfaceSteps,surfaceBoost,surfaceCruise,belly,type LandingSite} from './surface-flight.ts'
-import {SURFACE_IDS} from './surface-profiles.ts'
+import {SURFACE_IDS,padHeight} from './surface-profiles.ts'
 import {fromBasin} from './basin-frame.ts'
 import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, supernovaExit, tesseractExit, vesperReturn, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
 import { fractalSpawn, fractalReturn } from './fractal.ts'
@@ -75,7 +75,7 @@ export class Flight {
   site?:LandingSite
   get surface(){return this.landing?.progress===1&&!this.landing.rising?this.landing.pilot:null}
   landing: null | {
-    bodyIndex:number, pilot:SurfaceFlight|null,
+    bodyIndex:number, floor:number, pilot:SurfaceFlight|null,
     progress:number, rising:boolean, altitude:number, origin:V, bend:V, angle:number,
     start:Quaternion, attitude:Quaternion
   }=null
@@ -104,14 +104,17 @@ export class Flight {
     this.auto=this.orbit=this.tracking=this.cruising=false
     this.stabilised=true
     this.escort=-1
-    this.landing={bodyIndex:this.selected,pilot:null,origin,altitude,bend,angle:origin.angleTo(light)-elev,progress:0,rising:false,
+    this.landing={bodyIndex:this.selected,floor:padHeight(this.target.id),pilot:null,origin,altitude,bend,angle:origin.angleTo(light)-elev,progress:0,rising:false,
       start:this.rot.clone(),attitude:new Quaternion()}
     return true
   }
   private descend(dt:number,keys:Set<string>){
     const l=this.landing!,body=this.system.bodies[l.bodyIndex]
     if(this.site&&l.progress===1&&!l.rising){
-      if(!l.pilot&&['KeyW','KeyS','KeyA','KeyD','Space'].some(k=>keys.has(k)))l.pilot=new SurfaceFlight()
+      if(!l.pilot&&['KeyW','KeyS','KeyA','KeyD','Space'].some(k=>keys.has(k))){
+        l.pilot=new SurfaceFlight()
+        l.pilot.position.y+=l.floor
+      }
       if(l.pilot){
         const pilot=l.pilot,turn=1-Math.exp(-dt*12)
         pilot.step(this.site,dt,keys,this.yaw*turn,this.pitch*turn,this.surfaceMultiplier)
@@ -134,13 +137,13 @@ export class Flight {
     l.progress=clamp(l.progress+dt*(l.rising?-1/4:1/6),0,1)
     const t=l.progress
     const normal=l.origin.clone().applyAxisAngle(l.bend,l.angle*M.smootherstep(t,0,.49))
-    const height=M.lerp(l.altitude,SHIP_UNIT*1.45,(1-Math.exp(-16*M.smootherstep(t,0,1)))/(1-Math.exp(-16)))
+    const height=M.lerp(l.altitude,SHIP_UNIT*(belly+l.floor)/10,(1-Math.exp(-16*M.smootherstep(t,0,1)))/(1-Math.exp(-16)))
     const next=body.p.clone().addScaledVector(normal,body.radius+height)
     // Keep the departure point fixed until the terrain is out of sight.
     const retain=1-M.smootherstep(height/SHIP_UNIT,5300,38000)
     if(l.pilot&&retain>0){
       const offset=l.pilot.position.clone()
-      offset.y-=belly
+      offset.y-=belly+l.floor
       next.addScaledVector(offset.applyQuaternion(l.attitude),retain*SHIP_UNIT/10)
     }
     this.v.subVectors(next,this.p).divideScalar(dt)

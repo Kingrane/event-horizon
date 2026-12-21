@@ -26,9 +26,9 @@ try{
   }
   await press('v');await press('v')
   await page.keyboard.down('b')
-  await waitForStatus('Континуум|Continuum')
+  await waitForStatus('Тессеракт|Tesseract')
   await page.keyboard.up('b')
-  await fly('supernovaGate',7)
+  await fly('tessSupernova',6)
   await waitForStatus('Сверхновая|Supernova')
   await page.waitForTimeout(1000)
   await page.screenshot({path:'.tests/release-nova.jpg'})
@@ -38,7 +38,7 @@ try{
   await page.locator('#catalog[open]').waitFor()
   assert.equal(await page.locator('.signalRow').count(),11)
   assert.deepEqual(errors,[])
-  console.log('Continuum → Supernova → home OK',url)
+  console.log('Tesseract → Supernova → home OK',url)
 }finally{
   if(errors.length)console.error(errors)
   await browser.close()

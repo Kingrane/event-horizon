@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight} from '../src/flight.ts'
-import {SURFACE_IDS} from '../src/surface-profiles.ts'
+import {SURFACE_IDS,makeSurfaceElevation,surfaceKindForId} from '../src/surface-profiles.ts'
 
 function through(f,id){
   const from=f.world
@@ -40,7 +40,9 @@ test('Event horizon enters Tesseract hub (6 portals), swaps cleanly to Continuum
   assert.equal(f.recordTime(),time)
 })
 
-test('Fast 6s descent / 4s ascent works on Rime, Cinder, Sable and Nereid',()=>{
+test('Fast 6s descent / 4s ascent works on every surface',()=>{
+  assert.ok(SURFACE_IDS.has('cirrus'))
+  const pixels=new Uint8Array(256*256*2)
   for(const id of SURFACE_IDS){
     const f=new Flight()
     const idx=f.signals.findIndex(s=>s.id===id)
@@ -50,6 +52,8 @@ test('Fast 6s descent / 4s ascent works on Rime, Cinder, Sable and Nereid',()=>{
     f.p.copy(body.p).add({x:0,y:0,z:body.stop})
     assert.ok(f.toggleLanding(),`toggleLanding failed for ${id}`)
     for(let i=0;i<Math.ceil(6.5*120);i++)f.step(1/120,new Set())
+    const sample=makeSurfaceElevation(surfaceKindForId(id),pixels)
+    assert.ok(Math.abs(sample(0,0)*10-f.landing.floor)<1e-6,id)
     assert.equal(f.onGround,true,`did not land on ${id}`)
     assert.ok(f.toggleLanding(),`takeoff failed for ${id}`)
     for(let i=0;i<Math.ceil(4.5*120);i++)f.step(1/120,new Set())

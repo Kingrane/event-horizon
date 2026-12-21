@@ -34,6 +34,8 @@ try{
     await page.keyboard.up('b')
     await page.waitForTimeout(5500)
     await shot('passage')
+    await page.waitForFunction(()=>document.getElementById('assist').textContent.includes('Tesseract'))
+    await page.keyboard.press('j')
     await page.waitForFunction(()=>document.getElementById('assist').textContent==='Continuum')
     await page.waitForTimeout(2050)
     await shot('continuum')

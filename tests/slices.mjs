@@ -49,6 +49,8 @@ try{
     f.transit=6.9
   })
   await measure('weave',6000)
+  await page.waitForFunction(()=>sim.flight.world===7)
+  await page.keyboard.press('j')
   await page.waitForFunction(()=>sim.flight.world===1)
   await page.keyboard.down('w')
   await page.keyboard.down('x')

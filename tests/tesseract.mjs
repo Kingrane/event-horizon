@@ -20,7 +20,11 @@ try{
   await page.evaluate(()=>{
     const f=sim.flight
     const cruise=new Set(['KeyB'])
-    for(let i=0;i<4000&&f.world!==1;i++)f.step(1/120,cruise)
+    for(let i=0;i<4000&&f.world===0;i++)f.step(1/120,cruise)
+    if(f.world!==7)throw Error('Missing Tesseract')
+    f.autopilot()
+    for(let i=0;i<2400&&f.world===7;i++)f.step(1/120,new Set())
+    if(f.world!==1)throw Error('Missing Continuum')
     f.w=.43
   })
   await page.keyboard.press('Tab')

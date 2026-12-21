@@ -247,8 +247,10 @@ export function createTesseractMaterial(
   })
 }
 
-const _lightKey = new V(-0.53, 0.83, -0.37).normalize()
-const _lightRim = new V(0.72, -0.24, 0.64).normalize()
+const _lightKey = new V(-0.53, 0.83, -0.37).normalize().multiplyScalar(28)
+const _lightRim = new V(0.72, -0.24, 0.64).normalize().multiplyScalar(26)
+const keyTint=new T.Color(),rimTint=new T.Color(.62,.72,.84)
+const skyTint=new T.Color(0x888f96),groundTint=new T.Color(0x302016)
 
 /**
  * Dynamic HDR hull lighting matching Experiment 03's warm champagne key +
@@ -270,17 +272,17 @@ export function applyTesseractLighting(
   const wTint = Math.max(-1, Math.min(1, w))
 
   // Blend from the actual incident light at the end of the tunnel.
-  sun.position.lerp(_lightKey.clone().multiplyScalar(28),amount)
-  sun.color.lerp(new T.Color(1, .80-wTint*.05, .58+wTint*.09),amount)
+  sun.position.lerp(_lightKey,amount)
+  sun.color.lerp(keyTint.setRGB(1, .80-wTint*.05, .58+wTint*.09),amount)
   sun.intensity=T.MathUtils.lerp(sun.intensity,2.15+pulse,amount)
-  rim.position.lerp(_lightRim.clone().multiplyScalar(26),amount)
-  rim.color.lerp(new T.Color(.62,.72,.84),amount)
+  rim.position.lerp(_lightRim,amount)
+  rim.color.lerp(rimTint,amount)
   rim.intensity=T.MathUtils.lerp(rim.intensity,1.25-pulse*.3,amount)
   bounce.position.set(.35,-1,.25).normalize().multiplyScalar(22)
   bounce.color.setRGB(.62,.40,.24)
   bounce.intensity=.82*amount
-  ambient.color.lerp(new T.Color(0x888f96),amount)
-  ambient.groundColor.lerp(new T.Color(0x302016),amount)
+  ambient.color.lerp(skyTint,amount)
+  ambient.groundColor.lerp(groundTint,amount)
   ambient.intensity=T.MathUtils.lerp(ambient.intensity,.58,amount)
   scene.environmentIntensity=T.MathUtils.lerp(scene.environmentIntensity,.44,amount)
 }
