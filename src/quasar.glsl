@@ -343,20 +343,25 @@ vec4 evalJet(vec3 p, float ay, float tAnim, float jetSign) {
   float distFade = 1.0 - smoothstep(160.0, JET_MAX_Y, ay);
   float basePower = 0.94 + 1.65 * exp(-ay * 0.085);
   float env = baseFade * distFade;
+  // Expansion dilutes the diffuse gas. Keep narrow shocks and the
+  // co-moving magnetic strands luminous against the transparent sheath.
+  float dilution = 2.8 / (2.8 + jR);
+  float channel = smoothstep(.34, .78, fil);
+  float diffuse = mix(.24, 1., dilution) * (.4 + .6 * channel);
 
   vec3 cMist     = vec3(0.025, 0.080, 0.24);
   vec3 cSapphire = vec3(0.085, 0.32,  0.86);
   vec3 cCyan     = vec3(0.32,  0.72,  1.18);
   vec3 cCore     = vec3(1.18,  1.24,  1.52);
 
-  vec3 col = cMist * outerMist * 1.55;
-  col += mix(cSapphire, cCyan, fil) * sheath * (0.68 + fil * 2.55);
-  col += mix(cCyan, cCore, clamp(spine * 0.88 + knot * 0.55, 0.0, 1.0)) * (spine * 1.8 + knot * 1.35 * exp(-rn * rn * 3.0));
+  vec3 col = cMist * outerMist * 1.55 * diffuse;
+  col += mix(cSapphire, cCyan, fil) * sheath * diffuse * (0.68 + fil * 2.55);
+  col += mix(cCyan, cCore, clamp(spine * 0.88 + knot * 0.55, 0.0, 1.0)) * (spine * (0.48 + 1.32 * dilution) + knot * 0.78);
   col += vec3(1.12, 0.76, 0.38) * exp(-ay * 0.11) * (sheath * 0.55 + outerMist * 0.38);
 
   col+=mix(cSapphire,cCore,knot)*braid*1.52+cCyan*shock*1.9;
   float atten = 1.0 / (1.0 + ay * 0.0072);
-  float alpha = env * (outerMist * 0.14 + sheath * (0.18 + 0.30 * fil) + spine * 0.26 + braid*.12 + shock*.15) * (0.60 + 0.40 * atten);
+  float alpha = env * (dilution * (outerMist * 0.14 + sheath * (0.18 + 0.30 * fil) + spine * 0.26) + braid*.095 + shock*.12) * (0.60 + 0.40 * atten);
   return vec4(col * (env * basePower * atten), alpha);
 }
 
@@ -379,7 +384,10 @@ void marchJetCone(vec3 ro, vec3 rd, float jetSign, float tMaxClip, float tAnim, 
     if (dot(off, off) < jR * jR * 3.24) {
       vec4 s = evalJet(p, ay, tAnim, jetSign);
       if (s.a > 0.0005) {
-        float opt = clamp(dt * 0.36, 0.06, 2.2);
+        // Looking down the flow, the launch region
+        // fills many samples. Limit axial optical depth near the base.
+        float axial = smoothstep(.62, .98, -rd.y * jetSign);
+        float opt = dt * .36 * mix(1., .16 + .84 * smoothstep(5., 35., ay), axial);
         float a = 1.0 - exp(-s.a * opt);
         acc += s.rgb * (trans * a * 1.05);
         trans *= 1.0 - a;
@@ -621,9 +629,12 @@ void main() {
     marchTorus3D(ro, rd, torusBounds.x, tf1, tAnim, qTorN, col, trans);
   }
 
-  vec3 foreground=col;
+
   // 2. Near relativistic jet (occluded cleanly by any dense foreground torus cloud!)
   marchJetCone(ro, rd, nearSign, maxRayT, tAnim, qJet, col, trans);
+
+  // The shadow cannot erase light emitted between the camera and the core.
+  vec3 foreground=col;
 
   // 3. Blazing 3D accretion ocean & vertical branching plumes.
   marchDisc3D(ro, rd, maxRayT, tAnim, qDisc, col, trans);
