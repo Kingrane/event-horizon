@@ -68,9 +68,11 @@ try {
         f.transit=f.crossing;f.step(1/120,new Set())
         if(f.world!==5)throw Error('Quasar entrance failed')
         if(name==='quasarDust')f.p.set(-176,30,69)
+        if(name==='quasarJet')f.p.set(8,62,-4)
         if(name==='quasarLow')f.p.set(9,12,53)
         if(name!=='quasar')f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),f.p.clone().normalize().negate())
       }
+      if(name==='quasarBack')f.rot.setFromUnitVectors(f.v.clone().set(0,0,-1),f.p.clone().normalize())
       if(name==='galaxy')f.rot.setFromAxisAngle(f.v.clone().set(0,1,0),-1.08)
       if(/^(ref|alt|dive)/.test(name))f.p.set(0,0,r*scalar)
       if(name.startsWith('skim')||name.startsWith('under')||name.startsWith('above')){
@@ -142,6 +144,23 @@ try {
       await page.keyboard.up('w')
       console.log(run)
       if(run.world!==1||run.travel<1||run.w[1]<=run.w[0])throw Error('Continuum input failed')
+    }
+    if(name==='quasarFly'){
+      await page.keyboard.down('w')
+      const run=await page.evaluate(async()=>{
+        const f=sim.flight,start=f.p.clone(),frames=[]
+        let last=await new Promise(requestAnimationFrame)
+        const begin=last
+        while(last-begin<2400){
+          const now=await new Promise(requestAnimationFrame)
+          frames.push(now-last);last=now
+        }
+        frames.sort((a,b)=>a-b)
+        return {travel:f.p.distanceTo(start),world:f.world,count:frames.length,p50:frames[Math.floor(frames.length*.5)],p95:frames[Math.floor(frames.length*.95)]}
+      })
+      await page.keyboard.up('w')
+      console.log(run)
+      if(run.world!==5||!(run.travel>0))throw Error('Quasar flight failed')
     }
     await page.screenshot({path:'.tests/'+name+'.jpg',quality:94})
     if(failures.length)throw Error(failures[0])

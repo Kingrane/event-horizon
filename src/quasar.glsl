@@ -341,7 +341,7 @@ vec4 evalJet(vec3 p, float ay, float tAnim, float jetSign) {
   float shock=exp(-abs(rWarped-.72+.27*knot)*10.)*knot;
   float baseFade = smoothstep(1.2, 4.0, ay);
   float distFade = 1.0 - smoothstep(160.0, JET_MAX_Y, ay);
-  float basePower = 1.25 + 3.6 * exp(-ay * 0.085);
+  float basePower = 0.94 + 1.65 * exp(-ay * 0.085);
   float env = baseFade * distFade;
 
   vec3 cMist     = vec3(0.025, 0.080, 0.24);
@@ -351,7 +351,7 @@ vec4 evalJet(vec3 p, float ay, float tAnim, float jetSign) {
 
   vec3 col = cMist * outerMist * 1.55;
   col += mix(cSapphire, cCyan, fil) * sheath * (0.68 + fil * 2.55);
-  col += mix(cCyan, cCore, clamp(spine * 0.88 + knot * 0.55, 0.0, 1.0)) * (spine * 2.0 + knot * 1.65);
+  col += mix(cCyan, cCore, clamp(spine * 0.88 + knot * 0.55, 0.0, 1.0)) * (spine * 1.8 + knot * 1.35 * exp(-rn * rn * 3.0));
   col += vec3(1.12, 0.76, 0.38) * exp(-ay * 0.11) * (sheath * 0.55 + outerMist * 0.38);
 
   col+=mix(cSapphire,cCore,knot)*braid*1.52+cCyan*shock*1.9;
@@ -381,8 +381,8 @@ void marchJetCone(vec3 ro, vec3 rd, float jetSign, float tMaxClip, float tAnim, 
       if (s.a > 0.0005) {
         float opt = clamp(dt * 0.36, 0.06, 2.2);
         float a = 1.0 - exp(-s.a * opt);
-        acc += s.rgb * (trans * a * 1.18);
-        trans *= 1.0 - a * 0.44;
+        acc += s.rgb * (trans * a * 1.05);
+        trans *= 1.0 - a;
       }
     }
     t += dt;
@@ -524,7 +524,11 @@ void main() {
   int qTorF = uQuality > 4.5 ? 12 : uQuality > 3.2 ? 10 : 8;
 
   vec3 L = cross(ro, rd);
+  // An outward ray has its closest point at the camera. Its impact
+  // parameter on the infinite line would mirror the nucleus behind us.
+  float approach = dot(-ro, rd);
   float b = length(L);
+  float facing = smoothstep(0.0, 0.32 * length(ro), approach);
   float crit = 2.598076 * uRs;
   bool hitBH = false;
   float tBH = 1e6;
@@ -533,8 +537,8 @@ void main() {
   float lensedAlpha = 0.0;
   float photonRing = 0.0;
 
-  float lensBlend = 1.0 - smoothstep(10.0 * uRs, 19.0 * uRs, b);
-  if (b < 19.0 * uRs) {
+  float lensBlend = facing * (1.0 - smoothstep(10.0 * uRs, 19.0 * uRs, b));
+  if (lensBlend > 0.0) {
     vec3 p = ro, d = rd;
     float h2 = dot(L, L);
     float prevY = p.y, totalT = 0.0;
@@ -543,8 +547,8 @@ void main() {
     if (startR > 25.0 * uRs && coreSph.x > 0.0) {
       totalT = coreSph.x; p = ro + rd * totalT; prevY = p.y;
     }
-    int gSteps = uQuality > 4.5 ? 26 : 20;
-    for (int i = 0; i < 26; i++) {
+    int gSteps = uQuality > 4.5 ? 38 : 32;
+    for (int i = 0; i < 38; i++) {
       if (i >= gSteps) break;
       float r = length(p);
       if (r <= uRs * 1.02) { hitBH = true; tBH = totalT; break; }
@@ -576,13 +580,13 @@ void main() {
       }
       p = nextP; d = nextD; prevY = nextY; totalT += dt;
     }
-    skyRay = basis * normalize(d);
+    skyRay = normalize(mix(worldRay, basis * normalize(d), facing));
     float gap = abs(b - crit);
     float ringSharp = exp(-gap / (0.048 * uRs)) * 3.15 + exp(-gap / (0.20 * uRs)) * 0.58;
     float outerCorona = exp(-max(0.0, b - crit) / (2.8 * uRs)) * (hitBH ? 0.0 : 0.68);
     photonRing = (ringSharp * (hitBH ? 0.22 : 1.0) + outerCorona) * lensBlend;
-  } else {
-    float defl = -2.0 * uRs / max(b, 0.1);
+  } else if (facing > 0.0) {
+    float defl = -2.0 * uRs * facing / max(b, 0.1);
     vec3 perp = normalize(cross(L, rd));
     skyRay = basis * normalize(rd + perp * defl);
   }
@@ -602,7 +606,7 @@ void main() {
   float nearSign = ro.y >= 0.0 ? 1.0 : -1.0;
   float farSign = -nearSign;
 
-  float coreGlare = exp(-b * 0.028);
+  float coreGlare = facing * exp(-b * 0.028);
   vec3 bg = sampleSky(skyRay, mix(0.95, 0.16, coreGlare));
   float band = exp(-abs(rd.y) * 8.0);
   bg += vec3(0.012, 0.011, 0.016) * band * 0.30;
@@ -650,7 +654,7 @@ void main() {
   if (!hitBH) {
     float halo = exp(-max(0.0, b - crit) * 0.072) * 0.16 + exp(-b * 0.022) * 0.036;
     vec3 haloCol = mix(vec3(1.02, 0.60, 0.22), vec3(0.28, 0.62, 1.12), smoothstep(0.08, 0.56, abs(rd.y)));
-    col += haloCol * halo * (0.40 + 0.60 * trans);
+    col += haloCol * halo * facing * (0.40 + 0.60 * trans);
   }
 
   col += bg * trans;

@@ -9,7 +9,7 @@ export const QUASAR_RS = 1.0
 export const QUASAR_AXIS = new V(0.065, 1.0, -0.04).normalize()
 
 // Approach between the lifted dust banks, with a clear line to the core.
-export const quasarSpawn = new V(11, 24, 66)
+export const quasarSpawn = new V(8, 20, 37)
 // Return fold positioned cleanly off to the side so the hero arrival shot is unobstructed.
 export const quasarReturn = new V(-46, 56, 78)
 // Key exploration landmarks around the quasar.
