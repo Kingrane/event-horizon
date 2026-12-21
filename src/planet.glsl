@@ -171,8 +171,20 @@ void main(){
     float cloudSh=fbm((air+sunDir*.018)*5.4+1.9*fbm((air+sunDir*.018)*12.+time*.016));
     float eyeWall=exp(-abs(radius-.081)*28.);
     float cirrus=fbm(air*46.+cloudA*4.);
-    float coverage=smoothstep(.47,.78,cloudA+.16*(cirrus-.5)+.19*eyeWall)*.93*smoothstep(.022,.055,radius);
-    float shadowMask=1.-.55*smoothstep(.48,.74,cloudSh)*(1.-coverage*.5);
+    // Transition to the local weather pass as the camera crosses the atmosphere.
+    float airDistance=length(modelViewMatrix[3].xyz)/length(modelMatrix[0].xyz)-1.;
+    float orbital=smoothstep(.00030,.0010,airDistance);
+    float bands=fbm(air*135.+cirrus*2.9);
+    float close=1.-smoothstep(.035,.19,airDistance);
+    // Keep fine-scale weather off subpixel orbital targets.
+    if(close>.001){
+      float cells=fbm(air*421.+bands*2.);
+      bands+=close*(cells-.5)*1.55;
+      color*=1.+close*(cells-.5)*.48;
+    }
+    float coverage=smoothstep(.55,.88,cloudA+.26*(cirrus-.5)+.23*(bands-.5)+.19*eyeWall)
+                  *.83*smoothstep(.022,.055,radius)*orbital;
+    float shadowMask=1.-.55*orbital*smoothstep(.48,.74,cloudSh)*(1.-coverage*.5);
     // Subtle storm lightning inside dense convective cyclone cores.
     float bolt=pow(max(0.,sin(time*17.+p.x*41.)*cos(time*11.+p.z*29.)),24.)*smoothstep(.68,.84,cloudA)*(1.-smoothstep(-.2,.15,mu));
     color*=shadowMask;
@@ -183,7 +195,7 @@ void main(){
     float glint=pow(max(0.,dot(reflect(-sunDir,waveN),view)),110.);
     emission=vec3(1.,.82,.60)*2.4*glint*(1.-coverage)*(1.-land)*smoothstep(-.02,.28,mu);
     emission+=vec3(.62,.84,1.2)*bolt*1.6;
-    rim=vec3(.18,.46,.88)*pow(fres,2.8)*smoothstep(-.32,.48,mu);
+    rim=vec3(.075,.20,.43)*orbital*pow(fres,2.8)*smoothstep(-.32,.48,mu);
   }else if(kind==7.){
     float lat=dot(n,normalize(vec3(.36,.88,.29)));
     float shear=lat+.012*sin(35.*lat+f*7.)+.073*(f-.5);
