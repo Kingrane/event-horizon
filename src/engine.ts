@@ -194,7 +194,8 @@ export async function makeCockpit(patina:T.DataTexture, hullLight:{
             vec2 uv=ray.xy/(max(.001,-ray.z)*hullPlane);
             float coverage=1.-smoothstep(.58,1.,max(abs(uv.x),abs(uv.y)));
             vec3 reflected=min(textureLod(hullSky,.5+.5*uv,roughnessFactor*4.2).rgb,vec3(2.4));
-            outgoingLight+=reflected*mix(fresnel,vec3(1.),grazing)*coverage*hullGain*specMask*.62;
+            float matte=mix(.18,1.,smoothstep(.76,.28,roughnessFactor));
+            outgoingLight+=reflected*mix(fresnel,vec3(1.),grazing)*coverage*hullGain*specMask*matte*.42;
           }
           float dWrap=smoothstep(-.25,.92,dot(normal,hullDiskDir));
           float pWrap=smoothstep(-.15,.95,dot(normal,hullPlanetDir));

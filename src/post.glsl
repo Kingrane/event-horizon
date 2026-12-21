@@ -37,35 +37,27 @@ vec3 radialSample(vec2 p, vec3 base){
   return acc;
 }
 
-// Ultra-light optical diffraction + subtle anamorphic glint + delicate opposite-iris ghost
-// sampled solely from already-downsampled HDR bloom buffers (zero extra passes!).
+// Whisper-light tight optical diffraction on pinpoint HDR highlights (zero sliding ghost/streak).
 vec3 microDiffraction(vec2 p){
   if(uDiffract<.001) return vec3(0.);
-  vec2 ax=vec2(pixel.x*14.,0.), ay=vec2(0.,pixel.y*14.);
-  vec3 sx=max(vec3(0.),texture2D(b1,p+ax).rgb+texture2D(b1,p-ax).rgb-vec3(2.1));
-  vec3 sy=max(vec3(0.),texture2D(b1,p+ay).rgb+texture2D(b1,p-ay).rgb-vec3(2.1));
-  vec3 wideX=max(vec3(0.),texture2D(b2,p+vec2(pixel.x*36.,0.)).rgb+texture2D(b2,p-vec2(pixel.x*36.,0.)).rgb-vec3(1.85));
-  vec3 streak=min(sx+sy,vec3(1.4))*.016+min(wideX,vec3(1.1))*vec3(.88,.96,1.12)*.012;
-  // Whisper-soft reflected optical ghost from the opposite quadrant (never washes blacks).
-  vec2 gUv=vec2(1.)-p;
-  vec3 gRaw=max(vec3(0.),texture2D(b3,mix(gUv,vec2(.5),.28)).rgb-vec3(.65));
-  float gMask=smoothstep(.04,.55,length(p-.5));
-  vec3 ghost=min(gRaw,vec3(1.0))*vec3(.78,.94,1.18)*(.018*gMask);
-  return (streak+ghost)*uDiffract;
+  vec2 ax=vec2(pixel.x*10.,0.), ay=vec2(0.,pixel.y*10.);
+  vec3 sx=max(vec3(0.),texture2D(b1,p+ax).rgb+texture2D(b1,p-ax).rgb-vec3(2.35));
+  vec3 sy=max(vec3(0.),texture2D(b1,p+ay).rgb+texture2D(b1,p-ay).rgb-vec3(2.35));
+  return min(sx+sy,vec3(1.1))*uDiffract*.008;
 }
 
-// Micro-chromatic aberration strictly at the outer frame edges (center ~68% stays 0px sharp).
+// Ultra-delicate edge chromatic hint (center ~74% completely untouched).
 vec3 edgeChroma(vec2 p, vec3 base){
   vec2 off=p-.5;
   float r2=dot(off,off);
-  float mask=smoothstep(.11,.38,r2);
-  float amt=(uChroma+uMotion*.22)*mask;
+  float mask=smoothstep(.15,.42,r2);
+  float amt=(uChroma*.65+uMotion*.10)*mask;
   if(amt<.0004) return base;
-  vec2 shift=off*pixel*(amt*2.1);
+  vec2 shift=off*pixel*(amt*1.65);
   if(dot(shift,shift)<1e-10) return base;
   float r=src(p+shift).r;
   float b=src(p-shift).b;
-  return vec3(mix(base.r,r,.58),base.g,mix(base.b,b,.58));
+  return vec3(mix(base.r,r,.45),base.g,mix(base.b,b,.45));
 }
 
 // ACES Filmic curve with gentle hue-preserving highlight rolloff (retains plasma filament detail!).
