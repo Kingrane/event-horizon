@@ -10,7 +10,7 @@ let code=load(script[1])
 const worker=code.match(/new URL\("\/(assets\/sky.worker-[^"]+\.js)",import\.meta\.url\)/)
 if(!worker)throw new Error('Missing sky worker')
 code=code.replace(worker[0]+',{type:"module"}',()=> 'URL.createObjectURL(new Blob(['+JSON.stringify(load(worker[1]))+'],{type:"text/javascript"}))')
-for(const file of ['kepler.glb','kepler-far.glb']){
+for(const file of ['kepler.glb','kepler-far.glb','kepler-cockpit.glb']){
   if(!code.includes(file))throw new Error('Missing '+file)
   code=code.replaceAll(file,uri(file,'model/gltf-binary'))
 }

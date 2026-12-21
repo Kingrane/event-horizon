@@ -13,7 +13,7 @@ import { METRES_PER_UNIT,MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTim
 export const normal = new V(-.117,1,.042).normalize()
 export const mu = GRAVITY
 export const start = 9.5*MASS
-export const modes = ['Chase','Orbital','Flyby','Scale','Free']
+export const modes = ['Chase','Orbital','Flyby','Scale','Free','Cockpit']
 export const forward = new V(0,0,-1), up = new V(0,1,0), right = new V(1,0,0)
 const clamp = M.clamp
 const well={p:new V(),radius:2.4*MASS}

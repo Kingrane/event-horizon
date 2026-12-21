@@ -154,3 +154,70 @@ export async function makeShip() {
     lamp.intensity=.52+power*2+boost*3
   }}
 }
+
+export async function makeCockpit(patina:T.DataTexture, hullLight:{
+  hullSky:{value:T.Texture|null},hullPlane:{value:T.Vector2},hullGain:{value:number},
+  hullDiskDir:{value:T.Vector3},hullDiskCol:{value:T.Color},
+  hullPlanetDir:{value:T.Vector3},hullPlanetCol:{value:T.Color}
+}) {
+  const loader=new GLTFLoader()
+  const {scene}=await loader.loadAsync('kepler-cockpit.glb')
+  const cockpit=new T.Group()
+  cockpit.visible=false
+  const groups=new Map<T.Material,T.BufferGeometry[]>()
+  scene.updateMatrixWorld(true)
+  scene.traverse(node=>{
+    if(!(node instanceof T.Mesh))return
+    const g=node.geometry.clone().applyMatrix4(node.matrixWorld)
+    if(!g.attributes.normal)g.computeVertexNormals()
+    const list=groups.get(node.material)??[]
+    list.push(g)
+    groups.set(node.material,list)
+  })
+  for(const [material,parts] of groups){
+    const combined=mergeGeometries(parts)
+    if(!combined){parts.forEach(g=>g.dispose());continue}
+    const mat=(material as T.MeshStandardMaterial).clone()
+    const isLit=['Marker','AmberPip','WarnPip'].includes(mat.name)
+    if(!isLit){
+      mat.onBeforeCompile=shader=>{
+        shader.uniforms.patina={value:patina}
+        Object.assign(shader.uniforms,hullLight)
+        shader.fragmentShader='uniform sampler2D hullSky;uniform vec2 hullPlane;uniform float hullGain;uniform vec3 hullDiskDir,hullDiskCol,hullPlanetDir,hullPlanetCol;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          vec3 eyeDir=normalize(vViewPosition);
+          float ndotv=clamp(dot(eyeDir,normal),0.,1.);
+          float grazing=pow(1.-ndotv,4.2);
+          vec3 fresnel=mix(vec3(.055),diffuseColor.rgb,metalnessFactor);
+          float specMask=1.-.68*roughnessFactor;
+          if(hullGain>0.0){
+            vec3 ray=reflect(-eyeDir,normal);
+            vec2 uv=ray.xy/(max(.001,-ray.z)*hullPlane);
+            float coverage=1.-smoothstep(.58,1.,max(abs(uv.x),abs(uv.y)));
+            vec3 reflected=min(textureLod(hullSky,.5+.5*uv,roughnessFactor*4.2).rgb,vec3(2.4));
+            outgoingLight+=reflected*mix(fresnel,vec3(1.),grazing)*coverage*hullGain*specMask*.62;
+          }
+          float dWrap=smoothstep(-.25,.92,dot(normal,hullDiskDir));
+          float pWrap=smoothstep(-.15,.95,dot(normal,hullPlanetDir));
+          float coat=mix(.20,1.0,grazing)*specMask;
+          outgoingLight+=hullDiskCol*(diffuseColor.rgb*dWrap*.36+mix(fresnel,vec3(1.),grazing)*pow(max(0.,dot(normal,hullDiskDir)),1.8)*coat*.85);
+          outgoingLight+=hullPlanetCol*(diffuseColor.rgb*pWrap*.48+mix(fresnel,vec3(1.),grazing)*pow(max(0.,dot(normal,hullPlanetDir)),1.6)*coat*.95);
+          #include <opaque_fragment>
+        `)
+        shader.vertexShader='varying vec3 localPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPos=position;')
+        shader.fragmentShader='varying vec3 localPos; uniform sampler2D patina;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          float wear=texture2D(patina,(localPos.xz+localPos.y*.5)*.92).r;
+          roughnessFactor+=.12*(wear-.62);
+          diffuseColor.rgb*=.86+.20*wear;
+        `)
+      }
+    }
+    const mesh=new T.Mesh(combined,mat)
+    mesh.frustumCulled=false
+    mesh.castShadow=false
+    mesh.receiveShadow=false
+    cockpit.add(mesh)
+    parts.forEach(g=>g.dispose())
+  }
+  return cockpit
+}

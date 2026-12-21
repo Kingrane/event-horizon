@@ -16,10 +16,10 @@ const wait=ms=>page.waitForTimeout(ms)
 const shot=key=>page.screenshot({path:'.tests/'+key+'.jpg',quality:94})
 const log=async key=>console.log(key,await page.evaluate(()=>[sim.flight.p.toArray(),sim.flight.v.length(),sim.flight.transit,sim.view.rig.mode,sim.view.scale]))
 await page.evaluate(()=>{window.framesSeen=0;const cb=()=>{framesSeen++;requestAnimationFrame(cb)};requestAnimationFrame(cb)})
-for(let i=1;i<=5;i++){
+for(let i=1;i<=6;i++){
  await press('c')
  await wait(180)
- assert.equal(await page.evaluate(()=>sim.view.rig.mode),i%5)
+ assert.equal(await page.evaluate(()=>sim.view.rig.mode),i%6)
 }
 await page.mouse.move(700,360)
 await page.mouse.wheel(0,-110)

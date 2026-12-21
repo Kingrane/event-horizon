@@ -7,7 +7,8 @@ import beyond from './beyond.glsl?raw'
 import { Diagnostics } from './diagnostics.ts'
 import { StarField,makeWorld } from './world.ts'
 import { Lens } from './lens.ts'
-import { makeShip } from './engine.ts'
+import { makeShip, makeCockpit } from './engine.ts'
+import { CosmicDust } from './dust.ts'
 import { geodesicScale } from './projection.ts'
 import { PlanetLight } from './incident-light.ts'
 import { illumination } from './eclipse.ts'
@@ -79,7 +80,10 @@ export class Rig {
         .multiply(new Q().setFromAxisAngle(right,-dy*.003))
     }else if(this.drag||this.mode===1){
       this.azimuth-=dx*.005
-      this.altitude=M.clamp(this.altitude+dy*.005,-1.62,1.22)
+      const lim=this.mode===5?.68:1.22
+      const low=this.mode===5?-.68:-1.62
+      this.altitude=M.clamp(this.altitude+dy*.005,low,lim)
+      if(this.mode===5)this.azimuth=M.clamp(this.azimuth,-1.12,1.12)
     }else f.steer(dx,dy)
   }
   update(f:Flight,dt:number,keys:Set<string>) {
@@ -102,6 +106,14 @@ export class Rig {
       this.free.addScaledVector(dir,dt*(k('ShiftLeft')?120:22))
       this.freeRot.multiply(new Q().setFromAxisAngle(forward,dt*(k('KeyE')-k('KeyQ'))))
       cam.position.copy(this.free);cam.quaternion.copy(this.freeRot)
+      return
+    }
+    if(this.mode===5&&!t){
+      cam.position.set(0,1.38,-2.55).applyQuaternion(rot)
+      cam.quaternion.copy(rot)
+      cam.rotateY(this.azimuth)
+      cam.rotateX(-this.altitude)
+      cam.rotateZ(f.bank*.20*move)
       return
     }
     if(this.mode===2) offset.set(11,5,38*Math.sin(this.clock*.34-1.6))
@@ -170,13 +182,15 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   ]
   let bhView=1
   const [{ship,animate,patina,hullLight},{grain,environment,tilt,worker,dispose:stopWorld}]=await Promise.all([makeShip(),makeWorld()])
+  const cockpit=await makeCockpit(patina,hullLight)
+  const dust=new CosmicDust()
   scene.environment=environment
   scene.environmentRotation.copy(tilt)
   scene.environmentIntensity=.38
   const terrain=makeSaltBasin(grain,worker),basin=terrain.group
   const site={id:'rime',ceiling:4800,ready:true,ground:terrain.ground,begin:terrain.begin,orient:terrain.orient,
     get tiles(){return terrain.count}}
-  scene.add(ship,basin)
+  scene.add(ship,cockpit,dust.mesh,basin)
   const sun=new T.DirectionalLight(0xffd5a5,4.2)
   sun.castShadow=true
   Object.assign(sun.shadow.camera,{left:-7,right:7,bottom:-7,top:7,near:.1,far:65})
@@ -288,7 +302,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       gl_FragColor=vec4(.5*exposure,0.,0.,1.);
     }`,{frameLight:bloom[5].texture,previous:null,elapsed:0,resetMeter:1})
   const finalMat=pass(post,{metered:null,uUltra:0,uHalation:0,hdr:main.texture,pixel:new T.Vector2(),
-    uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,uMotion:0,uDiffract:.45,
+    uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,uMotion:0,uDiffract:.45,uChroma:.34,
     ...Object.fromEntries(bloom.map((v,i)=>['b'+i,v.texture]))})
   function applyView(){
     const s=VIEWS[bhView]!,u=skyMat.uniforms,p=finalMat.uniforms
@@ -329,6 +343,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   let elapsed=0,frames=0
   const worldEye=new V(), playbackCamera=cam.clone(), pastSystem=new Orrery()
   const invCamQ=new Q(), hullDiskVec=new V(), hullPlaneVec=new V()
+  const cockpitOff=new V(), cockpitQ=new Q(), cockpitE=new T.Euler(0,0,0,'YXZ')
+  let swayX=0, swayY=0, swayZ=0, swayP=0, swayR=0
   let previousRecording:Flight['tape']|undefined, previousSlice=-10
   // Reconstruct an optical frame at the selected instant. The actual
   // ray, orbital positions, orientation and plasma time follow the tape.
@@ -402,7 +418,24 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     sun.intensity=2.36+9/Math.max(2.4,unit)+descent*3
     rim.position.copy(dir).addScaledVector(disk,-.82).addScaledVector(right,.6).multiplyScalar(22)
     rim.intensity=1.45+descent*3
-    ship.visible=cam.position.length()<3500
+    const inCockpit=rig.mode===5&&!t
+    cockpit.visible=inCockpit
+    ship.visible=!inCockpit&&cam.position.length()<3500
+    if(inCockpit){
+      const m=rig.reduced?.14:1
+      swayX=M.damp(swayX,M.clamp(-f.yaw*.012,-.018,.018)*m,7,dt)
+      swayY=M.damp(swayY,M.clamp(-f.pitch*.012,-.016,.016)*m,7,dt)
+      swayZ=M.damp(swayZ,M.clamp(f.boost*.028+f.engine*.008,0,.036)*m,5,dt)
+      swayP=M.damp(swayP,M.clamp(-f.pitch*.028-f.boost*.012,-.04,.04)*m,6,dt)
+      swayR=M.damp(swayR,M.clamp(-f.bank*.045,-.055,.055)*m,7,dt)
+      // Anchor cockpit to the ship hull orientation (rig.follow) so right-drag
+      // genuinely turns the pilot's head inside the fixed canopy!
+      cockpitOff.set(swayX,swayY,swayZ).applyQuaternion(rig.follow)
+      cockpit.position.copy(cam.position).add(cockpitOff)
+      cockpitE.set(swayP,0,swayR+f.bank*.20*m,'YXZ')
+      cockpitQ.setFromEuler(cockpitE)
+      cockpit.quaternion.copy(rig.follow).multiply(cockpitQ)
+    }
     scene.environmentIntensity=(.24+Math.min(.8,5/unit))*VIEWS[bhView]!.reflect
     scene.environmentRotation.y=time*.056
     scene.environmentRotation.z=tilt.z-phase*.63
@@ -729,8 +762,9 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
         surface.lightDir.value.copy(sun.position).normalize().applyMatrix3(surface.toLocal.value)
       }
     }
+    dust.update(cam,f.v,dt,phase,f.boost,dark,cockpit.visible,rig.reduced,f.onGround)
     hullLight.hullGain.value=0
-    if(ultra&&ship.visible&&phase===0&&!t&&!basin.visible){
+    if(ultra&&(ship.visible||cockpit.visible)&&phase===0&&!t&&!basin.visible){
       blurMat.uniforms.source.value=main.texture
       blurMat.uniforms.stepSize.value.set(.38/probe.width,.38/probe.height)
       draw(probe,blurMat)
@@ -748,7 +782,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
     finalMat.uniforms.uHalation.value=phase===0&&!t?(1-M.smoothstep(unit,14,26))*M.smoothstep(unit,1.04,1.85):0
     finalMat.uniforms.uMotion.value=rig.reduced?0:M.clamp(f.boost*.85,0,1)
-    finalMat.uniforms.uDiffract.value=phase===5?.65:phase===6?.55:phase===0?.38:.28
+    finalMat.uniforms.uDiffract.value=phase===5?.68:phase===6?.58:phase===0?.44:.32
+    finalMat.uniforms.uChroma.value=(phase===5?.42:phase===6?.38:phase===0?.26:.20)*(rig.reduced?.35:1)
     if(phase===5){
       finalMat.uniforms.uExposure.value=.96
       finalMat.uniforms.uBloom.value=.62
@@ -808,7 +843,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
     })
     for(const res of resources)res.dispose()
-    for(const res of [quad.geometry,main,probe,meter,history,nextExposure,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,
+    for(const res of [quad.geometry,main,probe,meter,history,nextExposure,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,dust,
       background,skyMat,fractalMat,quasarMat,quasarTex,quasarVol,supernovaMat,tesseractMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {site,rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1,1][n])},get scale(){return scale}}

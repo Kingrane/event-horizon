@@ -16,7 +16,7 @@ const canvas=el<HTMLCanvasElement>('flight'), panel=el<HTMLDialogElement>('panel
 const catalog=el<HTMLDialogElement>('catalog')
 const loading=el('loading')
 const keys=new Set<string>(), empty=new Set<string>()
-const cameraNamesRu=['Погоня','Орбитальная','Пролёт','Масштаб','Свободная']
+const cameraNamesRu=['Погоня','Орбитальная','Пролёт','Масштаб','Свободная','Кокпит']
 const touchDevice=matchMedia('(pointer: coarse)').matches||matchMedia('(hover: none)').matches
 if(touchDevice)document.body.classList.add('touch')
 let flight=new Flight()
@@ -368,7 +368,7 @@ async function start(){
     if(flight.transit||panel.open||guidePanel.open||catalog.open)return
     e.preventDefault()
     const delta=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?200:1)
-    if(rig.drag||e.buttons===2||rig.mode===1||rig.mode===4||(flight.world&&flight.world!==7)||(flight.landing&&!flight.onGround)){
+    if(rig.mode!==5&&(rig.drag||e.buttons===2||rig.mode===1||rig.mode===4||(flight.world&&flight.world!==7)||(flight.landing&&!flight.onGround))){
       rig.zoom=M.clamp(rig.zoom*Math.exp(delta*.0009),.43,3.8)
       return
     }
@@ -422,13 +422,14 @@ async function start(){
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')
-    aim.style.display=rig.mode||rig.drag?'none':'block'
+    const chaseOrCockpit=rig.mode===0||rig.mode===5
+    aim.style.display=!chaseOrCockpit||rig.drag?'none':'block'
     const travel=pilot&&landing?(localSpeed>1?pilot.velocity.clone().normalize().applyQuaternion(landing.attitude):dir)
       :f.v.length()>.05?f.v.clone().normalize():dir
     const relative=travel.clone().applyQuaternion(rig.camera.quaternion.clone().invert())
     const target=el('target')
     const pt=new Vector3().copy(relative).applyMatrix4(rig.camera.projectionMatrix)
-    target.style.display=!rig.mode&&relative.z<0&&Math.abs(pt.x)<.94&&Math.abs(pt.y)<.9&&travel.distanceTo(dir)>.045?'block':'none'
+    target.style.display=chaseOrCockpit&&relative.z<0&&Math.abs(pt.x)<.94&&Math.abs(pt.y)<.9&&travel.distanceTo(dir)>.045?'block':'none'
     target.style.left=(pt.x+1)*50+'%';target.style.top=(1-pt.y)*50+'%'
     target.style.transform='translate(-50%,-50%) rotate(45deg)'
     const invView=rig.camera.quaternion.clone().invert()
@@ -466,10 +467,10 @@ async function start(){
     const offscreen=inward.z>=0||Math.max(Math.abs(projected.x),Math.abs(projected.y))>1.08
     const bearing=el('bearing')
     const lock=el('lock')
-    lock.style.display=body&&!offscreen&&!rig.mode&&!rig.drag?'block':'none'
+    lock.style.display=body&&!offscreen&&chaseOrCockpit&&!rig.drag?'block':'none'
     lock.style.left=50*(1+projected.x)+'%'
     lock.style.top=50*(1-projected.y)+'%'
-    bearing.style.display=offscreen&&!rig.mode&&!rig.drag&&(body||f.world!==1)?'block':'none'
+    bearing.style.display=offscreen&&chaseOrCockpit&&!rig.drag&&(body||f.world!==1)?'block':'none'
     bearing.querySelector('kbd')!.textContent=body?'J':'T'
     if(offscreen) {
       const angle=Math.atan2(-inward.y,inward.x||1e-8)
