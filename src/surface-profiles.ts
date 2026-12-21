@@ -1,7 +1,7 @@
 import { makeElevation, noiseField, type Elevation } from './rime-height.ts'
 
 // Index is shared by the worker, the collision sampler and the terrain shader.
-const surfaces=['rime','ember','sable','nereid','giant','ochre','cirrus']
+const surfaces=['rime','ember','sable','nereid','giant','ochre','cirrus','ice','prism','lyraMoon1','lyraMoon2','lyraMoon3','nereidMoon']
 export const SURFACE_IDS=new Set(surfaces)
 export function surfaceKindForId(id:string|undefined){
   return Math.max(0,surfaces.indexOf(id??''))
@@ -93,6 +93,50 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
       const front=1-Math.abs(Math.sin(jet*2.5+x*.34))
       const bank=front*front*(.5+tops)*122+tops*62
       return Math.fround(bank*smooth((Math.hypot(east,south)-65)/650))
+    }
+  }
+
+  if (kind === 7) {
+    // Nix (Vesper ice moon): crisp glacial ice sheets and deep cyan pulsar crevasses.
+    return (east: number, south: number) => {
+      const d = Math.hypot(east, south)
+      const x = east * 0.0022, y = south * 0.0022
+      const sheet = fbm(x, y, 521, 5)
+      const crack = Math.abs(fbm(x * 1.4 + sheet * 0.5, y * 1.4 + sheet * 0.5, 577, 4) - 0.5)
+      const ridge = 1 - Math.abs(2 * fbm(x * 0.9, y * 0.9, 601, 4) - 1)
+      const h = (ridge * 145 + sheet * 55 - Math.exp(-crack * 28) * 32) * smooth((d - 60) / 720)
+      return Math.fround(Math.max(-18, h))
+    }
+  }
+
+  if (kind === 8) {
+    // Opal (Vesper prismatic world): terraced obsidian plateaus & mineral crystal ledges.
+    return (east: number, south: number) => {
+      const d = Math.hypot(east, south)
+      const x = east * 0.0019, y = south * 0.0019
+      const raw = fbm(x, y, 643, 5) * 4.2
+      const terrace = Math.floor(raw) + smooth((raw % 1) / 0.24)
+      const facet = 1 - Math.abs(2 * fbm(x * 2.2, y * 2.2, 683, 4) - 1)
+      const h = (terrace * 42 + facet * 52) * smooth((d - 65) / 740)
+      return Math.fround(Math.max(0, h))
+    }
+  }
+
+  if (kind >= 9 && kind <= 12) {
+    // Lyra moons (Vesta/Thallo/Eira) and Nereid moon (Selen): distinct cratered rocky/icy relief.
+    const seed = kind * 73 + 19
+    const amp = kind === 10 ? 155 : kind === 11 ? 185 : 140
+    return (east: number, south: number) => {
+      const d = Math.hypot(east, south)
+      const x = east * 0.0020, y = south * 0.0020
+      const base = fbm(x, y, seed, 5)
+      const ridge = 1 - Math.abs(2 * fbm(x * 0.95, y * 0.95, seed + 29, 4) - 1)
+      const cx = east * 0.0014, cy = south * 0.0014
+      const fx = cx - Math.floor(cx) - 0.5, fy = cy - Math.floor(cy) - 0.5
+      const cr = Math.hypot(fx, fy)
+      const bowl = -smooth((0.35 - cr) / 0.22) * 32 + Math.exp(-Math.pow((cr - 0.33) / 0.06, 2)) * 26
+      const h = (ridge * ridge * amp + (base - 0.45) * 80 + bowl) * smooth((d - 55) / 680)
+      return Math.fround(h)
     }
   }
 

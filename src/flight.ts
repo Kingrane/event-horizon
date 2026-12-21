@@ -74,8 +74,10 @@ export class Flight {
   private datums=new Map<string,Quaternion>()
   site?:LandingSite
   get surface(){return this.landing?.progress===1&&!this.landing.rising?this.landing.pilot:null}
+  private surfaceScale(w=this.world){return w===0?METRES_PER_UNIT:10/.00018}
+  private bodyList(w=this.world){return w===0?this.system.bodies:sites[w]}
   landing: null | {
-    bodyIndex:number, floor:number, pilot:SurfaceFlight|null,
+    world:number, bodyIndex:number, floor:number, pilot:SurfaceFlight|null,
     progress:number, rising:boolean, altitude:number, origin:V, bend:V, angle:number,
     launch?:Quaternion, start:Quaternion, attitude:Quaternion, datum:Quaternion, frame:Quaternion
   }=null
@@ -100,17 +102,24 @@ export class Flight {
       if(l.rising)this.reentryLock=8
       return true
     }
-    if(this.world||this.transit||this.site?.ready===false||!this.target||!SURFACE_IDS.has(this.target.id))return false
+    if((this.world!==0&&this.world!==2)||this.transit||this.site?.ready===false||!this.target||!SURFACE_IDS.has(this.target.id))return false
     const origin=this.p.clone().sub(this.target.p)
     const altitude=origin.length()-this.target.radius
     if(altitude>this.target.stop*1.5-this.target.radius||altitude<=0)return false
     origin.normalize()
-    // Orient relative to the active light source (Eos for outer system, black hole for inner).
-    // Lift inner landing sites closer to the sub-hole point so the black hole sits cleanly above the horizon.
-    const arrival=new Orrery()
-    arrival.at(this.clock+6)
-    const bodyPos=arrival.bodies[this.selected].p
-    const light=this.selected===1||this.selected===2||this.selected===4?bodyPos.clone().negate().normalize():arrival.bodies[5].p.clone().sub(bodyPos).normalize()
+    // Orient relative to the active light source (Eos for outer system, pulsar for Vesper, black hole for inner).
+    const mpu=this.surfaceScale()
+    let light:V
+    if(this.world===2){
+      light=this.target.p.clone().negate().normalize()
+    }else{
+      const arrival=new Orrery()
+      arrival.at(this.clock+6)
+      const bodyPos=arrival.bodies[this.selected].p
+      light=this.selected===1||this.selected===2||this.selected===4||(this.selected>=11&&this.selected<=13)
+        ?bodyPos.clone().negate().normalize()
+        :arrival.bodies[5].p.clone().sub(bodyPos).normalize()
+    }
     const bend=origin.clone().cross(light)
     if(bend.lengthSq()<1e-8)bend.copy(origin).cross(Math.abs(origin.y)<.9?up:right)
     bend.normalize()
@@ -120,23 +129,21 @@ export class Flight {
     this.stabilised=true
     this.escort=-1
     const id=this.target.id
-    // Keep the original scenic approach on first visit. Later descents land
-    // directly below the ship, in the same fixed planetary coordinate system.
     const angle=guided&&!this.datums.has(id)?origin.angleTo(light)-elev:0
     const downrange=origin.clone().applyAxisAngle(bend,angle)
     const basis=new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(new V(),bend.clone().cross(downrange),downrange))
     const datum=this.datums.get(id)??basis.clone()
     this.datums.set(id,datum)
     const frame=datum.clone().invert().multiply(basis)
-    this.site?.begin?.(id,this.target.radius*METRES_PER_UNIT,datum)
+    this.site?.begin?.(id,this.target.radius*mpu,datum)
     this.site?.orient?.(frame)
     const floor=this.site?hullFloor(this.site.ground,this.site.ground(0,0)):padHeight(id)
-    this.landing={bodyIndex:this.selected,floor,pilot:null,origin,altitude,bend,angle,progress:0,rising:false,
+    this.landing={world:this.world,bodyIndex:this.selected,floor,pilot:null,origin,altitude,bend,angle,progress:0,rising:false,
       start:this.rot.clone(),attitude:new Quaternion(),datum,frame}
     return true
   }
   private descend(dt:number,keys:Set<string>){
-    const l=this.landing!,body=this.system.bodies[l.bodyIndex]
+    const l=this.landing!,body=this.bodyList(l.world)[l.bodyIndex],mpu=this.surfaceScale(l.world)
     if(this.site&&l.progress===1&&!l.rising){
       if(!l.pilot&&['KeyW','KeyS','KeyA','KeyD','Space','KeyB'].some(k=>keys.has(k))){
         l.pilot=new SurfaceFlight()
@@ -145,10 +152,10 @@ export class Flight {
       }
       if(l.pilot){
         const pilot=l.pilot,turn=1-Math.exp(-dt*12)
-        pilot.step(this.site,dt,keys,this.yaw*turn,this.pitch*turn,this.surfaceMultiplier,body.radius*METRES_PER_UNIT)
+        pilot.step(this.site,dt,keys,this.yaw*turn,this.pitch*turn,this.surfaceMultiplier,body.radius*mpu)
         l.attitude.copy(l.datum).multiply(pilot.frame)
         this.yaw*=1-turn;this.pitch*=1-turn
-        const next=up.clone().applyQuaternion(l.attitude).multiplyScalar(body.radius+pilot.position.y/METRES_PER_UNIT).add(body.p)
+        const next=up.clone().applyQuaternion(l.attitude).multiplyScalar(body.radius+pilot.position.y/mpu).add(body.p)
         this.v.subVectors(next,this.p).divideScalar(dt)
         this.p.copy(next)
         this.rot.copy(l.attitude).multiply(pilot.orientation)
@@ -162,7 +169,7 @@ export class Flight {
     const t=l.progress
     const normal=l.origin.clone().applyAxisAngle(l.bend,l.angle*M.smootherstep(t,0,.49))
     const localHeight=l.pilot?.position.y??belly+l.floor
-    const height=M.lerp(l.altitude,localHeight/METRES_PER_UNIT,(1-Math.exp(-16*M.smootherstep(t,0,1)))/(1-Math.exp(-16)))
+    const height=M.lerp(l.altitude,localHeight/mpu,(1-Math.exp(-16*M.smootherstep(t,0,1)))/(1-Math.exp(-16)))
     const next=body.p.clone().addScaledVector(normal,body.radius+height)
     this.v.subVectors(next,this.p).divideScalar(dt)
     this.p.copy(next)
@@ -181,7 +188,7 @@ export class Flight {
       this.landing=null
       this.escort=l.bodyIndex
       this.reentryLock=8
-      this.v.copy(body.velocity)
+      this.v.copy(l.world===0?this.system.bodies[l.bodyIndex].velocity:new V())
     }
   }
   discoveries=new Set<string>()
@@ -389,13 +396,15 @@ export class Flight {
     if(this.world===7)resolveTesseractCollision(this.p,this.v)
     else resolveContacts(this.p,this.v,this.world,this.clock,this.system)
     // Seamless atmospheric entry when diving closely toward a landable body (keeps L as manual toggle too).
-    if(!this.world&&!this.transit&&!this.landing&&!this.auto&&this.reentryLock<=0&&this.site?.ready!==false){
-      for(let i=0;i<this.system.bodies.length;i++){
-        const b=this.system.bodies[i]
+    if((this.world===0||this.world===2)&&!this.transit&&!this.landing&&!this.auto&&this.reentryLock<=0&&this.site?.ready!==false){
+      const list=this.bodyList()
+      for(let i=0;i<list.length;i++){
+        const b=list[i]
         if(!SURFACE_IDS.has(b.id)||this.escort===i)continue
         const rel=this.p.clone().sub(b.p)
         const alt=rel.length()-b.radius
-        if(alt>0&&alt<b.radius*.38&&this.v.clone().sub(b.velocity).dot(rel)<0){
+        const relV=this.world===0?this.v.clone().sub(this.system.bodies[i].velocity):this.v
+        if(alt>0&&alt<b.radius*.38&&relV.dot(rel)<0){
           this.selected=i
           this.toggleLanding()
           break

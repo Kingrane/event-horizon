@@ -6,7 +6,7 @@ import {makeDisruption} from './disruption.ts'
 import { bendGeometry } from './projection.ts'
 import type { Lens } from './lens.ts'
 import { Debris } from './debris.ts'
-import { sites, giant, station, ember, ice, vesperReturn, returnGate, relicShard, moonPosition, moons,type Orrery } from './system.ts'
+import { sites, giant, station, ember, ice, prism, vesperReturn, returnGate, relicShard, moonPosition, moons,type Orrery } from './system.ts'
 import { fractalReturn, fractalCore, fractalEcho, FRACTAL_SHIP_SCALE } from './fractal.ts'
 import { quasarReturn } from './quasar.ts'
 import { supernovaReturn } from './supernova.ts'
@@ -186,6 +186,7 @@ export class Objects {
   private stream:T.LineSegments
   private eos:T.Mesh<T.SphereGeometry,T.ShaderMaterial>[]
   private sable:T.Mesh<T.SphereGeometry,T.ShaderMaterial>
+  private nereidMoon!:T.Mesh<T.SphereGeometry,T.ShaderMaterial>
   private moonDiscs=moons.map(()=>new T.Vector4())
   private satellites:T.Mesh[]=[]
   readonly relay=outpost()
@@ -250,6 +251,7 @@ export class Objects {
     this.stream=stream
     this.planets=[gas,cracked]
     this.sable=surface(sites[0][4].p,sites[0][4].radius,4)
+    this.nereidMoon=surface(sites[0][14].p,sites[0][14].radius,12)
     this.eos=[5,6,7,9,10].map(i=>surface(sites[0][i].p,sites[0][i].radius,i))
     const ochreAir=makeAtmosphere(1.026,0xffdca4,0xe37236,.84,grain,this.now)
     this.eos[4].add(ochreAir)
@@ -331,8 +333,12 @@ export class Objects {
     this.vulcanSlabs=makeVulcanFragments(ember,sites[0][2].radius)
     // 05.2 Long-period comet drifting cleanly in outer space (far from BH hero view).
     this.cometGroup=makeComet(sites[0][8].p,grain,this.now)
-    this.primary.add(gas,this.sable,cracked,stream,this.relay,...this.satellites,this.ringDebris.group,this.vulcanSlabs,this.cometGroup)
-    this.beyond.add(surface(ice,2.23,3),this.refuge)
+    this.primary.add(gas,this.sable,this.nereidMoon,cracked,stream,this.relay,...this.satellites,this.ringDebris.group,this.vulcanSlabs,this.cometGroup)
+    const opalMesh=surface(prism,sites[2][4].radius,11)
+    const opalAtmo=makeAtmosphere(1.045,0x3de8d2,0xdca64e,.72,grain,this.now)
+    opalAtmo.material.uniforms.sunDir=opalMesh.material.uniforms.sunDir
+    opalMesh.add(opalAtmo)
+    this.beyond.add(surface(ice,2.23,3),opalMesh,this.refuge)
     // White Hole landmarks: miniature real 3D Schwarzschild geodesic black hole
     // sharing the primary black hole's champagne/bronze palette and double-arch optics.
     const foldMat=new T.ShaderMaterial({
@@ -578,6 +584,8 @@ export class Objects {
       })
       this.sable.position.copy(system.bodies[4].p)
       this.sable.material.uniforms.sunDir.value.copy(this.sable.position).negate().normalize()
+      this.nereidMoon.position.copy(system.bodies[14].p)
+      this.nereidMoon.material.uniforms.sunDir.value.copy(system.bodies[5].p).sub(this.nereidMoon.position).normalize()
       this.relay.position.copy(system.bodies[0].p)
       this.planets.forEach((m,i)=>{
         m.position.copy(system.bodies[i+1].p)

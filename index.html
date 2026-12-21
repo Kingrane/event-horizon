@@ -18,7 +18,7 @@
         <button id="lang" title="Сменить язык" data-title-ru="Сменить язык" data-title-en="Switch language" aria-label="Сменить язык" data-aria-ru="Сменить язык" data-aria-en="Switch language">RU</button>
         <button id="sound" title="Звук (M)" data-title-ru="Звук (M)" data-title-en="Sound (M)" aria-label="Включить звук" data-aria-ru="Включить звук" data-aria-en="Enable sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="m16 10 5 5m0-5-5 5"/></svg></button>
         <button id="fullscreen" title="На весь экран (F)" data-title-ru="На весь экран (F)" data-title-en="Fullscreen (F)" aria-label="На весь экран" data-aria-ru="На весь экран" data-aria-en="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
-        <button id="controls" title="Управление и настройки (P)" data-title-ru="Управление и настройки (P)" data-title-en="Controls and settings (P)"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m2 0h1m2 0h1m2 0h1m2 0h1M5 12h1m2 0h1m2 0h1m2 0h1m2 0h1M8 15h8"/></svg><span data-ru="Управление" data-en="Controls">Управление</span></button>
+        <button id="controls" title="Настройки и управление (P)" data-title-ru="Настройки и управление (P)" data-title-en="Settings and controls (P)"><svg viewBox="0 0 24 24"><path d="M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span data-ru="Настройки" data-en="Settings">Настройки</span></button>
       </nav>
     </header>
     <div id="aim"><i></i></div>
@@ -46,7 +46,10 @@
     </footer>
   </div>
   <dialog id="panel">
-    <div class="panelTop"><h1 data-ru="Управление полётом" data-en="Flight controls">Управление полётом</h1><button id="close" aria-label="Закрыть" data-aria-ru="Закрыть" data-aria-en="Close">×</button></div>
+    <div class="panelTop"><h1 data-ru="Настройки" data-en="Settings">Настройки</h1><button id="close" aria-label="Закрыть" data-aria-ru="Закрыть" data-aria-en="Close">×</button></div>
+    <label><span data-ru="Графика" data-en="Rendering">Графика</span><select id="quality"><option data-ru="Адаптивное" data-en="Adaptive">Адаптивное</option><option data-ru="Производительность" data-en="Performance">Производительность</option><option data-ru="Сбалансированное" data-en="Balanced">Сбалансированное</option><option data-ru="Высокое" data-en="High">Высокое</option><option data-ru="Ультра" data-en="Ultra">Ультра</option></select></label>
+    <label><span data-ru="Меньше движения" data-en="Reduced motion">Меньше движения</span><input type="checkbox" id="reduced"></label>
+    <hr>
     <div class="row"><span data-ru="Курс" data-en="Steer">Курс</span><span data-ru="Мышь · клик — захват" data-en="Mouse · click to capture">Мышь · клик — захват</span></div>
     <div class="row"><span data-ru="Тяга / торможение" data-en="Thrust / brake">Тяга / торможение</span><span>W / S</span></div>
     <div class="row"><span data-ru="Боковое смещение · крен" data-en="Strafe · roll">Боковое смещение · крен</span><span>A D &nbsp;·&nbsp; Q E</span></div>
@@ -70,9 +73,6 @@
     <details id="log"><summary data-ru="Журнал экспедиции" data-en="Expedition log">Журнал экспедиции</summary><div id="entries"></div></details>
     <div class="row"><span data-ru="Диагностика" data-en="Diagnostics">Диагностика</span><span>G</span></div>
     <div class="row"><span data-ru="Отпустить мышь · пауза" data-en="Release mouse · pause">Отпустить мышь · пауза</span><span>Esc &nbsp;·&nbsp; P</span></div>
-    <hr>
-    <label><span data-ru="Графика" data-en="Rendering">Графика</span><select id="quality"><option data-ru="Адаптивное" data-en="Adaptive">Адаптивное</option><option data-ru="Производительность" data-en="Performance">Производительность</option><option data-ru="Сбалансированное" data-en="Balanced">Сбалансированное</option><option data-ru="Высокое" data-en="High">Высокое</option><option data-ru="Ультра" data-en="Ultra">Ультра</option></select></label>
-    <label><span data-ru="Меньше движения" data-en="Reduced motion">Меньше движения</span><input type="checkbox" id="reduced"></label>
     <div class="actions"><button id="reset" data-ru="Сбросить полёт" data-en="Reset flight">Сбросить полёт</button><button id="resume" data-ru="Продолжить" data-en="Resume">Продолжить</button></div>
   </dialog>
   <dialog id="catalog" aria-labelledby="catalogTitle">
@@ -92,7 +92,7 @@
       <li data-world="0">
         <span class="routeIdx">01</span>
         <strong data-ru="Чёрная дыра" data-en="Black hole">Чёрная дыра</strong>
-        <p data-ru="Старт у внешнего края диска. B (или W) уводит к горизонту r ≤ 1.0 Rₛ; одиннадцать сигналов доступны через N&#160;→&#160;J&#160;→&#160;R." data-en="Starts outside the disk. Hold B (or W) to reach r ≤ 1.0 Rₛ; eleven signals via N&#160;→&#160;J&#160;→&#160;R.">Старт у внешнего края диска. B (или W) уводит к горизонту r ≤ 1.0 Rₛ; одиннадцать сигналов доступны через N&#160;→&#160;J&#160;→&#160;R.</p>
+        <p data-ru="Старт у внешнего края диска. B (или W) уводит к горизонту r ≤ 1.0 Rₛ; пятнадцать сигналов доступны через N&#160;→&#160;J&#160;→&#160;R." data-en="Starts outside the disk. Hold B (or W) to reach r ≤ 1.0 Rₛ; fifteen signals via N&#160;→&#160;J&#160;→&#160;R.">Старт у внешнего края диска. B (или W) уводит к горизонту r ≤ 1.0 Rₛ; пятнадцать сигналов доступны через N&#160;→&#160;J&#160;→&#160;R.</p>
       </li>
       <li data-world="7">
         <span class="routeIdx">02</span>

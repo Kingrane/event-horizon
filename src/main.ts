@@ -399,7 +399,8 @@ async function start(){
     const axis=f.world===7?'W '+f.w.toFixed(2)+'   Z / X   ·   ':f.world===1?t('W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'с   Z / X   ·   ','W '+(f.w>=0?'+':'')+f.w.toFixed(2)+'  ·  T −'+(f.recordTime(1)-f.recordTime()).toFixed(1)+'s   Z / X   ·   '):''
     const landing=f.landing
     const pilot=f.surface
-    const metres=pilot?Math.round(pilot.clearance):landing?Math.max(0,Math.round((dist-body.radius)*METRES_PER_UNIT-14.5-landing.floor)):0
+    const mpu=f.world===0?METRES_PER_UNIT:10/.00018
+    const metres=pilot?Math.round(pilot.clearance):landing?Math.max(0,Math.round((dist-body.radius)*mpu-14.5-landing.floor)):0
     const location=pilot?pilot.position.clone().set(0,1,0).applyQuaternion(pilot.frame):null
     const coordinates=location?'  ·  '+(Math.asin(M.clamp(-location.z,-1,1))*180/Math.PI).toFixed(2)+'°  '+(Math.atan2(location.x,location.y)*180/Math.PI).toFixed(2)+'°':''
     const elevation=metres>=10000?Math.round(metres/1000)+t(' км',' km'):metres+t(' м',' m')

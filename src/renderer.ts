@@ -12,7 +12,7 @@ import { CosmicDust } from './dust.ts'
 import { geodesicScale } from './projection.ts'
 import { PlanetLight } from './incident-light.ts'
 import { illumination } from './eclipse.ts'
-import { Orrery } from './system.ts'
+import { Orrery, sites } from './system.ts'
 import { MASS,SHIP_UNIT,METRES_PER_UNIT } from './scale.ts'
 import { Flight, normal, forward, right, up } from './flight.ts'
 import noise from './noise.glsl?raw'
@@ -132,8 +132,9 @@ export class Rig {
     }
     cam.position.copy(offset).multiplyScalar(this.zoom).applyQuaternion(rot)
     if(f.landing&&f.site){
-      const body=f.system.bodies[f.landing.bodyIndex]
-      const altitude=(f.p.distanceTo(body.p)-body.radius)*METRES_PER_UNIT
+      const body=f.world===0?f.system.bodies[f.landing.bodyIndex]:sites[f.world][f.landing.bodyIndex]
+      const unitScale=f.world===0?METRES_PER_UNIT:10/.00018
+      const altitude=(f.p.distanceTo(body.p)-body.radius)*unitScale
       if(altitude<12000){
         const basis=f.landing.attitude
         const offsetM=cam.position.clone().applyQuaternion(basis.clone().invert()).multiplyScalar(10)
@@ -302,7 +303,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       gl_FragColor=vec4(.5*exposure,0.,0.,1.);
     }`,{frameLight:bloom[5].texture,previous:null,elapsed:0,resetMeter:1})
   const finalMat=pass(post,{metered:null,uUltra:0,uHalation:0,hdr:main.texture,pixel:new T.Vector2(),
-    uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,uMotion:0,uDiffract:.45,uChroma:.34,
+    uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,uMotion:0,uDiffract:.45,uChroma:.34,uSharp:0,
     ...Object.fromEntries(bloom.map((v,i)=>['b'+i,v.texture]))})
   function applyView(){
     const s=VIEWS[bhView]!,u=skyMat.uniforms,p=finalMat.uniforms
@@ -322,7 +323,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   let scale=1,quality=0
   function resize(s=scale){
     scale=s
-    const dpr=Math.min(devicePixelRatio,1.65)
+    const dpr=Math.min(devicePixelRatio,quality===1?1.0:1.5)
     const w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr)
     gpu.setSize(w,h,false)
     const rw=Math.max(2,Math.round(w*s)),rh=Math.max(2,Math.round(h*s))
@@ -334,6 +335,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     layer.setSize(Math.ceil(rw*.75),Math.ceil(rh*.75))
     bloom.forEach((v,i)=>v.setSize(Math.max(1,rw>>(i+1)),Math.max(1,rh>>(i+1))))
     finalMat.uniforms.pixel.value.set(1/rw,1/rh)
+    finalMat.uniforms.uSharp.value=M.clamp((1-s)*1.15,0,.48)
     skyMat.uniforms.pixels.value=rw
     skyMat.uniforms.quality.value=s>.88?6:s>.68?4:3
   }
@@ -539,16 +541,18 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       const nearDiskBoost=1.+0.65*(1.-M.smoothstep(Math.abs(planeH)/MASS,.15,2.4))*(1.-M.smoothstep(unit,4.,12.))
       const dGain=Math.min(1.85,diskPower*nearDiskBoost*.92)
       hullLight.hullDiskCol.value.setRGB(1.0*dGain,.56*dGain,.20*dGain)
-      const pFill=ultra?planetLight:planetLight.update(f.p,f.system)
-      if(pFill.strength>.001){
-        hullLight.hullPlanetDir.value.copy(pFill.direction).applyQuaternion(invCamQ)
-        const pGain=Math.min(2.2,pFill.strength*.92)
-        hullLight.hullPlanetCol.value.copy(pFill.color).multiplyScalar(pGain)
+      if(ultra||!basin.visible){
+        const pFill=ultra?planetLight:planetLight.update(f.p,f.system)
+        if(pFill.strength>.001){
+          hullLight.hullPlanetDir.value.copy(pFill.direction).applyQuaternion(invCamQ)
+          const pGain=Math.min(2.2,pFill.strength*.92)
+          hullLight.hullPlanetCol.value.copy(pFill.color).multiplyScalar(pGain)
+        }
+        // Pull back flat studio fill so warm disk + cool planet bounce sculpt Kepler's ceramic hull.
+        const wrapMix=Math.min(1.,dGain*.55+pFill.strength*.55)
+        ambient.intensity*=M.lerp(1.,.54,wrapMix)
+        sun.intensity*=M.lerp(1.,.78,wrapMix)
       }
-      // Pull back flat studio fill so warm disk + cool planet bounce sculpt Kepler's ceramic hull.
-      const wrapMix=Math.min(1.,dGain*.55+pFill.strength*.55)
-      ambient.intensity*=M.lerp(1.,.54,wrapMix)
-      sun.intensity*=M.lerp(1.,.78,wrapMix)
     }else if(phase===3){
       scene.environmentIntensity=.82
       sun.color.setHex(0xfff6e8)
@@ -745,8 +749,9 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
     if(!f.landing)terrain.clear()
     else{
-      const body=f.system.bodies[f.landing.bodyIndex]
-      const altitude=(f.p.distanceTo(body.p)-body.radius)/SHIP_UNIT
+      const body=f.world===0?f.system.bodies[f.landing.bodyIndex]:sites[f.world][f.landing.bodyIndex]
+      const shipUnit=f.world===0?SHIP_UNIT:.00018
+      const altitude=(f.p.distanceTo(body.p)-body.radius)/shipUnit
       const close=altitude<5200
       const cruise=f.landing.pilot?.cruise??0
       terrain.update(close,cruise<=.42)
@@ -822,7 +827,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     diagnostics.end(gpu,dt,main.width,main.height,quality,stars.complete,targetBytes)
     if(!quality && !document.hidden && dt>0 && dt<.2) {
       elapsed+=dt;frames++
-      if(elapsed>2.4){
+      if(elapsed>1.8){
         const fps=frames/elapsed
         const next=M.clamp(scale+(fps<50?-.1:fps>57?.05:0),.55,1)
         if(Math.abs(next-scale)>.01) resize(next)

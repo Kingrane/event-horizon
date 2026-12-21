@@ -16,7 +16,7 @@ function site(id:string,name:string,nameEn:string,p:V,radius:number,stop:number,
 export const siteName=(s:Site)=>getLang()==='en'?s.nameEn:s.name
 export const siteLog=(s:Site)=>getLang()==='en'?s.logEn:s.log
 export const giant=new V(-655,126,-795), ember=new V(558,-111,-82), station=new V(241,91,633)
-export const exit=new V(6,2,-23), ice=new V(9,-1.7,3), vesperReturn=new V(10,4.5,16)
+export const exit=new V(6,2,-23), ice=new V(9,-1.7,3), prism=new V(-9.6,2.6,-11.2), vesperReturn=new V(10,4.5,16)
 export const whiteExit=new V(-11,-1.5,-18), returnGate=new V(-9.5,2.2,-12), relicShard=new V(11,2.8,9)
 export const fractalExit=new V(11.5,-1.5,-17.5)
 export const quasarExit=new V(0.0,4.8,-22.0)
@@ -58,7 +58,19 @@ export const sites:Site[][]=[
     'Brine moves beneath the white crust. Iron oxides trace the edges of ancient fractures.'),
   site('ochre','Охра  ·  Газовый гигант','Ochre  ·  Gas giant',sol.clone(),23,69,
     'Два вихря на границе медного пояса движутся навстречу друг другу. Верхние облака отбрасывают тени на нижнюю деку.',
-    'Two vortices converge at the copper belt. High clouds cast shadows across the lower deck.')
+    'Two vortices converge at the copper belt. High clouds cast shadows across the lower deck.'),
+  site('lyraMoon1','Веста  ·  Спутник Лиры','Vesta  ·  Lyra moon',giant.clone(),1.36,4.2,
+    'Ледяная луна в расчищенной щели колец Лиры. При взгляде с поверхности кольца встают дугой через всё небо.',
+    'An icy moon orbiting inside Lyra’s cleared ring lane. From the ground, the rings arch across the entire sky.'),
+  site('lyraMoon2','Талло  ·  Спутник Лиры','Thallo  ·  Lyra moon',giant.clone(),.92,3.1,
+    'Пыльный бронзовый спутник внешней кромки. На обветренных хребтах оседает мелкий лёд из колец.',
+    'A dusty bronze outer moon. Fine frost swept from the rings settles along its weathered ridges.'),
+  site('lyraMoon3','Эйра  ·  Спутник Лиры','Eira  ·  Lyra moon',giant.clone(),.57,2.2,
+    'Крошечный тёмный осколок на дальней орбите Лиры. Слабая гравитация и резкие тени от диска.',
+    'A tiny dark slate shard on Lyra’s outer orbit. Low gravity and razor-sharp shadows from the disk.'),
+  site('nereidMoon','Селен  ·  Луна Нереиды','Selen  ·  Nereid moon',sol.clone(),1.9,5.8,
+    'Светлый кратерный спутник над бирюзовыми океанами Нереиды. С его плато видны обе — океанский мир и звезда Эос.',
+    'A pale cratered moon circling Nereid’s turquoise oceans. Both the ocean world and Eos rise cleanly above its plateaus.')
  ],
  [
   site('gate','Апертура  ·  Выход','Aperture  ·  Exit',exit,0,0,
@@ -95,7 +107,10 @@ export const sites:Site[][]=[
     'The beacon borrows its cadence from this pulsar. The message has crossed both systems in a single beat.'),
   site('vesperReturn','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',vesperReturn,0,0,
     'Обратная петля из системы Vesper к горизонту событий первой системы.',
-    'A fold from the Vesper system back to the primary system event horizon.')
+    'A fold from the Vesper system back to the primary system event horizon.'),
+  site('prism','Опал  ·  Призматический мир','Opal  ·  Prismatic world',prism,2.15,6.2,
+    'Тёмные обсидиановые террасы, прорезанные изумрудно-медными минеральными жилами. Свет пульсара зажигает грани кристаллов.',
+    'Dark obsidian terraces veined with emerald-copper minerals. Pulsar light catches every crystalline facet.')
  ],
  [
   site('returnFold','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',returnGate,0,0,
@@ -200,6 +215,12 @@ export function moonPosition(m:typeof moons[number],time:number,to:V,center=gian
   const a=m.t+time*.032*(24/m.d)**1.5
   return to.copy(center).addScaledVector(moonX,m.d*Math.cos(a)).addScaledVector(moonZ,m.d*Math.sin(a))
 }
+const nMoonX=new V(.94,.18,.29).normalize()
+const nMoonZ=nMoonX.clone().cross(new V(-.12,1,.21)).normalize()
+export function nereidMoonPos(time:number,to:V,center:V){
+  const a=1.15+time*.018
+  return to.copy(center).addScaledVector(nMoonX,24*Math.cos(a)).addScaledVector(nMoonZ,24*Math.sin(a))
+}
 const north=new V(0,1,0)
 const speeds=sites[0].map(site=>Math.sqrt(GRAVITY/site.p.length()**3))
 export class Orrery {
@@ -218,6 +239,23 @@ export class Orrery {
         const a=t*rate+(i===6?2.36:i===7?4.09:i===9?.51:2.81),x=r*Math.cos(a),z=r*Math.sin(a)
         body.p.set(x,.28*z,.96*z).add(star.p)
         body.velocity.set(-z,.28*x,.96*x).multiplyScalar(rate).add(star.velocity)
+        continue
+      }
+      if(i>=11&&i<=13){
+        const m=moons[i-11],parent=this.bodies[1]
+        const rate=.032*(24/m.d)**1.5,a=m.t+t*rate
+        moonPosition(m,t,body.p,parent.p)
+        body.velocity.copy(parent.velocity)
+          .addScaledVector(moonX,-m.d*rate*Math.sin(a))
+          .addScaledVector(moonZ,m.d*rate*Math.cos(a))
+        continue
+      }
+      if(i===14){
+        const parent=this.bodies[6],rate=.018,a=1.15+t*rate
+        nereidMoonPos(t,body.p,parent.p)
+        body.velocity.copy(parent.velocity)
+          .addScaledVector(nMoonX,-24*rate*Math.sin(a))
+          .addScaledVector(nMoonZ,24*rate*Math.cos(a))
         continue
       }
       body.p.copy(sites[0][i].p).applyAxisAngle(north,t*speeds[i])
@@ -262,8 +300,7 @@ export function resolveContacts(p:V,v:V,world:number,time:number,system?:Orrery)
   for(const body of targets)if(body.radius)hit(body.p,body.radius)
   if(world===4){resolveFractalContact(p,v);return}
   if(world!==0)return
-  const center=targets[1].p
-  if(p.distanceToSquared(center)<3100)for(const m of moons)hit(moonPosition(m,time,moon,center),m.r)
+  if(!system&&p.distanceToSquared(targets[1].p)<3100)for(const m of moons)hit(moonPosition(m,time,moon,targets[1].p),m.r)
   if(p.y< -61&&p.y> -125){
     system?.moveRocks()
     for(let i=0;i<rocks.length;i++)hit(system?.rocks[i]??rocks[i].p,rocks[i].radius)

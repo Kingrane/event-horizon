@@ -4,7 +4,7 @@ uniform vec2 pixel;
 uniform float uExposure, uBloom, uBloomThr, uContrast, uSat, uGamma;
 uniform sampler2D metered;
 uniform float uUltra,uHalation;
-uniform float uMotion, uDiffract, uChroma;
+uniform float uMotion, uDiffract, uChroma, uSharp;
 float L(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 src(vec2 p){return texture2D(hdr,p).rgb;}
 
@@ -22,6 +22,17 @@ vec3 antialias(vec2 p){
   return mix(c,(L(f)<lo||L(f)>hi)?m:f,.76);
 }
 
+// Lightweight contrast-adaptive sharpening active only when internal scale < 1.0 (zero halos).
+vec3 adaptiveSharpen(vec2 p, vec3 base){
+  if(uSharp<.005) return base;
+  vec3 n=src(p+vec2(0.,pixel.y)), s=src(p-vec2(0.,pixel.y));
+  vec3 e=src(p+vec2(pixel.x,0.)), w=src(p-vec2(pixel.x,0.));
+  vec3 lo=min(base,min(min(n,s),min(e,w)));
+  vec3 hi=max(base,max(max(n,s),max(e,w)));
+  float k=clamp(uSharp*.48,0.,.26);
+  vec3 sharp=base+(base-(n+s+e+w)*.25)*k*3.2;
+  return clamp(sharp,lo,hi);
+}
 // Optional delicate radial boost blur (respects Reduced motion, uMotion = 0 at rest).
 vec3 radialSample(vec2 p, vec3 base){
   if(uMotion<.005) return base;
@@ -79,7 +90,7 @@ void main() {
   vec2 p=uv0;
   float adaptation=1.;
   if(uUltra>0.)adaptation=mix(1.,2.*texture2D(metered,vec2(.5)).r,uUltra);
-  vec3 c=edgeChroma(p,radialSample(p,antialias(p)))*uExposure*adaptation;
+  vec3 c=edgeChroma(p,radialSample(p,adaptiveSharpen(p,antialias(p))))*uExposure*adaptation;
   float lum=L(c);
 
   // Physically weighted multi-octave bloom: bright cores get crisp halation without washing blacks.

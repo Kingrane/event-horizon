@@ -381,23 +381,27 @@ void main(){
     gl_FragColor=vec4(body.rgb,1.);
     return;
   }
-  vec3 skyRay=origin*cos(theta)+side*sin(theta);
-  vec3 c=skyColor(skyRay);
-  if(warp>.005) {
-    for(int k=1;k<=14;k++){
-      float a=theta+float(k)*.0019*warp*radius;
-      c+=skyColor(origin*cos(a)+side*sin(a));
+  float px=2.*plane.x/pixels;
+  float gap=abs(q-critical);
+  float aa=max(px,.00034);
+  float skyMask=smoothstep(-aa*.6,aa*.6,q-critical)*step(0.,exitPhi);
+  vec3 c=vec3(0.);
+  if(skyMask>.001){
+    vec3 skyRay=origin*cos(theta)+side*sin(theta);
+    c=skyColor(skyRay);
+    if(warp>.005) {
+      for(int k=1;k<=14;k++){
+        float a=theta+float(k)*.0019*warp*radius;
+        c+=skyColor(origin*cos(a)+side*sin(a));
+      }
+      c/=mix(15.,10.5,warp);
     }
-    c/=mix(15.,10.5,warp);
+    c*=skyMask;
   }
   // Finite sources and plasma share a monotone polar path coordinate.
   // The range term disambiguates radial rays (constant phi).
   if(q<critical && objectDepth>1.55){body=vec4(0.);objectDepth=4.;}
   float until=body.a>.998?objectDepth:9.;
-  float px=2.*plane.x/pixels;
-  float gap=abs(q-critical);
-  float aa=max(px,.00034);
-  c*=smoothstep(-aa*.6,aa*.6,q-critical)*step(0.,exitPhi);
   // Intersect the ray plane with both faces of the disk, once per half-turn.
   float h0=dot(pole,origin), h1=dot(pole,side);
   float h=max(.00001,length(vec2(h0,h1)));

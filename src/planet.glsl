@@ -19,7 +19,33 @@ void main(){
   p.xz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p.xz;
   float f=fbm(p*4.);
   vec3 color=vec3(0.),emission=vec3(0.),rim=vec3(0.);
-  if(kind==5.){
+  if(kind==11.){
+    // Opal (Vesper prismatic world): terraced volcanic obsidian, oxidized emerald-verdigris
+    // and burnished liquid-gold/copper crystal veins glowing under cold pulsar light.
+    float strata=fbm(p*3.4+f*1.4)*5.2;
+    float stepF=smoothstep(.15,.22,fract(strata));
+    float terrace=(floor(strata)+stepF)/5.2;
+    float crack=abs(noise3(p*11.+f*2.2)-.5);
+    float facet=ridges(p*19.+terrace*3.1);
+    float sheen=.5+.5*sin(terrace*16.+dot(n,view)*6.5+f*4.);
+    vec3 obsidian=vec3(.012,.016,.024);
+    vec3 verdigris=vec3(.028,.22,.20);
+    vec3 copper=vec3(.48,.25,.085);
+    vec3 gold=vec3(.78,.60,.28);
+    color=mix(obsidian,verdigris,smoothstep(.32,.84,facet*.7+sheen*.3));
+    color=mix(color,copper,smoothstep(.60,.94,sheen)*stepF*.78);
+    color+=gold*pow(max(0.,dot(reflect(-sunDir,n),view)),32.)*stepF*.48;
+    emission=mix(vec3(.05,.62,.58),vec3(.82,.52,.18),sheen)*exp(-crack*64.)*.68;
+    rim=mix(vec3(.08,.60,.58),vec3(.76,.54,.24),sheen)*pow(fres,3.2)*(.32+.45*smoothstep(-.2,.4,mu));
+  } else if(kind==12.){
+    // Selen (Nereid moon): crisp pearl-silver cratered regolith with dark maria basins.
+    float maria=smoothstep(.36,.68,fbm(p*2.6+vec3(2.4,-1.2,0.8)));
+    float crater=ridges(p*14.+f*1.6);
+    float dust=fbm(p*42.+crater*1.8);
+    color=mix(vec3(.18,.20,.23),vec3(.66,.68,.71),maria*.62+crater*.28+dust*.18);
+    color=mix(color,vec3(.88,.89,.86),smoothstep(.68,.92,crater*dust+.2*maria));
+    rim=vec3(.32,.52,.78)*pow(fres,3.5)*smoothstep(-.25,.35,mu);
+  } else if(kind==5.){
     // 06.1 Stellar Surface: multi-scale convection granulation, magnetic sunspot
     // umbra/penumbra filaments, active chromospheric flares, and limb darkening.
     float macro=fbm(p*6.5+vec3(0.,time*.04,0.));
@@ -244,6 +270,7 @@ void main(){
   float diffuse=pow(max(0.,mu),.8);
   vec3 light=kind==3.?vec3(.67,.84,1.3):vec3(1.2,.92,.72);
   if(kind>=6.)light=vec3(.96,.85,.77);
+  if(kind==11.)light=vec3(.72,.90,1.32);
   color*=light*diffuse+vec3(.024,.038,.071);
   gl_FragColor=vec4(color+emission+rim,1.);
 }

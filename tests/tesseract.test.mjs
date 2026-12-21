@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight} from '../src/flight.ts'
 import {SURFACE_IDS,makeSurfaceElevation,surfaceKindForId} from '../src/surface-profiles.ts'
+import {sites} from '../src/system.ts'
 
 function through(f,id){
   const from=f.world
@@ -45,9 +46,10 @@ test('Fast 6s descent / 4s ascent works on every surface',()=>{
   const pixels=new Uint8Array(256*256*2)
   for(const id of SURFACE_IDS){
     const f=new Flight()
+    f.world=sites[2].some(s=>s.id===id)?2:0
     const idx=f.signals.findIndex(s=>s.id===id)
     assert.ok(idx>=0,id)
-    const body=f.system.bodies[idx]
+    const body=f.signals[idx]
     f.selectSite(idx)
     f.p.copy(body.p).add({x:0,y:0,z:body.stop})
     assert.ok(f.toggleLanding(),`toggleLanding failed for ${id}`)

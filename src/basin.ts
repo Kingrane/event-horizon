@@ -139,7 +139,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           col=mix(col,vec3(.08,.18,.34),mist*.80);
           gl_FragColor=terrainColor(col,d);
           return;
-        }else if(kind>5.5){
+        }else if(kind>5.5&&kind<6.5){
           // Cirrus. Sheared ice clouds and high silver crests over teal troughs.
           vec2 uv=local.xz*vec2(.0022,.0052);
           float drift=time*.016;
@@ -155,6 +155,33 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           vec3 scatter=vec3(.75,.89,.92)*wrap*wrap;
           col=cloud*(vec3(.19,.32,.49)+scatter*1.75)*(.74+.26*shadow);
           col=mix(col,vec3(.19,.36,.47),haze*.7);
+        }else if(kind>6.5&&kind<7.5){
+          // Nix (Vesper ice moon): crisp glacial ice plains & electric cyan pulsar crevasses.
+          float iceCrack=exp(-fracture*52.)*.04/(width+.04);
+          vec3 iceCol=mix(vec3(.14,.28,.42),vec3(.82,.92,.99),smoothstep(.25,.75,salt*.7+grit*.3));
+          float facing=max(0.,dot(n,lightDir));
+          col=iceCol*(.72+.55*grit)*(vec3(.08,.15,.26)+vec3(.85,1.08,1.55)*facing*shadow);
+          col+=vec3(.12,.68,.95)*iceCrack*.85;
+          col=mix(col,vec3(.12,.26,.42),haze*.52);
+        }else if(kind>7.5&&kind<8.5){
+          // Opal (Vesper prismatic world): terraced obsidian with emerald & copper crystal seams.
+          float band=smoothstep(.15,.28,fract(local.y*.08+salt*1.4));
+          vec3 obs=mix(vec3(.018,.024,.034),vec3(.042,.23,.21),salt*.65+band*.35);
+          obs=mix(obs,vec3(.50,.28,.10),smoothstep(.60,.92,fract(salt*3.1+local.y*.05))*.70);
+          float facing=max(0.,dot(n,lightDir));
+          col=obs*(.65+.58*grit)*(vec3(.04,.08,.14)+vec3(.78,.98,1.35)*facing*shadow);
+          col+=mix(vec3(.06,.62,.56),vec3(.84,.54,.19),band)*exp(-fracture*62.)*.52;
+          col=mix(col,vec3(.05,.15,.20),haze*.48);
+        }else if(kind>8.5){
+          // Lyra moons (Vesta/Thallo/Eira) and Nereid moon (Selen)
+          vec3 a=vec3(.14,.18,.24), b=vec3(.56,.62,.70), hz=vec3(.08,.11,.16);
+          if(kind>9.5&&kind<10.5){a=vec3(.14,.09,.06);b=vec3(.52,.36,.23);hz=vec3(.12,.08,.05);}
+          else if(kind>10.5&&kind<11.5){a=vec3(.045,.05,.06);b=vec3(.22,.25,.29);hz=vec3(.05,.06,.08);}
+          else if(kind>11.5){a=vec3(.18,.20,.23);b=vec3(.72,.74,.76);hz=vec3(.10,.12,.16);}
+          vec3 rego=mix(a,b,salt*.7+grit*.3);
+          float facing=max(0.,dot(n,lightDir));
+          col=rego*(.72+.55*grit)*(vec3(.045,.055,.075)+vec3(2.2,1.88,1.45)*facing*shadow);
+          col=mix(col,hz,haze*.32);
         }else{
           // Ochre: deep bronze, copper & amber converging storm decks
           vec2 wind=vec2(-time*4.2,time*.75);
@@ -193,7 +220,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
       }`,
     fragmentShader:noise+`varying vec3 worldP;uniform vec2 shipXZ;uniform vec3 lightDir;uniform float blend,kind,time;
       void main(){
-        if(kind<3.5)discard;
+        if(kind<3.5||kind>6.5)discard;
         float d=length(worldP.xz);
         vec2 drift=kind<4.5?vec2(time*7.2,time*.9):vec2(-time*8.4,time*1.3);
         vec2 uv=(worldP.xz+shipXZ+drift)*.0042;

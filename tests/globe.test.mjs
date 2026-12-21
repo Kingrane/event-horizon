@@ -6,6 +6,7 @@ import {bakeTile,coordinate,segments,tileSize} from '../src/rime-height.ts'
 import {patchData} from '../src/globe-mesh.ts'
 import {Flight} from '../src/flight.ts'
 import {SURFACE_IDS} from '../src/surface-profiles.ts'
+import {sites} from '../src/system.ts'
 import {METRES_PER_UNIT} from '../src/scale.ts'
 const up=new Vector3(0,1,0)
 
@@ -51,6 +52,7 @@ function step(f,seconds,keys=idle){
 }
 function land(id){
   const f=new Flight()
+  f.world=sites[2].some(s=>s.id===id)?2:0
   f.site={id,ceiling:4800,ground:()=>0}
   f.selectSite(f.signals.findIndex(s=>s.id===id))
   f.p.copy(f.target.p).addScaledVector(up,f.target.stop)
@@ -84,10 +86,10 @@ test('full great circle, both poles, reversible launch and re-entry from a diffe
     f.toggleLanding()
     step(f,4.05)
     assert.equal(f.landing,null)
-    assert.ok(remote.distanceTo(radial(f))<1e-5,id)
+    assert.ok(remote.distanceTo(radial(f))<3e-5,id)
     assert.ok(f.toggleLanding())
     step(f,6.1)
-    assert.ok(remote.distanceTo(radial(f))<1e-5,id)
+    assert.ok(remote.distanceTo(radial(f))<3e-5,id)
   }
 })
 

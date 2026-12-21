@@ -4,8 +4,18 @@ import {SURFACE_IDS} from './surface-profiles.ts'
 import {t} from './i18n.ts'
 import atlas from './catalog.webp?inline'
 
-const previews=['relay','giant','ember','belt','sable','sol','nereid','cirrus','comet','rime','ochre','gate','star','quasarCore']
-const eos=new Set(['sol','nereid','cirrus','rime','ochre'])
+const previews=[
+  'relay','giant','ember','belt','sable','sol','nereid','cirrus','comet','rime','ochre',
+  'lyraMoon1','lyraMoon2','lyraMoon3','nereidMoon',
+  'gate','memory','whiteGate','fractalGate','quasarGate','supernovaGate','tessGate',
+  'ice','beacon','star','vesperReturn','prism',
+  'returnFold','whiteCore','relic',
+  'fractalReturn','fractalCore','fractalEcho',
+  'quasarReturn','quasarCore','quasarJetNorth','quasarTorus',
+  'supernovaReturn','supernovaCore','supernovaRing','supernovaFilament','supernovaBlast',
+  'continuumGate','tessVesper','tessWhite','tessFractal','tessQuasar','tessSupernova'
+]
+const eos=new Set(['sol','nereid','nereidMoon','cirrus','rime','ochre'])
 
 export function openCatalog(dialog:HTMLDialogElement,f:Flight,choose:(index:number,fly:boolean)=>void){
   const list=dialog.querySelector<HTMLElement>('#signalList')!
