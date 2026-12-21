@@ -53,6 +53,15 @@ try{
     await page.waitForTimeout(500)
     await page.screenshot({path:'.tests/compare-basin.jpg',quality:95})
     await press('h')
+    if(process.argv.includes('--globe')){
+      await page.keyboard.down('b')
+      await page.waitForFunction(()=>document.getElementById('assist').textContent.includes('Globe cruise'))
+      await page.waitForTimeout(5400)
+      await page.screenshot({path:'.tests/offline-globe.jpg',quality:94})
+      await page.keyboard.up('b')
+      await page.waitForFunction(()=>document.getElementById('assist').textContent.includes('Surface flight'))
+      assert.ok((await read('navReadout')).includes('°'))
+    }
     await press('l')
     await page.waitForFunction(()=>document.getElementById('assist').textContent.includes('Stabilized'),null,{timeout:60000})
     await press('Tab')

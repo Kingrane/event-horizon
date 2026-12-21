@@ -90,3 +90,40 @@ test('full great circle, both poles, reversible launch and re-entry from a diffe
     assert.ok(remote.distanceTo(radial(f))<1e-5,id)
   }
 })
+
+test('full low flight continues around the sphere without engaging high cruise',async()=>{
+  const {SurfaceFlight}=await import('../src/surface-flight.ts')
+  const s=new SurfaceFlight(),site={ground:()=>0,ceiling:4800}
+  const keys=new Set(['ShiftLeft','KeyW'])
+  const radius=2.4*METRES_PER_UNIT
+  let far=false
+  // The straight path has constant curvature. Use longer integration steps
+  // on the flat test shell to cover 282,548 km without waiting 18 hours.
+  while(s.distance<Math.PI*2*radius){
+    s.step(site,1,keys,0,0,4,radius)
+    if(up.clone().applyQuaternion(s.frame).y<-.99999)far=true
+    assert.ok(s.distance<3*Math.PI*radius&&s.velocity.length()>0)
+  }
+  assert.ok(far&&s.cruise===0&&s.velocity.length()>4319)
+  assert.ok(up.angleTo(up.clone().applyQuaternion(s.frame))<.0001)
+})
+
+test('L during steered globe cruise and Space at ceiling both leave from the current vertical',()=>{
+  for(const launch of ['cruise','ceiling']){
+    const f=land('ochre')
+    f.adjustSpeed(true)
+    step(f,13,cruise)
+    f.steer(420,0)
+    step(f,12,cruise)
+    if(launch==='ceiling')step(f,3.2)
+    const here=radial(f)
+    if(launch==='cruise')f.toggleLanding()
+    else step(f,3,new Set(['Space','ShiftLeft']))
+    assert.ok(f.landing.rising)
+    for(let i=0;i<490&&f.landing;i++){
+      f.step(1/120,idle)
+      assert.ok(radial(f).distanceTo(here)<1e-8)
+    }
+    assert.equal(f.landing,null)
+  }
+})

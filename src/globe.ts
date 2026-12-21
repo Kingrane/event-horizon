@@ -3,10 +3,10 @@ import {tileSize,tileIndex,groundAt,type Elevation} from './rime-height.ts'
 
 // Equiangular cube sphere. Chart coordinates are in terrain units (10 m).
 // An odd number of tiles puts the original landing pad at a cell centre.
-export function cubeGrid(radiusMetres:number){
+export function cubeGrid(radiusMetres:number,datum=new Quaternion()){
   const half=Math.round((radiusMetres*Math.PI/20/tileSize-1)/2)
   const scale=(half+.5)*tileSize*4/Math.PI
-  return {half,scale,r:radiusMetres/10}
+  return {half,scale,r:radiusMetres/10,datum:datum.toArray()}
 }
 export type Grid=ReturnType<typeof cubeGrid>
 export function direction(out:V,face:number,x:number,z:number,grid:Grid){
@@ -34,8 +34,9 @@ export function project(p:V,face:number,g:Grid){
 
 // At a cube edge either chart samples exactly the same field on the sphere.
 // Concentrate the weights to evaluate a single profile almost everywhere.
-export function sphereSampler(sample:Elevation,g:Grid,face:number):Elevation{
-  const p=new V()
+type Region=(x:number,y:number,z:number,height:number)=>number
+export function sphereSampler(sample:Elevation,g:Grid,face:number,region?:Region):Elevation{
+  const p=new V(),rotation=new Quaternion().fromArray(g.datum)
   return (u,v)=>{
     direction(p,face,u,v,g)
     const {x,y,z}=p
@@ -46,7 +47,12 @@ export function sphereSampler(sample:Elevation,g:Grid,face:number):Elevation{
     const a=wx?wx*sample(z*g.r+(x>0?29831:-35821),y*g.r+6523):0
     const b=wy?wy*sample(x*g.r+(y>0?0:82714),z*g.r):0
     const c=wz?wz*sample(y*g.r+17398,x*g.r+(z>0?7419:-8723)):0
-    return Math.fround((a+b+c)/(wx+wy+wz))
+    const h=(a+b+c)/(wx+wy+wz)
+    if(!region)return Math.fround(h)
+    // Keep the authored pad and its immediate surroundings on first arrival.
+    const blend=Math.min(1,(1-y)*g.r*g.r/(2400*2400))
+    p.applyQuaternion(rotation)
+    return Math.fround(h+blend*(region(p.x,p.y,p.z,h)-h))
   }
 }
 
@@ -76,9 +82,9 @@ export class Globe {
   up=new V(0,1,0)
   private point=new V()
   readonly samples:Elevation[]
-  constructor(radius:number,sample:Elevation){
-    this.grid=cubeGrid(radius)
-    this.samples=Array.from({length:6},(_,i)=>sphereSampler(sample,this.grid,i))
+  constructor(radius:number,sample:Elevation,datum?:Quaternion,region?:Region){
+    this.grid=cubeGrid(radius,datum)
+    this.samples=Array.from({length:6},(_,i)=>sphereSampler(sample,this.grid,i,region))
   }
   orient(frame:Quaternion){
     this.frame.copy(frame)

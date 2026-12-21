@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {bakeTile,segments,stride} from './rime-height.ts'
-import {makeSurfaceElevation,surfaceKindForId} from './surface-profiles.ts'
+import {makeRegion,makeSurfaceElevation,surfaceKindForId} from './surface-profiles.ts'
 import {Globe,nearby,tileAt} from './globe.ts'
 import {patchData,type PatchData} from './globe-mesh.ts'
 import noise from './noise.glsl?raw'
@@ -40,8 +40,17 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
       varying vec3 local,slope,relative;
       uniform vec3 lightDir;
       uniform float blend,height,kind,time;
+      vec4 terrainColor(vec3 col,float d){
+        float day=smoothstep(-.16,.19,lightDir.y);
+        vec3 shadow=mix(vec3(.047,.094,.21),vec3(1.),day);
+        // Keep molten valleys emissive through the night.
+        if(abs(kind-1.)<.5)shadow=mix(vec3(1.),shadow,smoothstep(.4,6.,local.y));
+        vec3 dusk=vec3(.18,.062,.015)*exp(-abs(lightDir.y)*13.)*smoothstep(100.,2300.,d);
+        return vec4(col*shadow+dusk,blend*(1.-smoothstep(1450.,2960.,d)));
+      }
       uniform vec2 shipXZ;
       void main(){
+        if(dot(relative.xz,relative.xz)>2960.*2960.)discard;
         vec3 n=normalize(cross(dFdx(relative),dFdy(relative)));
         if(n.y<0.)n=-n;
         n=normalize(mix(n,slope,.78));
@@ -128,7 +137,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           col=cloudBase*(vec3(.12,.20,.34)+vec3(1.15,1.08,1.02)*wrap*(.78+.22*shadow));
           col+=vec3(.32,.48,.72)*pow(max(0.,dot(-normalize(vec3(groundOffset.x,max(8.,height),groundOffset.y)),lightDir)),3.)*.18;
           col=mix(col,vec3(.08,.18,.34),mist*.80);
-          gl_FragColor=vec4(col,blend*(1.-smoothstep(2350.,3120.,d)));
+          gl_FragColor=terrainColor(col,d);
           return;
         }else if(kind>5.5){
           // Cirrus. Sheared ice clouds and high silver crests over teal troughs.
@@ -164,17 +173,17 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           col=cloudBase*(vec3(.14,.08,.045)+vec3(1.22,.98,.72)*wrap*(.78+.22*shadow));
           col+=vec3(.78,.46,.22)*pow(max(0.,dot(-normalize(vec3(groundOffset.x,max(8.,height),groundOffset.y)),lightDir)),3.)*.18;
           col=mix(col,vec3(.26,.13,.065),mist*.80);
-          gl_FragColor=vec4(col,blend*(1.-smoothstep(2350.,3120.,d)));
+          gl_FragColor=terrainColor(col,d);
           return;
         }
-        gl_FragColor=vec4(col,blend*(1.-smoothstep(2400.,3150.,d)));
+        gl_FragColor=terrainColor(col,d);
       }`
   })
   const group=new T.Group()
   group.visible=false
   // Single lightweight drifting mist veil rendered above gas-giant cloud decks (kind >= 4).
   const mistMat=new T.ShaderMaterial({
-    uniforms:{shipXZ:material.uniforms.shipXZ,grain:{value:grain},blend:material.uniforms.blend,kind:material.uniforms.kind,time:material.uniforms.time},
+    uniforms:{lightDir:material.uniforms.lightDir,shipXZ:material.uniforms.shipXZ,grain:{value:grain},blend:material.uniforms.blend,kind:material.uniforms.kind,time:material.uniforms.time},
     transparent:true,depthWrite:false,side:T.DoubleSide,
     vertexShader:`varying vec3 worldP;uniform vec2 shipXZ;
       void main(){
@@ -182,7 +191,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
         worldP=p;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:noise+`varying vec3 worldP;uniform vec2 shipXZ;uniform float blend,kind,time;
+    fragmentShader:noise+`varying vec3 worldP;uniform vec2 shipXZ;uniform vec3 lightDir;uniform float blend,kind,time;
       void main(){
         if(kind<3.5)discard;
         float d=length(worldP.xz);
@@ -195,7 +204,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
         if(kind>5.5)tint=mix(vec3(.085,.34,.42),vec3(.71,.95,1.),n2);
         float edge=1.-smoothstep(650.,1950.,d);
         float nearHole=smoothstep(10.,48.,d);
-        gl_FragColor=vec4(tint,wisp*edge*nearHole*blend*.26);
+        gl_FragColor=vec4(tint*(.12+.88*smoothstep(-.16,.19,lightDir.y)),wisp*edge*nearHole*blend*.26);
       }`
   })
   const mistVeil=new T.Mesh(new T.PlaneGeometry(5800,5800).rotateX(-Math.PI/2),mistMat)
@@ -235,17 +244,18 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     }
   }
   function clear(){
+    if(!tiles.size)return
     epoch++
     current=''
     tiles.forEach(release)
     tiles.clear()
     group.visible=false
   }
-  function begin(id:string,radius:number){
+  function begin(id:string,radius:number,datum:T.Quaternion){
     clear()
     activeKind=surfaceKindForId(id)
     material.uniforms.kind.value=activeKind
-    globe=new Globe(radius,makeSurfaceElevation(activeKind,pixels))
+    globe=new Globe(radius,makeSurfaceElevation(activeKind,pixels),datum,makeRegion(activeKind,pixels))
   }
   function attach(tile:Patch){
     const {x,z,face}=tile

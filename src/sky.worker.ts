@@ -1,7 +1,7 @@
 import {sphereSampler} from './globe.ts'
 import {patchData} from './globe-mesh.ts'
 import {bakeTile} from './rime-height.ts'
-import {makeSurfaceElevation} from './surface-profiles.ts'
+import {makeRegion,makeSurfaceElevation} from './surface-profiles.ts'
 
 // The reflection probe follows the disk normal. Build linear HDR pixels and
 // the two adjacent 3D noise slices off the flight thread, once per session.
@@ -37,7 +37,7 @@ const getElevation=(kind:number)=>{
 }
 getElevation(0)
 self.onmessage=({data:{x,z,face,grid,epoch,kind}})=>{
-  const heights=bakeTile(sphereSampler(getElevation(kind),grid,face),x,z)
+  const heights=bakeTile(sphereSampler(getElevation(kind),grid,face,makeRegion(kind,pixels)),x,z)
   const patch=patchData(heights,face,x,z,grid)
   self.postMessage({x,z,face,epoch,heights,patch},{transfer:[heights.buffer,patch.positions.buffer,patch.normals.buffer,patch.pattern.buffer]})
 }

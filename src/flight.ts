@@ -1,7 +1,7 @@
 import { tesseractSpawn, tesseractToContinuum, tesseractToVesper, tesseractToWhite, tesseractToFractal, tesseractToQuasar, tesseractToSupernova, TESSERACT_PORTAL_RADIUS, resolveTesseractCollision } from './tesseract4d.ts'
 import { MathUtils as M, Matrix4, Quaternion, Vector3 as V } from 'three'
 
-import {SurfaceFlight,surfaceSteps,surfaceBoost,surfaceCruise,belly,type LandingSite} from './surface-flight.ts'
+import {SurfaceFlight,surfaceSteps,surfaceBoost,surfaceCruise,belly,hullFloor,type LandingSite} from './surface-flight.ts'
 import {SURFACE_IDS,padHeight} from './surface-profiles.ts'
 import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, supernovaExit, tesseractExit, vesperReturn, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
 import { fractalSpawn, fractalReturn } from './fractal.ts'
@@ -77,7 +77,7 @@ export class Flight {
   landing: null | {
     bodyIndex:number, floor:number, pilot:SurfaceFlight|null,
     progress:number, rising:boolean, altitude:number, origin:V, bend:V, angle:number,
-    start:Quaternion, attitude:Quaternion, datum:Quaternion, frame:Quaternion
+    launch?:Quaternion, start:Quaternion, attitude:Quaternion, datum:Quaternion, frame:Quaternion
   }=null
   toggleLanding(){
     if(this.landing){
@@ -87,7 +87,9 @@ export class Flight {
         l.origin.copy(up).applyQuaternion(l.attitude)
         l.angle=0
         l.bend.copy(right).negate().applyQuaternion(l.attitude)
-        l.start.copy(l.attitude).multiply(new Quaternion().setFromAxisAngle(right,1.12))
+        l.launch=this.rot.clone()
+        l.start.copy(l.attitude).multiply(new Quaternion().setFromAxisAngle(up,l.pilot?.heading??0))
+          .multiply(new Quaternion().setFromAxisAngle(right,1.12))
         l.altitude=Math.max(l.altitude,this.target.radius*.45)
         if(l.pilot){
           l.pilot.velocity.setScalar(0)
@@ -113,21 +115,22 @@ export class Flight {
     if(bend.lengthSq()<1e-8)bend.copy(origin).cross(Math.abs(origin.y)<.9?up:right)
     bend.normalize()
     const elev=this.selected===4?1.29:this.selected===1?1.34:this.selected===2?1.30:1.41
+    const guided=this.escort===this.selected
     this.auto=this.orbit=this.tracking=this.cruising=false
     this.stabilised=true
     this.escort=-1
     const id=this.target.id
     // Keep the original scenic approach on first visit. Later descents land
     // directly below the ship, in the same fixed planetary coordinate system.
-    const angle=this.datums.has(id)?0:origin.angleTo(light)-elev
+    const angle=guided&&!this.datums.has(id)?origin.angleTo(light)-elev:0
     const downrange=origin.clone().applyAxisAngle(bend,angle)
     const basis=new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(new V(),bend.clone().cross(downrange),downrange))
     const datum=this.datums.get(id)??basis.clone()
     this.datums.set(id,datum)
     const frame=datum.clone().invert().multiply(basis)
-    this.site?.begin?.(id,this.target.radius*METRES_PER_UNIT)
+    this.site?.begin?.(id,this.target.radius*METRES_PER_UNIT,datum)
     this.site?.orient?.(frame)
-    const floor=this.site?.ground(0,0)??padHeight(id)
+    const floor=this.site?hullFloor(this.site.ground,this.site.ground(0,0)):padHeight(id)
     this.landing={bodyIndex:this.selected,floor,pilot:null,origin,altitude,bend,angle,progress:0,rising:false,
       start:this.rot.clone(),attitude:new Quaternion(),datum,frame}
     return true
@@ -165,10 +168,13 @@ export class Flight {
     this.p.copy(next)
     const heading=l.bend.clone().cross(normal)
     l.attitude.setFromRotationMatrix(new Matrix4().lookAt(new V(),heading,normal))
-    const attitude=l.attitude.clone().multiply(new Quaternion().setFromAxisAngle(right,
-      (l.pilot?1.12:-1.32)*(1-M.smootherstep(t,.29,.69))))
-    this.rot.slerpQuaternions(l.start,attitude,M.smootherstep(t,0,.23))
-    if(l.pilot)this.rot.multiply(new Quaternion().slerp(l.pilot.orientation,M.smootherstep(t,.65,1)))
+    if(l.launch){
+      this.rot.slerpQuaternions(l.start,l.launch,M.smootherstep(t,.25,.92))
+    }else{
+      const attitude=l.attitude.clone().multiply(new Quaternion().setFromAxisAngle(right,
+        -1.32*(1-M.smootherstep(t,.29,.69))))
+      this.rot.slerpQuaternions(l.start,attitude,M.smootherstep(t,0,.23))
+    }
     this.engine=M.damp(this.engine,t===1?0:l.rising?.75:.22,5,dt)
     this.bank=this.pitch=this.yaw=this.roll=this.boost=0
     if(l.rising&&t===0){

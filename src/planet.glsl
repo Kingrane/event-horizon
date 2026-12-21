@@ -11,11 +11,11 @@ float ridges(vec3 p){
   return n;
 }
 void main(){
-  vec3 n=normalize(localP),view=normalize(cameraPosition-(modelMatrix*vec4(localP,1.)).xyz);
+  vec3 n=normalize(localP),view=normalize(-transpose(mat3(viewMatrix))*(modelViewMatrix*vec4(localP,1.)).xyz);
   float mu=dot(n,sunDir);
   float fres=1.-clamp(dot(view,n),0.,1.);
   vec3 p=n;
-  float angle=kind==9.?0.:time*(kind==0.?.024:.013);
+  float angle=(kind==9.||kind==6.||kind==4.||kind==1.)?0.:time*(kind==0.?.024:.013);
   p.xz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p.xz;
   float f=fbm(p*4.);
   vec3 color=vec3(0.),emission=vec3(0.),rim=vec3(0.);
@@ -109,13 +109,12 @@ void main(){
       color*=mix(vec3(1.),mix(vec3(.44,.31,.25),vec3(1.38),smoothstep(.21,.76,hills+.37*(scree-.5))),nearDetail);
       color*=1.-.49*nearDetail*exp(-ravine*24.);
     }
-    float height=rock*.32+basin*.16-rust*.19;
-    vec3 dx=dFdx(n),dy=dFdy(n);
-    vec3 grad=dx*dFdx(height)/max(1e-8,dot(dx,dx))+dy*dFdy(height)/max(1e-8,dot(dy,dy));
-    vec3 relief=normalize(n-.012*grad);
-    mu=mix(mu,dot(relief,sunDir),.61*smoothstep(-.08,.22,mu));
-    emission=vec3(.43,.64,.76)*pow(max(0.,dot(reflect(-sunDir,relief),view)),58.)*basin*smoothstep(0.,.21,mu);
-    rim=vec3(.12,.19,.26)*pow(fres,4.)*smoothstep(-.12,.4,mu);
+    // A broad glint and directional relief stay coherent at orbital speed.
+    vec3 along=sunDir-n*mu;
+    float fall=(salt-fbm(plate*2.7+along*.028));
+    mu+=clamp(fall*1.35,-.1,.1)*smoothstep(-.08,.22,mu);
+    emission=vec3(.32,.44,.53)*pow(max(0.,dot(reflect(-sunDir,n),view)),28.)*basin*smoothstep(0.,.21,mu);
+    rim=vec3(.11,.18,.27)*pow(fres,5.)*smoothstep(-.12,.4,mu);
   }else if(kind==6.){
     // 04.2 NEREID + 03.4 Ocean Rendering + 03.3 Cloud deck with surface shadows!
     float height=fbm(p*2.8+vec3(f,f*.34,0.)+8.)+.15*(ridges(p*18.)-.5);

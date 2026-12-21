@@ -14,12 +14,12 @@ float residual(int column,int row,float f,float phi,float invR){
   return mix(texelFetch(geodesics,ivec2(column,row),0).r,
              texelFetch(geodesics,ivec2(column,row+1),0).r,f)-invR;
 }
-vec4 projectBody(vec3 p){
+vec4 projectRay(vec3 p,vec3 delta){
   float scale=geodesicScale;
   vec3 cam=cameraPosition/scale;
   vec3 ps=p/scale;
   float r=length(ps);
-  vec3 axis=normalize(cam), to=(p-cameraPosition)/scale;
+  vec3 axis=normalize(cam), to=delta/scale;
   float range=length(to);
   vec3 transverse=to-axis*dot(to,axis);
   float span=length(transverse);
@@ -49,7 +49,16 @@ vec4 projectBody(vec3 p){
     q=2.*atan(sin(q*.5),aberration*cos(q*.5));
     ray=transverse/span*sin(q)-axis*cos(q);
   }
-  return projectionMatrix*viewMatrix*vec4(cameraPosition+ray*range*scale,1.);
+  return projectionMatrix*vec4(mat3(viewMatrix)*(ray*range*scale),1.);
+}
+vec4 projectBody(vec3 p){
+  return projectRay(p,p-cameraPosition);
+}
+vec4 projectPlanet(vec3 local){
+  // Three builds the model-view translation on the CPU in double precision.
+  // Subtracting two galactic positions in GLSL would jitter by kilometres.
+  vec3 delta=transpose(mat3(viewMatrix))*(modelViewMatrix*vec4(local,1.)).xyz;
+  return projectRay(cameraPosition+delta,delta);
 }`
 
 export function bendGeometry(root:T.Group,lens:Lens){
@@ -76,6 +85,7 @@ export function bendGeometry(root:T.Group,lens:Lens){
         `)
       }else{
         code=code.replace('gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);','gl_Position=projectBody((modelMatrix*vec4(position,1.)).xyz);')
+          .replace('gl_Position=projectionMatrix*modelViewMatrix*vec4(localP,1.);','gl_Position=projectPlanet(localP);')
           .replace(/gl_Position\s*=\s*projectionMatrix\s*\*\s*viewMatrix\s*\*\s*wp;/,'gl_Position=projectBody(wp.xyz);')
           .replace('gl_Position=projectionMatrix*mv;', 'gl_Position=projectBody(modelMatrix[3].xyz+transpose(mat3(viewMatrix))*vec3(position.xy,0.));')
           .replace('gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);','gl_Position=projectBody(worldPos);')

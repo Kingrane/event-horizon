@@ -15,6 +15,27 @@ import { makeAtmosphere } from './atmosphere.ts'
 import { makeAurora } from './aurora.ts'
 import { RingDebrisField, makeVulcanFragments, makeComet } from './rings.ts'
 const V=T.Vector3
+// Redistribute the existing latitude rings around the camera's sub-point
+// near a planet. Keep localP in the original planetary frame for shading.
+const planetVertex=`
+varying vec3 localP;
+void main(){
+  localP=position;
+  vec3 radial=-transpose(mat3(viewMatrix))*modelViewMatrix[3].xyz;
+  float range=length(radial)/length(modelMatrix[0].xyz);
+  if(range<1.6){
+    vec3 y=normalize(radial);
+    vec3 x=normalize(cross(abs(y.z)<.96?vec3(0.,0.,1.):vec3(1.,0.,0.),y));
+    vec3 z=cross(x,y);
+    float t=1.-uv.y;
+    float theta=3.14159265*mix(t*t*t,t,smoothstep(1.05,1.6,range)*.42);
+    float phi=6.28318531*uv.x;
+    localP=y*cos(theta)+(z*sin(phi)-x*cos(phi))*sin(theta);
+    // Keep the distant shell below the deepest local valleys.
+    localP*=1.-(1.-smoothstep(1.,1.001,range))*.00003/length(modelMatrix[0].xyz);
+  }
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(localP,1.);
+}`
 const vertexShader=`
 varying vec3 localP;
 void main(){
@@ -176,7 +197,7 @@ export class Objects {
   constructor(grain:T.Texture,environment:T.Texture,lens:Lens){
     const surface=(p:T.Vector3,r:number,kind:number)=>{
       const sunDir=p.clone().negate().normalize()
-      const m=new T.ShaderMaterial({vertexShader,fragmentShader:'uniform mat4 modelMatrix;\n'+noise+ringProfile+planet,
+      const m=new T.ShaderMaterial({vertexShader:planetVertex,fragmentShader:'uniform mat4 modelMatrix,modelViewMatrix;\n'+noise+ringProfile+planet,
         uniforms:{grain:{value:grain},kind:{value:kind},moonDiscs:{value:this.moonDiscs},time:this.now,axis:{value:axis},sunDir:{value:sunDir}}})
       const g=new T.SphereGeometry(1,kind===2?40:112,kind===2?28:72)
       const mesh=new T.Mesh(g,m)
@@ -537,7 +558,7 @@ export class Objects {
     const camera=this.camera
     camera.position.copy(eye);camera.quaternion.copy(cam.quaternion)
     camera.aspect=cam.aspect;camera.fov=cam.fov
-    camera.near=world===4?cam.near*FRACTAL_SHIP_SCALE:(world===5||world===6||world===7)?cam.near:.001
+    camera.near=world===0?.00025:world===4?cam.near*FRACTAL_SHIP_SCALE:(world===5||world===6||world===7)?cam.near:.001
     camera.far=world===4?cam.far*FRACTAL_SHIP_SCALE:(world===5||world===6||world===7)?cam.far:4800
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()

@@ -4,7 +4,7 @@ export const segments=96, tileSize=1600, stride=segments+1
 export const tileIndex=(x:number)=>Math.floor(x/tileSize+.5)
 export function coordinate(tile:number,i:number){
   const n=tile*segments+i-segments/2
-  if(Math.abs(n)>=segments/2)return Math.fround(n*tileSize/segments)
+  if(Math.abs(n)>=segments/2)return n*tileSize/segments
   const t=Math.abs(n)/(segments/2)
   return Math.fround(Math.sign(n)*tileSize*.5*(.035*t+.965*t*t*(2-t)))
 }
@@ -15,7 +15,7 @@ function smooth(t:number){
 }
 
 // Identical noise in the worker and the synchronous contact fallback.
-export function makeElevation(pixels:Uint8Array){
+export function noiseField(pixels:Uint8Array){
   const at=(x:number,y:number,c:number)=>pixels[2*((x&255)+256*(y&255))+c]
   function noise(x:number,y:number,z:number){
     const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z)
@@ -27,9 +27,9 @@ export function makeElevation(pixels:Uint8Array){
     }
     return (slice(0)*(1-c)+slice(1)*c)/255
   }
-  function fbm(x:number,y:number,z:number){
+  function fbm(x:number,y:number,z:number,octaves=6){
     let value=0,amp=.54
-    for(let i=0;i<6;i++){
+    for(let i=0;i<octaves;i++){
       value+=amp*noise(x,y,z)
       const prev=x
       x=y*2.08+3.1;y=z*2.08-1.7;z=prev*2.08+5.3
@@ -37,6 +37,11 @@ export function makeElevation(pixels:Uint8Array){
     }
     return value
   }
+  return {noise,fbm}
+}
+
+export function makeElevation(pixels:Uint8Array){
+  const {noise,fbm}=noiseField(pixels)
   return (east:number,south:number)=>{
     const d=Math.hypot(east,south),x=east*.00175,y=south*.00175
     const bed=fbm(x,y,9),offset=bed*.57

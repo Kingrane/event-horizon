@@ -1,4 +1,4 @@
-import { makeElevation, type Elevation } from './rime-height.ts'
+import { makeElevation, noiseField, type Elevation } from './rime-height.ts'
 
 // Index is shared by the worker, the collision sampler and the terrain shader.
 const surfaces=['rime','ember','sable','nereid','giant','ochre','cirrus']
@@ -22,34 +22,15 @@ function smooth(t: number) {
 export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevation {
   if (kind === 0) return makeElevation(pixels)
 
-  const at = (x: number, y: number, c: number) => pixels[2 * ((x & 255) + 256 * (y & 255)) + c]
-  function noise(x: number, y: number, z: number) {
-    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z)
-    const a = smooth(x - i), b = smooth(y - j), c = smooth(z - k)
-    const u = i + 37 * k, v = j + 17 * k
-    const slice = (ch: number) =>
-      (at(u, v, ch) * (1 - a) + at(u + 1, v, ch) * a) * (1 - b) +
-      (at(u, v + 1, ch) * (1 - a) + at(u + 1, v + 1, ch) * a) * b
-    return (slice(0) * (1 - c) + slice(1) * c) / 255
-  }
-  function fbm(x: number, y: number, z: number, octaves = 5) {
-    let value = 0, amp = 0.54
-    for (let i = 0; i < octaves; i++) {
-      value += amp * noise(x, y, z)
-      const prev = x
-      x = y * 2.08 + 3.1; y = z * 2.08 - 1.7; z = prev * 2.08 + 5.3
-      amp *= 0.49
-    }
-    return value
-  }
+  const {fbm}=noiseField(pixels)
 
   if (kind === 1) {
     // Cinder: flat glowing magma valleys framed by fractured basalt cliffs.
     return (east: number, south: number) => {
       const d = Math.hypot(east, south)
       const x = east * 0.0021, y = south * 0.0021
-      const crust = fbm(x, y, 21)
-      const crack = 1 - Math.abs(2 * fbm(x * 1.1 + crust * 0.45, y * 1.1 + crust * 0.45, 43) - 1)
+      const crust = fbm(x, y, 21, 5)
+      const crack = 1 - Math.abs(2 * fbm(x * 1.1 + crust * 0.45, y * 1.1 + crust * 0.45, 43, 5) - 1)
       const wall = smooth((crust - 0.36) / 0.34)
       const spike = Math.pow(crack, 2.2) * wall
       const rough = fbm(x * 18, y * 18, 105, 4)
@@ -63,8 +44,8 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
     return (east: number, south: number) => {
       const d = Math.hypot(east, south)
       const x = east * 0.0019, y = south * 0.0019
-      const base = fbm(x, y, 67)
-      const ridge = 1 - Math.abs(2 * fbm(x * 0.85, y * 0.85, 89) - 1)
+      const base = fbm(x, y, 67, 5)
+      const ridge = 1 - Math.abs(2 * fbm(x * 0.85, y * 0.85, 89, 5) - 1)
       // Simple tiled pseudo-craters using periodic cell distances.
       const cx = east * 0.0012, cy = south * 0.0012
       const fx = cx - Math.floor(cx) - 0.5
@@ -119,10 +100,35 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
   return (east: number, south: number) => {
     const d = Math.hypot(east, south)
     const x = east * 0.0014, y = south * 0.0014
-    const continent = fbm(x, y, 131)
+    const continent = fbm(x, y, 131, 5)
     const detail = fbm(x * 7, y * 7, 173, 4)
     const pad = smooth((140 - d) / 110) * (padHeight("nereid")/10) // Guaranteed landing shoal right under spawn.
     const land = smooth((continent - 0.48) / 0.24) * (145 + (detail - 0.45) * 65)
     return Math.fround(Math.max(0, land * smooth((d - 60) / 550) + pad))
+  }
+}
+
+// The large formations use the same noise slices, orientation and constants
+// as planet.glsl. Local ridges and channels ride on top of that relief.
+export function makeRegion(kind:number,pixels:Uint8Array){
+  if(kind>=4)return
+  const {fbm}=noiseField(pixels)
+  return (x:number,y:number,z:number,h:number)=>{
+    const f=fbm(x*4,y*4,z*4)
+    if(kind===3){
+      const field=fbm(x*2.8+f+8,y*2.8+f*.34+8,z*2.8+8)
+      const land=smooth((field-.505)/.064)
+      return h*(.025+land*.955)+land*37
+    }
+    if(kind===1){
+      const fault=Math.abs(fbm(x*4.1+f*1.75,y*4.1+f*1.75,z*4.1+f*1.75)-.52)
+      return h*(.035+.965*smooth((fault-.012)/.079))
+    }
+    if(kind===0){
+      const bend=.19*fbm(x*17,y*17,z*17)
+      const salt=fbm((x*3.2+f+bend)*2.7,(y*3.2+f*.35+bend)*2.7,(z*3.2+bend)*2.7)
+      return h*(1-.64*smooth((salt-.36)/.3))
+    }
+    return h*(.46+.54*smooth((f-.28)/.42))
   }
 }

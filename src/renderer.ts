@@ -12,7 +12,7 @@ import { geodesicScale } from './projection.ts'
 import { PlanetLight } from './incident-light.ts'
 import { illumination } from './eclipse.ts'
 import { Orrery } from './system.ts'
-import { MASS,SHIP_UNIT } from './scale.ts'
+import { MASS,SHIP_UNIT,METRES_PER_UNIT } from './scale.ts'
 import { Flight, normal, forward, right, up } from './flight.ts'
 import noise from './noise.glsl?raw'
 import sky from './sky.glsl?raw'
@@ -119,14 +119,17 @@ export class Rig {
       offset.lerp(new V(10*Math.sin(t*1.08),6,46),curve)
     }
     cam.position.copy(offset).multiplyScalar(this.zoom).applyQuaternion(rot)
-    if(f.surface&&f.landing&&f.surface.position.y<12000){
-      const basis=f.landing.attitude
-      const offsetM=cam.position.clone().applyQuaternion(basis.clone().invert()).multiplyScalar(10)
-      const p=f.surface.position
-      const minHeight=f.site!.ground(offsetM.x,-offsetM.z)+7
-      if(p.y+offsetM.y<minHeight){
-        offsetM.y=minHeight-p.y
-        cam.position.copy(offsetM).multiplyScalar(.1).applyQuaternion(basis)
+    if(f.landing&&f.site){
+      const body=f.system.bodies[f.landing.bodyIndex]
+      const altitude=(f.p.distanceTo(body.p)-body.radius)*METRES_PER_UNIT
+      if(altitude<12000){
+        const basis=f.landing.attitude
+        const offsetM=cam.position.clone().applyQuaternion(basis.clone().invert()).multiplyScalar(10)
+        const minHeight=f.site.ground(offsetM.x,-offsetM.z)+7
+        if(altitude+offsetM.y<minHeight){
+          offsetM.y=minHeight-altitude
+          cam.position.copy(offsetM).multiplyScalar(.1).applyQuaternion(basis)
+        }
       }
     }
     cam.up.copy(up).applyQuaternion(rot)

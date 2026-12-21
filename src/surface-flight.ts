@@ -4,7 +4,7 @@ import {MathUtils as M,Quaternion,Vector3 as V} from 'three'
 export interface LandingSite {
   id:string
   readonly ready?:boolean
-  begin?:(id:string,radiusMetres:number)=>void
+  begin?:(id:string,radiusMetres:number,datum:Quaternion)=>void
   orient?:(frame:Quaternion)=>void
   ceiling:number
   ground:(east:number,north:number)=>number
@@ -12,6 +12,10 @@ export interface LandingSite {
 
 const up=new V(0,1,0),right=new V(1,0,0),back=new V(0,0,1)
 const hull=Array.from({length:8},(_,i)=>[32*Math.cos(i*Math.PI/4),32*Math.sin(i*Math.PI/4)])
+export function hullFloor(ground:LandingSite['ground'],floor:number){
+  for(const [x,z] of hull)floor=Math.max(floor,ground(x,z))
+  return floor
+}
 export const belly=14.5
 export const surfaceSteps=[.125,.25,.5,1,1.5,2,3,4] as const
 export const surfaceCruise=480, surfaceBoost=1080
@@ -90,8 +94,7 @@ export class SurfaceFlight {
     const ground=site.ground
     // Guard the fuselage and wing tips, then ease up before a rising ridge.
     const floor=ground(0,0)
-    let safe=floor
-    for(const [x,z] of hull)safe=Math.max(safe,ground(x,z))
+    let safe=hullFloor(ground,floor)
     safe+=belly+Math.min(.7,Math.abs(this.bank))*25+Math.min(.7,Math.abs(this.pitch))*31
     // The furthest sample is nearly a kilometre ahead at maximum boost.
     // Keep nearby ridges in the prediction even after that sample passes.
