@@ -20,16 +20,15 @@ test('surface throttle changes speed smoothly and brakes into a hover',()=>{
   assert.ok(f.velocity.length()<.25)
 })
 
-test('maximum boost clears a ridge and eases off at the local boundary',()=>{
-  const site={...plain,ground:(_,north)=>Math.max(0,600-Math.abs(north-5000))}
+test('maximum boost clears a ridge and continues beyond the old local boundary',()=>{
+  const site={...plain,ground:(_,north)=>Math.max(0,600-Math.abs(north-f.position.z-5000))}
   const f=new SurfaceFlight()
   let crest=0
   for(let i=0;i<120*32;i++){
     f.step(site,1/120,boost,0,0,2)
     const north=-f.position.z
     crest=Math.max(crest,f.position.y)
-    assert.ok(f.position.y>=site.ground(0,north)+belly)
-    assert.ok(north<=site.radius)
+    assert.ok(f.position.y>=site.ground(0,0)+belly)
   }
-  assert.ok(crest>590&&f.edge&&f.velocity.length()<50)
+  assert.ok(crest>590&&-f.position.z>site.radius&&f.velocity.length()>2100)
 })

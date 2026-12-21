@@ -1,6 +1,5 @@
 import * as T from 'three'
 import {discFraction} from './disruption.ts'
-import { toBasin } from './basin-frame.ts'
 import { makeSaltBasin } from './basin.ts'
 import { Continuum } from './continuum.ts'
 import { Objects } from './objects.ts'
@@ -26,7 +25,6 @@ import { FRACTAL_WORLD_SCALE, FRACTAL_SHIP_SCALE, fractalSpawn, clampFractalCame
 import { createQuasarNoiseTexture, createQuasarVolumeTexture, createQuasarMaterial, applyQuasarLighting, quasarSpawn } from './quasar.ts'
 import tesseractFrag from './tesseract4d.glsl?raw'
 import {createTesseractMaterial, applyTesseractLighting, clampTesseractCamera, TESSERACT_SHIP_SCALE, tesseractSpawn} from './tesseract4d.ts'
-import { surfaceKindForId } from './surface-profiles.ts'
 import { createSupernovaMaterial, applySupernovaLighting, supernovaSpawn } from './supernova.ts'
 
 const V=T.Vector3, Q=T.Quaternion, M=T.MathUtils
@@ -121,11 +119,11 @@ export class Rig {
       offset.lerp(new V(10*Math.sin(t*1.08),6,46),curve)
     }
     cam.position.copy(offset).multiplyScalar(this.zoom).applyQuaternion(rot)
-    if(f.surface&&f.landing){
+    if(f.surface&&f.landing&&f.surface.position.y<12000){
       const basis=f.landing.attitude
       const offsetM=cam.position.clone().applyQuaternion(basis.clone().invert()).multiplyScalar(10)
       const p=f.surface.position
-      const minHeight=f.site!.ground(p.x+offsetM.x,-p.z-offsetM.z)+7
+      const minHeight=f.site!.ground(offsetM.x,-offsetM.z)+7
       if(p.y+offsetM.y<minHeight){
         offsetM.y=minHeight-p.y
         cam.position.copy(offsetM).multiplyScalar(.1).applyQuaternion(basis)
@@ -173,7 +171,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   scene.environmentRotation.copy(tilt)
   scene.environmentIntensity=.38
   const terrain=makeSaltBasin(grain,worker),basin=terrain.group
-  const site={id:'rime',radius:512000,ceiling:4800,ready:true,ground:terrain.ground,
+  const site={id:'rime',ceiling:4800,ready:true,ground:terrain.ground,begin:terrain.begin,orient:terrain.orient,
     get tiles(){return terrain.count}}
   scene.add(ship,basin)
   const sun=new T.DirectionalLight(0xffd5a5,4.2)
@@ -679,22 +677,20 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     if(!f.landing)terrain.clear()
     else{
       const body=f.system.bodies[f.landing.bodyIndex]
-      const local=toBasin(f.p,body.p,body.radius,f.landing.attitude)
-      const altitude=local.y/10
-      // During descent the tangent frame turns towards the site. Preload
-      // the destination instead of following the approach across space.
+      const altitude=(f.p.distanceTo(body.p)-body.radius)/SHIP_UNIT
       const close=altitude<5200
-      const kind=surfaceKindForId(body.id)
-      terrain.update(f.landing.pilot?.position.x??0,f.landing.pilot?.position.z??0,close,kind)
+      const cruise=f.landing.pilot?.cruise??0
+      terrain.update(close,cruise<=.42)
       if(close){
-        basin.quaternion.copy(f.landing.attitude)
-        basin.position.copy(local).multiplyScalar(-.1).applyQuaternion(basin.quaternion)
+        const {attitude,datum}=f.landing
+        basin.quaternion.copy(datum)
+        basin.position.set(0,-altitude,0).applyQuaternion(attitude)
         const surface=terrain.material.uniforms
+        surface.toLocal.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(attitude)).transpose()
         surface.blend.value=1-M.smoothstep(altitude,530,5200)
-        surface.shipXZ.value.set(local.x*.1,local.z*.1)
-        surface.height.value=altitude-site.ground(local.x,-local.z)/10
+        surface.height.value=altitude-site.ground(0,0)/10
         surface.time.value=time
-        surface.lightDir.value.copy(sun.position).normalize().applyQuaternion(basin.quaternion.clone().invert())
+        surface.lightDir.value.copy(sun.position).normalize().applyMatrix3(surface.toLocal.value)
       }
     }
     hullLight.hullGain.value=0

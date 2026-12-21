@@ -373,7 +373,7 @@ import {PlanetLight} from '../src/incident-light.ts'
 
 test('local flight tracks a moving planet and rejoins the orbital path without teleporting',()=>{
   const f=new Flight()
-  f.site={id:'rime',radius:48000,ceiling:4800,ground:(_,north)=>Math.max(0,Math.min(700,north*.35))}
+  f.site={id:'rime',ceiling:4800,ground:(_,north)=>Math.max(0,Math.min(700,(north-(f.surface?.position.z??0))*.35))}
   f.selectSite(9);f.autopilot();fly(f,25)
   assert.ok(f.toggleLanding())
   fly(f,26)

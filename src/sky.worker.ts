@@ -1,3 +1,5 @@
+import {sphereSampler} from './globe.ts'
+import {patchData} from './globe-mesh.ts'
 import {bakeTile} from './rime-height.ts'
 import {makeSurfaceElevation} from './surface-profiles.ts'
 
@@ -34,7 +36,8 @@ const getElevation=(kind:number)=>{
   return fn
 }
 getElevation(0)
-self.onmessage=({data:{x,z,epoch,kind=0}})=>{
-  const heights=bakeTile(getElevation(kind),x,z)
-  self.postMessage({x,z,epoch,heights},{transfer:[heights.buffer]})
+self.onmessage=({data:{x,z,face,grid,epoch,kind}})=>{
+  const heights=bakeTile(sphereSampler(getElevation(kind),grid,face),x,z)
+  const patch=patchData(heights,face,x,z,grid)
+  self.postMessage({x,z,face,epoch,heights,patch},{transfer:[heights.buffer,patch.positions.buffer,patch.normals.buffer,patch.pattern.buffer]})
 }

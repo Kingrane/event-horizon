@@ -1,10 +1,11 @@
 import {MathUtils as M,Quaternion,Vector3 as V} from 'three'
 
-// Tangent coordinates in metres, independent of the planet's orbit and spin.
+// Ground probes are metre offsets in the current transported frame.
 export interface LandingSite {
   id:string
   readonly ready?:boolean
-  radius:number
+  begin?:(id:string,radiusMetres:number)=>void
+  orient?:(frame:Quaternion)=>void
   ceiling:number
   ground:(east:number,north:number)=>number
 }
@@ -23,11 +24,26 @@ export class SurfaceFlight {
   heading=0
   pitch=0
   bank=0
-  edge=false
+  frame=new Quaternion()
+  // X/Z odometry is diagnostic only. The quaternion stores the actual location.
+  distance=0
+  cruise=0
+  private lowHeight=0
+  private axis=new V()
+  private move(radius:number,dt:number){
+    const v=this.velocity
+    const ds=Math.hypot(v.x,v.z)*dt
+    if(!ds)return
+    this.distance+=ds*radius/(radius+this.position.y)
+    this.axis.set(v.z,0,-v.x).normalize()
+    this.frame.multiply(this.rotation.setFromAxisAngle(this.axis,ds/(radius+this.position.y))).normalize()
+    this.position.x+=v.x*dt
+    this.position.z+=v.z*dt
+  }
   private desired=new V()
   private rotation=new Quaternion()
 
-  step(site:LandingSite,dt:number,keys:Set<string>,yaw:number,pitch:number,multiplier:number=1){
+  step(site:LandingSite,dt:number,keys:Set<string>,yaw:number,pitch:number,multiplier:number=1,radius=1e8){
     const axis=(a:string,b:string)=>Number(keys.has(a))-Number(keys.has(b))
     const fast=keys.has('ShiftLeft')||keys.has('ShiftRight')
     const scale=M.clamp(multiplier,surfaceSteps[0],surfaceSteps[surfaceSteps.length-1])
@@ -43,30 +59,39 @@ export class SurfaceFlight {
     this.orientation.multiply(this.rotation.setFromAxisAngle(back,this.bank))
     this.desired.y+=lift*(fast?210:100)*Math.min(scale,2.5)
     const p=this.position,v=this.velocity
-    const radius=Math.hypot(p.x,p.z)
-    this.edge=radius>site.radius*.85
-    // Remove outward thrust gradually, preserving motion along the boundary.
-    if(this.edge){
-      const out=Math.max(0,(p.x*this.desired.x+p.z*this.desired.z)/radius)
-      const brake=out*M.smoothstep(radius,site.radius*.85,site.radius*.98)/radius
-      this.desired.x-=p.x*brake
-      this.desired.z-=p.z*brake
+    // Lift above detailed terrain before accelerating. On release finish
+    // braking at altitude so the destination can stream in before touchdown.
+    if(keys.has('KeyB')||this.cruise>0){
+      if(!this.cruise)this.lowHeight=p.y
+      this.cruise=M.clamp(this.cruise+(keys.has('KeyB')?dt:-dt)/3,0,1)
+      const h=this.cruise
+      const high=M.smootherstep(h,.03,1)
+      this.orientation.setFromAxisAngle(up,this.heading)
+        .multiply(this.rotation.setFromAxisAngle(right,M.clamp(this.pitch-.41*high,-1.48,1.48)))
+        .multiply(this.rotation.setFromAxisAngle(back,this.bank))
+      const speed=M.smootherstep(h,.42,1)*Math.sqrt(scale)*Math.PI/45
+      const old=p.y
+      if(speed>0)this.lowHeight=4200
+      p.y=M.lerp(this.lowHeight,4200,M.smootherstep(h,0,.32))+radius*.022*high
+      v.set(-Math.sin(this.heading),0,-Math.cos(this.heading)).multiplyScalar(speed*(radius+p.y))
+      v.y=(p.y-old)/dt
+      this.move(radius,dt)
+      site.orient?.(this.frame)
+      this.clearance=p.y-belly-(p.y<52000?site.ground(0,0):0)
+      if(!h)v.setScalar(0)
+      return
     }
     // Let thrust build up, but arrest drift promptly on release or reversal.
     const braking=v.dot(this.desired)<=0||this.desired.lengthSq()<v.lengthSq()*.95
     v.lerp(this.desired,1-Math.exp(-dt*(braking?4.6:2.7)))
-    p.addScaledVector(v,dt)
-    const length=Math.hypot(p.x,p.z)
-    if(length>site.radius){
-      p.x*=site.radius/length;p.z*=site.radius/length
-      const outward=Math.max(0,(v.x*p.x+v.z*p.z)/(site.radius*site.radius))
-      v.x-=outward*p.x;v.z-=outward*p.z
-    }
+    p.y+=v.y*dt
+    this.move(radius,dt)
+    site.orient?.(this.frame)
     const ground=site.ground
     // Guard the fuselage and wing tips, then ease up before a rising ridge.
-    const floor=ground(p.x,-p.z)
+    const floor=ground(0,0)
     let safe=floor
-    for(const [x,z] of hull)safe=Math.max(safe,ground(p.x+x,-p.z+z))
+    for(const [x,z] of hull)safe=Math.max(safe,ground(x,z))
     safe+=belly+Math.min(.7,Math.abs(this.bank))*25+Math.min(.7,Math.abs(this.pitch))*31
     // The furthest sample is nearly a kilometre ahead at maximum boost.
     // Keep nearby ridges in the prediction even after that sample passes.
@@ -74,7 +99,7 @@ export class SurfaceFlight {
     let liftTo=safe
     for(let i=1;i<=samples;i++){
       const t=.45*i/samples
-      liftTo=Math.max(liftTo,ground(p.x+v.x*t,-p.z-v.z*t)+belly)
+      liftTo=Math.max(liftTo,ground(v.x*t,-v.z*t)+belly)
     }
     if(p.y<liftTo)p.y=Math.max(safe,M.damp(p.y,liftTo,7,dt))
     if(p.y<=safe+.01)v.y=Math.max(0,v.y)

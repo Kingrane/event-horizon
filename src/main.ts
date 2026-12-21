@@ -400,23 +400,25 @@ async function start(){
     const landing=f.landing
     const pilot=f.surface
     const metres=pilot?Math.round(pilot.clearance):landing?Math.max(0,Math.round((dist-body.radius)*METRES_PER_UNIT-14.5-landing.floor)):0
+    const location=pilot?pilot.position.clone().set(0,1,0).applyQuaternion(pilot.frame):null
+    const coordinates=location?'  ·  '+(Math.asin(M.clamp(-location.z,-1,1))*180/Math.PI).toFixed(2)+'°  '+(Math.atan2(location.x,location.y)*180/Math.PI).toFixed(2)+'°':''
     const elevation=metres>=10000?Math.round(metres/1000)+t(' км',' km'):metres+t(' м',' m')
-    const hint=pilot?(pilot.edge?t('Край зоны · L — на орбиту','Zone edge · L to orbit'):t('Колесо — тяга · L — на орбиту','Wheel for thrust · L to orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
+    const hint=pilot?(pilot.cruise?t('Отпусти B — снижение · L — орбита','Release B to descend · L orbit'):t('B — облёт · L — на орбиту','B circumnavigate · L orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
       ready&&body&&SURFACE_IDS.has(body.id)?t('L — посадка · R — сканировать','L land · R scan'):wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
-    el('navReadout').textContent=body?siteName(body)+'  /  '+(landing?elevation:(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4||f.world===7?'':' Rₛ'))+'\n'+axis+hint:axis
+    el('navReadout').textContent=body?siteName(body)+'  /  '+(landing?elevation+coordinates:(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4||f.world===7?'':' Rₛ'))+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
     el('interface').classList.toggle('hidden',!hud||!!f.transit)
     el('notice').style.opacity=String(M.clamp(notice*2,0,1))
     const localSpeed=pilot?.velocity.length()??0
-    el('speed').textContent=landing?.progress===1?String(Math.round(localSpeed)):(f.v.length()/LIGHT_SPEED).toFixed(3)
-    el('speedUnit').textContent=landing?.progress===1?t('м/с','m/s'):'c'
+    el('speed').textContent=landing?.progress===1?String(Math.round(localSpeed>9999?localSpeed/1000:localSpeed)):(f.v.length()/LIGHT_SPEED).toFixed(3)
+    el('speedUnit').textContent=landing?.progress===1?(localSpeed>9999?t('км/с','km/s'):t('м/с','m/s')):'c'
     el('range').textContent=(f.world===1||f.world===4||f.world===7?dist:f.p.length()/f.radiusUnit).toFixed(2)
     if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1||f.world===4||f.world===7?'hidden':'visible'
     el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':f.world===4?'#f7c488':f.world===5?'#9ee4ff':f.world===6?'#ff9bb2':''
     el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
     el('throttle').style.width=2+Math.min(1,pilot?localSpeed/(surfaceBoost*f.surfaceMultiplier):f.v.length()/(f.world===7?Math.max(185,72*f.throttle)/.94:BOOST))*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(Math.abs(f.gravity))*.5)*98+'%'
-    el('assist').textContent=pilot?t('Над поверхностью','Surface flight')+' ×'+f.surfaceMultiplier:landing?(landing.rising?t('Взлёт','Ascent'):landing.progress===1?t('На поверхности','Landed'):t('Снижение','Descent')):f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.world===7?t('Тессеракт','Tesseract')+' ×'+f.throttle:f.world===6?t('Сверхновая','Supernova'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
+    el('assist').textContent=pilot?(pilot.cruise?t('Облёт','Globe cruise'):t('Над поверхностью','Surface flight'))+' ×'+f.surfaceMultiplier:landing?(landing.rising?t('Взлёт','Ascent'):landing.progress===1?t('На поверхности','Landed'):t('Снижение','Descent')):f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.world===7?t('Тессеракт','Tesseract')+' ×'+f.throttle:f.world===6?t('Сверхновая','Supernova'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')

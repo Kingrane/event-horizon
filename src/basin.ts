@@ -1,66 +1,51 @@
 import * as T from 'three'
-import {bakeTile,coordinate,groundAt,segments,stride,tileIndex,type Elevation} from './rime-height.ts'
-import {makeSurfaceElevation} from './surface-profiles.ts'
+import {bakeTile,segments,stride} from './rime-height.ts'
+import {makeSurfaceElevation,surfaceKindForId} from './surface-profiles.ts'
+import {Globe,nearby,tileAt} from './globe.ts'
+import {patchData,type PatchData} from './globe-mesh.ts'
 import noise from './noise.glsl?raw'
 
-function geometry(heights:Float32Array,tx:number,tz:number,sample:Elevation){
+const indices=new Uint16Array(segments*segments*6)
+for(let z=0,k=0;z<segments;z++)for(let x=0;x<segments;x++){
+  const a=z*stride+x,b=a+stride
+  indices[k++]=a;indices[k++]=b;indices[k++]=a+1
+  indices[k++]=b;indices[k++]=b+1;indices[k++]=a+1
+}
+function geometry(data:PatchData){
   const grid=new T.BufferGeometry()
-  const normals=new T.BufferAttribute(new Float32Array(stride*stride*3),3)
-  const n=new T.Vector3()
-  const pos=new T.BufferAttribute(new Float32Array(stride*stride*3),3)
-  const indices=new Uint16Array(segments*segments*6)
-  let k=0
-  for(let z=0;z<stride;z++)for(let x=0;x<stride;x++){
-    const a=z*stride+x,b=a+stride
-    const u=coordinate(tx,x),v=coordinate(tz,z)
-    pos.setXYZ(a,u,heights[a],v)
-    // Take the derivative across the boundary too, so both meshes
-    // reconstruct the same normal even when the neighbour is unloaded.
-    const left=coordinate(tx,x-1),right=coordinate(tx,x+1)
-    const top=coordinate(tz,z-1),bottom=coordinate(tz,z+1)
-    const dx=((x?heights[a-1]:sample(left,v))-(x<segments?heights[a+1]:sample(right,v)))/(right-left)
-    const dz=((z?heights[a-stride]:sample(u,top))-(z<segments?heights[b]:sample(u,bottom)))/(bottom-top)
-    n.set(dx,1,dz).normalize()
-    normals.setXYZ(a,n.x,n.y,n.z)
-    if(x===segments||z===segments)continue
-    indices[k++]=a;indices[k++]=b;indices[k++]=a+1
-    indices[k++]=b;indices[k++]=b+1;indices[k++]=a+1
-  }
-  grid.setAttribute('position',pos)
+  grid.setAttribute('position',new T.BufferAttribute(data.positions,3))
+  grid.setAttribute('normal',new T.BufferAttribute(data.normals,3))
+  grid.setAttribute('pattern',new T.BufferAttribute(data.pattern,3))
   grid.setIndex(new T.BufferAttribute(indices,1))
-  grid.setAttribute('normal',normals)
   return grid
 }
 
 export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
   const pixels=grain.image.data as Uint8Array
-  const samplers=new Map<number,Elevation>()
-  let activeKind=0
-  const getSampler=(kind:number)=>{
-    let fn=samplers.get(kind)
-    if(!fn){fn=makeSurfaceElevation(kind,pixels);samplers.set(kind,fn)}
-    return fn
-  }
+  let activeKind=0,globe:Globe
   const material=new T.ShaderMaterial({
-    uniforms:{shipXZ:{value:new T.Vector2()},grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0},kind:{value:0},time:{value:0}},
+    uniforms:{toLocal:{value:new T.Matrix3()},shipXZ:{value:new T.Vector2()},grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0},kind:{value:0},time:{value:0}},
     side:T.DoubleSide,transparent:true,
     vertexShader:`
-      varying vec3 local,slope;
+      attribute vec3 pattern;
+      uniform mat3 toLocal;
+      varying vec3 local,slope,relative;
       void main(){
-        local=position;
-        slope=normal;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(local,1.);
+        local=pattern;
+        relative=toLocal*(modelMatrix*vec4(position,1.)).xyz;
+        slope=toLocal*mat3(modelMatrix)*normal;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:noise+`
-      varying vec3 local,slope;
+      varying vec3 local,slope,relative;
       uniform vec3 lightDir;
       uniform float blend,height,kind,time;
       uniform vec2 shipXZ;
       void main(){
-        vec3 n=normalize(cross(dFdx(local),dFdy(local)));
+        vec3 n=normalize(cross(dFdx(relative),dFdy(relative)));
         if(n.y<0.)n=-n;
         n=normalize(mix(n,slope,.78));
-        float d=length(local.xz-shipXZ);
+        float d=length(relative.xz);
         vec3 q=local*vec3(.026,.081,.026);
         float salt=fbm(q);
         float vein=abs(noise3(q*1.6+salt*.74)-.53);
@@ -72,7 +57,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
         if(detailWeight>.001){
           grit+=detailWeight*(.72*noise3(local*1.65)+.28*noise3(local.yzx*3.43)-.5);
         }
-        vec2 groundOffset=local.xz-shipXZ;
+        vec2 groundOffset=relative.xz;
         vec2 footprint=(groundOffset+lightDir.xz*height/max(.45,lightDir.y))/vec2(4.,8.);
         float shadow=1.-.85*exp(-height*.025)*exp(-dot(footprint,footprint));
         float haze=1.-exp(-length(groundOffset)*.00032);
@@ -193,16 +178,16 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     transparent:true,depthWrite:false,side:T.DoubleSide,
     vertexShader:`varying vec3 worldP;uniform vec2 shipXZ;
       void main(){
-        vec3 p=vec3(shipXZ.x+position.x,16.5,shipXZ.y+position.z);
+        vec3 p=vec3(position.x,16.5,position.z);
         worldP=p;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:noise+`varying vec3 worldP;uniform vec2 shipXZ;uniform float blend,kind,time;
       void main(){
         if(kind<3.5)discard;
-        float d=length(worldP.xz-shipXZ);
+        float d=length(worldP.xz);
         vec2 drift=kind<4.5?vec2(time*7.2,time*.9):vec2(-time*8.4,time*1.3);
-        vec2 uv=(worldP.xz+drift)*.0042;
+        vec2 uv=(worldP.xz+shipXZ+drift)*.0042;
         float n1=fbm(vec3(uv,time*.018));
         float n2=noise3(vec3(uv*2.9+n1*.9,time*.03));
         float wisp=smoothstep(.40,.84,n1*.66+n2*.34);
@@ -218,71 +203,97 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
   mistVeil.frustumCulled=false
   mistVeil.visible=false
   group.add(mistVeil)
-  type Patch={x:number,z:number,heights?:Float32Array,mesh?:T.Mesh}
+  type Patch={face:number,x:number,z:number,heights?:Float32Array,data?:PatchData,mesh?:T.Mesh}
   const tiles=new Map<string,Patch>()
-  let cx=NaN,cz=NaN,epoch=0,failed=false
-  const key=(x:number,z:number)=>x+','+z
-  const ground=(east:number,north:number)=>{
-    const tile=tiles.get(key(tileIndex(east/10),tileIndex(-north/10)))
-    return groundAt(tile?.heights,east,north,getSampler(activeKind))?.metres??0
+  let current='',epoch=0,failed=false,requesting=false
+  const key=(face:number,x:number,z:number)=>face+','+x+','+z
+  const lookup=(face:number,x:number,z:number)=>tiles.get(key(face,x,z))?.heights
+  const ground=(east:number,north:number)=>globe.ground(east,north,lookup)
+  function request(){
+    if(failed||requesting)return
+    for(const {x,z,face,heights} of tiles.values()){
+      if(heights)continue
+      requesting=true
+      worker.postMessage({x,z,face,grid:globe.grid,epoch,kind:activeKind})
+      break
+    }
   }
   worker.onmessage=({data})=>{
-    if(data.epoch!==epoch)return
-    const tile=tiles.get(key(data.x,data.z))
-    if(tile&&!tile.heights)tile.heights=data.heights
+    requesting=false
+    const tile=tiles.get(key(data.face,data.x,data.z))
+    if(data.epoch===epoch&&tile&&!tile.heights){
+      tile.heights=data.heights
+      tile.data=data.patch
+    }
+    request()
   }
-  worker.onerror=()=>{failed=true}
-  worker.onmessageerror=()=>{failed=true}
+  worker.onerror=worker.onmessageerror=()=>{failed=true}
   function release(tile:Patch){
     if(tile.mesh){
       group.remove(tile.mesh)
       tile.mesh.geometry.dispose()
     }
-    tiles.delete(key(tile.x,tile.z))
   }
   function clear(){
-    if(!tiles.size)return
     epoch++
-    cx=cz=NaN
+    current=''
     tiles.forEach(release)
+    tiles.clear()
     group.visible=false
   }
+  function begin(id:string,radius:number){
+    clear()
+    activeKind=surfaceKindForId(id)
+    material.uniforms.kind.value=activeKind
+    globe=new Globe(radius,makeSurfaceElevation(activeKind,pixels))
+  }
   function attach(tile:Patch){
-    const s=getSampler(activeKind)
-    tile.heights??=bakeTile(s,tile.x,tile.z)
-    tile.mesh=new T.Mesh(geometry(tile.heights,tile.x,tile.z,s),material)
+    const {x,z,face}=tile
+    tile.heights??=bakeTile(globe.samples[face],x,z)
+    const data=tile.data??patchData(tile.heights,face,x,z,globe.grid)
+    tile.mesh=new T.Mesh(geometry(data),material)
+    tile.mesh.userData.center=new T.Vector3().fromArray(data.center)
     tile.mesh.renderOrder=-5
+    tile.data=undefined
     group.add(tile.mesh)
   }
-  function update(east:number,south:number,visible:boolean,kind=0){
-    if(kind!==activeKind){
-      clear()
-      activeKind=kind
-      material.uniforms.kind.value=kind
-    }
-    const x=tileIndex(east/10),z=tileIndex(south/10)
-    if(x!==cx||z!==cz){
-      cx=x;cz=z
-      for(const tile of tiles.values()){
-        if(Math.max(Math.abs(tile.x-x),Math.abs(tile.z-z))>2)release(tile)
-      }
-      // Send nearest tiles first. The outer ring enters behind the haze.
-      for(let r=0;r<=2;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
-        const id=key(x+i,z+j)
-        if(tiles.has(id))continue
-        const tile={x:x+i,z:z+j}
-        tiles.set(id,tile)
-        if(!failed)worker.postMessage({...tile,epoch,kind:activeKind})
-      }
-    }
+  const origin=new T.Vector3()
+  function update(visible:boolean,stream:boolean){
     group.visible=visible
-    mistVeil.visible=visible&&activeKind>=4
-    const current=tiles.get(key(x,z))!
-    if(visible&&!current.mesh)attach(current)
-    // Bound the main-thread upload cost even after a tab resumes.
-    for(const tile of tiles.values()){
-      if(!tile.mesh&&(tile.heights||failed)){attach(tile);break}
+    if(!stream){
+      if(tiles.size)clear()
+      return
     }
+    const {face,x,z}=tileAt(globe.up,globe.grid)
+    const id=key(face,x,z)
+    if(id!==current){
+      current=id
+      const next=new Map<string,Patch>()
+      for(const tile of nearby(globe.up,globe.grid).slice(0,25)){
+        const k=key(tile.face,tile.x,tile.z)
+        next.set(k,tiles.get(k)??tile)
+        tiles.delete(k)
+      }
+      tiles.forEach(release)
+      tiles.clear()
+      next.forEach((v,k)=>tiles.set(k,v))
+      request()
+    }
+    const center=tiles.get(id)!
+    if(visible&&!center.mesh)attach(center)
+    // Upload at most one neighbour per frame, even after rapid time jumps.
+    for(const tile of tiles.values()){
+      if(!tile.mesh&&(tile.data||failed)){attach(tile);break}
+    }
+    if(!visible)return
+    mistVeil.visible=activeKind>=4
+    mistVeil.quaternion.copy(globe.frame)
+    origin.copy(globe.up).multiplyScalar(globe.grid.r)
+    for(const tile of tiles.values()){
+      if(tile.mesh)tile.mesh.position.subVectors(tile.mesh.userData.center,origin)
+    }
+    material.uniforms.shipXZ.value.set(origin.x+.41*origin.y,origin.z-.32*origin.y)
   }
-  return {group,material,update,clear,ground,get count(){return tiles.size}}
+  const orient=(frame:T.Quaternion)=>globe.orient(frame)
+  return {group,material,update,clear,begin,orient,ground,get count(){return tiles.size}}
 }
