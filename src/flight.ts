@@ -42,6 +42,8 @@ export class Flight {
   transit = 0
   world = 0
   dest = -1
+  disruptionStart:number|null=null
+  eventAge(at=this.clock){return this.disruptionStart===null?-1:at-this.disruptionStart}
   sinceJump=100
   clock=0
   w=0
@@ -441,6 +443,7 @@ export class Flight {
     this.escort=-1
     this.rot.identity()
     if(this.world===0){
+      this.disruptionStart=null
       this.p.set(0,0,start)
       this.v.set(0,0,0)
       this.sampleInterval=.10

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { ringAxis as axis } from './eclipse.ts'
 import noise from './noise.glsl?raw'
 import planet from './planet.glsl?raw'
+import {makeDisruption} from './disruption.ts'
 import { bendGeometry } from './projection.ts'
 import type { Lens } from './lens.ts'
 import { Debris } from './debris.ts'
@@ -145,6 +146,7 @@ export class Objects {
   scene=new T.Scene()
   camera=new T.PerspectiveCamera(49,1,.001,4800)
   private primary=new T.Group()
+  private disruption:ReturnType<typeof makeDisruption>
   private beyond=new T.Group()
   private whiteGroup=new T.Group()
   private whiteParts:T.Object3D[]=[]
@@ -524,12 +526,14 @@ export class Objects {
     )
     this.debris=new Debris(grain)
     this.primary.add(this.debris.group)
+    this.disruption=makeDisruption(grain)
+    this.primary.add(this.disruption.group)
     this.edge=bendGeometry(this.primary,lens)
     this.occluder.renderOrder=-10
     this.scene.environment=environment;this.scene.environmentIntensity=.21
     this.scene.add(this.primary,this.beyond,this.whiteGroup,this.fractalGroup,this.quasarGroup,this.supernovaGroup,this.tesseractGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
   }
-  draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number,system:Orrery){
+  draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number,system:Orrery,eventAge=-1){
     const camera=this.camera
     camera.position.copy(eye);camera.quaternion.copy(cam.quaternion)
     camera.aspect=cam.aspect;camera.fov=cam.fov
@@ -538,6 +542,7 @@ export class Objects {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     if(world===0){
+      this.disruption.update(eventAge)
       this.debris.update(camera,time,system)
       this.ringDebris.update(eye,system.bodies[1].p,time)
       this.vulcanSlabs.position.copy(system.bodies[2].p)

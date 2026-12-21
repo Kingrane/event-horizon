@@ -5,7 +5,7 @@ uniform vec3 eye, pole;
 uniform sampler2D paths, sky, matter, pathZ, archive;
 uniform float reduced, jump;
 uniform float time, critical, warp, fold, phase, quality, pixels;
-uniform float uStarGain, uRing, uHalo, uBlack, uDensity;
+uniform float uFed,uStarGain, uRing, uHalo, uBlack, uDensity;
 uniform float uTemp, uBright, uSat, uContrast, uDetail, uTurb, uSpeed, uHot, uGlow, uLegacy;
 uniform vec3 uOuter, uInner;
 vec2 pairAt(int i,int j) {
@@ -434,6 +434,8 @@ void main(){
       transmission*=1.-a;
     }
   }
+  light*=uFed;
+  transmission=mix(1.,transmission,uFed);
   // The unresolved higher-order images concentrate at the critical impact parameter.
   float fine=abs(q-critical*(1.+.0017));
   float ring=exp(-gap/max(.00049,aa*.5))*min(1.,.00164/aa);

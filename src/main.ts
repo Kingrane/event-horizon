@@ -1,4 +1,5 @@
 import './style.css'
+import {eventDuration} from './disruption.ts'
 import {surfaceBoost} from './surface-flight.ts'
 import {SURFACE_IDS} from './surface-profiles.ts'
 import {openCatalog} from './catalog.ts'
@@ -283,6 +284,11 @@ async function start(){
     if(e.code==='KeyF')fullscreen()
     if(e.code==='KeyH')hud=!hud
     if(flight.transit)return
+    if(e.code==='KeyY'&&!flight.world&&!flight.landing){
+      const on=flight.eventAge()<0||flight.eventAge()>=eventDuration
+      flight.disruptionStart=on?flight.clock:null
+      tell(on?t('Приливное разрушение  ·  Y — завершить','Tidal disruption  ·  Y to end'):t('Обычный полёт','Normal flight'))
+    }
     if(e.code==='KeyL'){
       if(flight.site?.ready===false){tell(t('Рельеф пока недоступен','Terrain not ready'));return}
       if(flight.toggleLanding()){

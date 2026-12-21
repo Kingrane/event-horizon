@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {discFraction} from './disruption.ts'
 import { toBasin } from './basin-frame.ts'
 import { makeSaltBasin } from './basin.ts'
 import { Continuum } from './continuum.ts'
@@ -210,7 +211,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   draw(stars.low,background)
   const skyMat=pass(noise+space.replace('#include <beyond>',beyond),{archive:null,rs:MASS,matter:bodies.texture,pathZ:bodies.depthTexture,jump:0,reduced:0,frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
     paths:lens.map,sky:stars.texture,time:0,critical:0,warp:0,fold:0,phase:0,quality:4,pixels:1,grain,
-    uStarGain:1,uRing:1,uHalo:1,uBlack:0,uDensity:1,uTemp:.5,uBright:1,uSat:1,uContrast:1,uDetail:1,uTurb:1,uSpeed:1,uHot:1,uGlow:1,uLegacy:0,
+    uFed:1,uStarGain:1,uRing:1,uHalo:1,uBlack:0,uDensity:1,uTemp:.5,uBright:1,uSat:1,uContrast:1,uDetail:1,uTurb:1,uSpeed:1,uHot:1,uGlow:1,uLegacy:0,
     uOuter:new T.Color(1,.135,.018),uInner:new T.Color(1,.49,.21)})
   const fractalMat=new T.ShaderMaterial({
     glslVersion:T.GLSL3,
@@ -339,7 +340,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     u.matter.value=archiveBodies.texture;u.pathZ.value=archiveBodies.depthTexture
     u.pixels.value=640;u.quality.value=3
     geodesicScale.value=MASS
-    objects.draw(gpu,playbackCamera,p,0,time,lens.angle,pastSystem)
+    objects.draw(gpu,playbackCamera,p,0,time,lens.angle,pastSystem,f.eventAge(time))
+    u.uFed.value=discFraction(f.eventAge(time))
     u.archive.value=null
     draw(archive,skyMat)
     u.matter.value=bodies.texture;u.pathZ.value=bodies.depthTexture
@@ -395,6 +397,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     u.archive.value=archive.texture
     u.reduced.value=+rig.reduced
     u.fold.value=0
+    u.uFed.value=f.world===0?discFraction(f.eventAge()):1
     u.phase.value=phase
 
     bounce.intensity=0
@@ -524,7 +527,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       gpu.setClearColor(0,0)
       gpu.clear()
       geodesicScale.value=MASS
-      objects.draw(gpu,cam,worldEye,0,f.clock,lens.angle,f.system)
+      objects.draw(gpu,cam,worldEye,0,f.clock,lens.angle,f.system,f.eventAge())
     }
     if(leaving||leavingTess){
       if(phase===7){
