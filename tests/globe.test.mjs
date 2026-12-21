@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {Vector3,Quaternion} from 'three'
 import {Globe,direction,faceAt,project,nearby,tileAt} from '../src/globe.ts'
 import {bakeTile,coordinate,segments,tileSize} from '../src/rime-height.ts'
-import {patchData} from '../src/globe-mesh.ts'
+import {patchData,ridgeData,ridgeSize,ridgePitch} from '../src/globe-mesh.ts'
 import {Flight} from '../src/flight.ts'
-import {SURFACE_IDS} from '../src/surface-profiles.ts'
+import {SURFACE_IDS,makeRegion,makeSurfaceElevation} from '../src/surface-profiles.ts'
 import {sites} from '../src/system.ts'
 import {METRES_PER_UNIT} from '../src/scale.ts'
 const up=new Vector3(0,1,0)
@@ -43,6 +43,39 @@ test('streamed triangle, synchronous probe and curved vertex agree away from the
     assert.ok(Math.abs(h-globe.ground(0,0,()=>undefined))<1e-5)
     assert.ok(vertex.distanceTo(p.multiplyScalar(g.r+h/10))<.001)
     assert.ok(vertex.dot(new Vector3().fromArray(data.normals,index*3))>0)
+  }
+})
+
+test('regional relief keeps the same radial samples while the window recentres',()=>{
+  for(const radius of [8*METRES_PER_UNIT,2.15*10/.00018]){
+    const globe=new Globe(radius,(x,z)=>55+40*Math.sin(x*.003)*Math.cos(z*.004))
+    const {grid:g,samples}=globe,face=1
+    const a=ridgeData(samples[face],face,1,1,g),b=ridgeData(samples[face],face,2,1,g)
+    const stride=tileSize/ridgePitch(g)
+    const point=(sheet,i)=>new Vector3().fromArray(sheet.patch.positions,3*i)
+      .add(new Vector3().fromArray(sheet.patch.center))
+    for(let i=0;i<ridgeSize;i+=7)for(let j=stride;j<ridgeSize;j+=5){
+      const k=i*ridgeSize+j
+      assert.ok(point(a,k).distanceTo(point(b,k-stride))<.002)
+      assert.equal(a.map[k],b.map[k-stride])
+      assert.ok(Math.abs((point(a,k).length()-g.r)-(2*a.map[k]-90))<1.002)
+    }
+    const mid=(ridgeSize*ridgeSize-1)/2
+    assert.ok(Math.abs(point(a,mid).length()-g.r-samples[face](tileSize,tileSize))<.001)
+  }
+})
+
+test('Nereid pad and the lagoon ahead remain above and at sea level for any first approach',()=>{
+  let seed=6729
+  const pixels=Uint8Array.from({length:256*256*2},()=>((seed=Math.imul(seed,1664525)+1013904223)>>>24))
+  const profile=makeSurfaceElevation(3,pixels),region=makeRegion(3,pixels)
+  for(const angle of [0,1.21,Math.PI]){
+    const datum=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),angle)
+    const g=new Globe(8*METRES_PER_UNIT,profile,datum,region)
+    assert.equal(g.ground(0,0,()=>undefined),140)
+    assert.equal(g.ground(0,6000,()=>undefined),0)
+    const beach=g.samples[0](0,-75)
+    assert.ok(beach>0&&beach<14)
   }
 })
 

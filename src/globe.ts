@@ -50,7 +50,12 @@ export function sphereSampler(sample:Elevation,g:Grid,face:number,region?:Region
     const h=(a+b+c)/(wx+wy+wz)
     if(!region)return Math.fround(h)
     // Keep the authored pad and its immediate surroundings on first arrival.
-    const blend=Math.min(1,(1-y)*g.r*g.r/(2400*2400))
+    // The local profile owns the first ~14 km (including the Nereid lagoon).
+    // Blend into the orbital regions by ~34 km without a slope discontinuity.
+    const distance2=2*(1-y)*g.r*g.r
+    if(distance2<=1400**2)return Math.fround(h)
+    const t=Math.min(1,(distance2-1400**2)/(3400**2-1400**2))
+    const blend=t*t*(3-2*t)
     p.applyQuaternion(rotation)
     return Math.fround(h+blend*(region(p.x,p.y,p.z,h)-h))
   }

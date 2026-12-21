@@ -1,60 +1,107 @@
 import * as T from 'three'
-import {bakeTile,segments,stride} from './rime-height.ts'
+import {bakeTile,segments,tileSize} from './rime-height.ts'
 import {makeRegion,makeSurfaceElevation,surfaceKindForId} from './surface-profiles.ts'
-import {Globe,nearby,tileAt} from './globe.ts'
-import {patchData,type PatchData} from './globe-mesh.ts'
+import {Globe,nearby,tileAt,project} from './globe.ts'
+import {patchData,ridgeSegments,ridgeSize,ridgePitch,type PatchData} from './globe-mesh.ts'
 import noise from './noise.glsl?raw'
 
-const indices=new Uint16Array(segments*segments*6)
-for(let z=0,k=0;z<segments;z++)for(let x=0;x<segments;x++){
-  const a=z*stride+x,b=a+stride
-  indices[k++]=a;indices[k++]=b;indices[k++]=a+1
-  indices[k++]=b;indices[k++]=b+1;indices[k++]=a+1
+function indexGrid(n:number){
+  const indices=new Uint16Array(n*n*6)
+  for(let z=0,k=0;z<n;z++)for(let x=0;x<n;x++){
+    const a=z*(n+1)+x,b=a+n+1
+    indices[k++]=a;indices[k++]=b;indices[k++]=a+1
+    indices[k++]=b;indices[k++]=b+1;indices[k++]=a+1
+  }
+  return indices
 }
-function geometry(data:PatchData){
+const closeIndices=indexGrid(segments),ridgeIndices=indexGrid(ridgeSegments)
+function geometry(data:PatchData,regional=false){
   const grid=new T.BufferGeometry()
   grid.setAttribute('position',new T.BufferAttribute(data.positions,3))
   grid.setAttribute('normal',new T.BufferAttribute(data.normals,3))
   grid.setAttribute('pattern',new T.BufferAttribute(data.pattern,3))
-  grid.setIndex(new T.BufferAttribute(indices,1))
+  grid.setIndex(new T.BufferAttribute(regional?ridgeIndices:closeIndices,1))
   return grid
 }
 
 export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
   const pixels=grain.image.data as Uint8Array
   let activeKind=0,globe:Globe
+  const horizonPixels=new Uint8Array(ridgeSize*ridgeSize)
+  const horizonMap=new T.DataTexture(horizonPixels,ridgeSize,ridgeSize,T.RedFormat)
+  horizonMap.unpackAlignment=1
+  horizonMap.magFilter=horizonMap.minFilter=T.LinearFilter
+  horizonMap.needsUpdate=true
   const material=new T.ShaderMaterial({
-    uniforms:{toLocal:{value:new T.Matrix3()},shipXZ:{value:new T.Vector2()},grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0},kind:{value:0},time:{value:0}},
+    uniforms:{cloudShade:{value:1},regional:{value:0},horizonMap:{value:horizonMap},
+      mapFrame:{value:new T.Matrix3()},mapReady:{value:0},toLocal:{value:new T.Matrix3()},shipXZ:{value:new T.Vector2()},grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0},kind:{value:0},time:{value:0}},
     side:T.DoubleSide,transparent:true,
     vertexShader:`
       attribute vec3 pattern;
-      uniform mat3 toLocal;
+      uniform mat3 toLocal,mapFrame;
+      uniform sampler2D horizonMap;
+      uniform vec3 lightDir;
+      uniform float regional,mapReady;
+      varying float sunVisibility,mapEdge;
+      // Horizon tracing per vertex. A handful of taps spans 0.9 to 22 km.
+      float visibility(vec2 uv,vec2 stepUV,float elevation){
+        float shade=0.;
+        float t=90.;
+        for(int i=0;i<8;i++){
+          vec2 probe=uv+stepUV*t;
+          if(any(greaterThan(abs(probe-.5),vec2(.495))))break;
+          float dh=textureLod(horizonMap,probe,0.).r*510.-90.-elevation;
+          shade=max(shade,smoothstep(.018,.09,(dh-13.)/t-lightDir.y));
+          t*=1.6;
+        }
+        return 1.-shade*.82;
+      }
       varying vec3 local,slope,relative;
       void main(){
         local=pattern;
         relative=toLocal*(modelMatrix*vec4(position,1.)).xyz;
         slope=toLocal*mat3(modelMatrix)*normal;
+        vec2 uv=(mapFrame*vec3(relative.xz,1.)).xy;
+        mapEdge=max(abs(uv.x-.5),abs(uv.y-.5));
+        sunVisibility=1.;
+        if(mapReady>.5 && lightDir.y>-.08 && lightDir.y<.74){
+          vec2 ray=(mapFrame*vec3(lightDir.xz,0.)).xy;
+          sunVisibility=visibility(uv,ray,pattern.y);
+        }
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        // Reserve the far end of the depth interval for the coarse surface,
+        // keeping higher-resolution triangles in front throughout the overlap.
+        if(regional>.5)gl_Position.z=mix(gl_Position.z,gl_Position.w,.16);
       }`,
     fragmentShader:noise+`
       varying vec3 local,slope,relative;
       uniform vec3 lightDir;
-      uniform float blend,height,kind,time;
+      varying float sunVisibility,mapEdge;
+      uniform float blend,height,kind,time,regional,cloudShade,mapReady;
+      float detailMask(float d){
+        return (1.-smoothstep(1450.,2960.,d))*(1.-mapReady*smoothstep(600.,3050.,-relative.y));
+      }
       vec4 terrainColor(vec3 col,float d){
         float day=smoothstep(-.16,.19,lightDir.y);
         vec3 shadow=mix(vec3(.047,.094,.21),vec3(1.),day);
         // Keep molten valleys emissive through the night.
         if(abs(kind-1.)<.5)shadow=mix(vec3(1.),shadow,smoothstep(.4,6.,local.y));
         vec3 dusk=vec3(.18,.062,.015)*exp(-abs(lightDir.y)*13.)*smoothstep(100.,2300.,d);
-        return vec4(col*shadow+dusk,blend*(1.-smoothstep(1450.,2960.,d)));
+        float opacity=detailMask(d);
+        if(regional>.5){
+          opacity=(1.-smoothstep(.40,.49,mapEdge))*(1.-smoothstep(6300.,8150.,d));
+        }
+        return vec4(col*shadow+dusk,blend*opacity);
       }
       uniform vec2 shipXZ;
       void main(){
-        if(dot(relative.xz,relative.xz)>2960.*2960.)discard;
+        float d=length(relative.xz);
+        if(regional>.5){
+          if(mapEdge>=.49 || d>=8150. || detailMask(d)>.999)discard;
+        }else if(d>=2960. || (mapReady>.5 && relative.y< -3050.))discard;
         vec3 n=normalize(cross(dFdx(relative),dFdy(relative)));
         if(n.y<0.)n=-n;
         n=normalize(mix(n,slope,.78));
-        float d=length(relative.xz);
         vec3 q=local*vec3(.026,.081,.026);
         float salt=fbm(q);
         float vein=abs(noise3(q*1.6+salt*.74)-.53);
@@ -69,7 +116,8 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
         vec2 groundOffset=relative.xz;
         vec2 footprint=(groundOffset+lightDir.xz*height/max(.45,lightDir.y))/vec2(4.,8.);
         float shadow=1.-.85*exp(-height*.025)*exp(-dot(footprint,footprint));
-        float haze=1.-exp(-length(groundOffset)*.00032);
+        shadow*=sunVisibility*cloudShade;
+        float haze=1.-exp(-d*.00021);
         vec3 col;
         if(kind<.5){
           // Rime (original untouched salt basin)
@@ -110,15 +158,42 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           // Nereid: serene turquoise ocean at y=0 with sandy shores and green-slate islands
           float waterMask=1.-smoothstep(.08,1.2,local.y);
           float sandMask=smoothstep(.4,2.8,local.y)*(1.-smoothstep(4.,12.,local.y));
-          vec3 landCol=mix(vec3(.085,.145,.115),vec3(.20,.23,.21),smoothstep(18.,78.,local.y)+salt*.35);
+          float steep=smoothstep(.04,.44,1.-n.y);
+          vec3 landCol=mix(vec3(.026,.087,.044),vec3(.135,.22,.115),salt);
+          landCol=mix(landCol,vec3(.19,.174,.159)*(.64+.62*salt),max(steep,smoothstep(85.,225.,local.y)));
+          landCol=mix(landCol,vec3(.77,.85,.89),smoothstep(192.,265.,local.y+salt*33.)*(1.-steep));
           landCol=mix(landCol,vec3(.42,.37,.27),sandMask*.85);
-          float facing=max(0.,dot(n,lightDir));
-          vec3 litLand=landCol*(.65+.7*grit)*(vec3(.09,.13,.19)+vec3(2.4,1.95,1.45)*facing*shadow);
-          vec3 deepWater=mix(vec3(.018,.085,.145),vec3(.045,.195,.255),smoothstep(.0,1.,noise3(local*vec3(.04,.04,.04))));
-          float spec=pow(max(0.,dot(reflect(-lightDir,vec3(0.,1.,0.)),normalize(vec3(-groundOffset.x,max(8.,height),-groundOffset.y)))),36.);
-          vec3 litWater=deepWater*(vec3(.12,.18,.26)+vec3(1.5,1.35,1.15)*max(.2,lightDir.y))+vec3(1.2,1.15,1.05)*spec*.65;
+          vec3 crag=vec3(salt-.5,0.,grit-.5);
+          float facing=max(0.,dot(normalize(n+crag*.33),lightDir));
+          landCol*=.72+.56*smoothstep(.22,.74,salt+grit*.13);
+          vec3 litLand=landCol*(.58+.84*grit)*(vec3(.065,.092,.13)+vec3(2.4,1.95,1.45)*facing*shadow);
+          // Filter out unresolved chop, broadening the reflected stellar disc
+          // instead of flashing isolated pixels along the far horizon.
+          vec2 uv=local.xz;
+          float footprintM=length(fwidth(uv));
+          float ripples=1.-smoothstep(.5,8.,footprintM);
+          float swell=1.-smoothstep(5.,58.,footprintM);
+          vec2 waves=vec2(0.);
+          if(swell>.001){
+            waves=swell*(vec2(noise3(vec3(uv*vec2(.014,.056),time*.20)),
+                              noise3(vec3(uv*vec2(.043,.018),-time*.18)))-.5)*.136;
+            if(ripples>.001)
+              waves+=ripples*(vec2(noise3(vec3(uv*.31,time*.52)),
+                                  noise3(vec3(uv*.24,-time*.39)))-.5)*.096;
+          }
+          vec3 waveN=normalize(vec3(waves.x,1.,waves.y));
+          vec3 eye=normalize(vec3(-relative.x,max(1.,-relative.y),-relative.z));
+          float fresnel=.026+.974*pow(1.-clamp(dot(waveN,eye),0.,1.),5.);
+          float spec=pow(max(0.,dot(reflect(-lightDir,waveN),eye)),160.+470.*swell);
+          float twilight=smoothstep(-.07,.2,lightDir.y);
+          vec3 sunTint=mix(vec3(1.,.44,.14),vec3(1.,.94,.76),twilight);
+          vec3 reflected=mix(vec3(.29,.33,.41),vec3(.105,.235,.41),eye.y)*(.4+.6*twilight);
+          vec3 sea=mix(vec3(.004,.032,.069),vec3(.024,.225,.239),smoothstep(.23,.82,salt));
+          vec3 litWater=mix(sea*(.18+1.62*max(.08,lightDir.y)*shadow),reflected,fresnel);
+          litWater+=sunTint*spec*(1.9+3.1*swell)*shadow*smoothstep(-.025,.075,lightDir.y);
+          litWater+=vec3(.36,.55,.55)*smoothstep(.07,.38,local.y)*(1.-smoothstep(.45,1.16,local.y))*salt;
           col=mix(litLand,litWater,waterMask);
-          col=mix(col,vec3(.24,.39,.52),haze*.78);
+          col=mix(col,vec3(.19,.31,.466),haze*.73);
         }else if(kind<4.5){
           // Lyra: deep cobalt-sapphire & silver drifting gas-giant cloud ocean
           vec2 wind=vec2(time*3.6,time*.55);
@@ -206,6 +281,12 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
         gl_FragColor=terrainColor(col,d);
       }`
   })
+  // Reuse the compiled program and all mutable uniforms in both layers.
+  const ridgeMaterial=new T.ShaderMaterial({
+    vertexShader:material.vertexShader,fragmentShader:material.fragmentShader,
+    uniforms:{...material.uniforms,regional:{value:1}},side:T.FrontSide,transparent:true
+  })
+  material.addEventListener('dispose',()=>{ridgeMaterial.dispose();horizonMap.dispose()})
   const group=new T.Group()
   group.visible=false
   // Single lightweight drifting mist veil rendered above gas-giant cloud decks (kind >= 4).
@@ -241,12 +322,21 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
   group.add(mistVeil)
   type Patch={face:number,x:number,z:number,heights?:Float32Array,data?:PatchData,mesh?:T.Mesh}
   const tiles=new Map<string,Patch>()
+  let ridges:Patch|undefined
   let current='',epoch=0,failed=false,requesting=false
   const key=(face:number,x:number,z:number)=>face+','+x+','+z
   const lookup=(face:number,x:number,z:number)=>tiles.get(key(face,x,z))?.heights
   const ground=(east:number,north:number)=>globe.ground(east,north,lookup)
   function request(){
     if(failed||requesting)return
+    const centre=tiles.get(current)
+    const solid=activeKind<4||activeKind>6
+    if(centre?.heights&&solid&&(!ridges||key(ridges.face,ridges.x,ridges.z)!==current)){
+      const {x,z,face}=centre
+      requesting=true
+      worker.postMessage({x,z,face,grid:globe.grid,epoch,kind:activeKind,regional:true})
+      return
+    }
     for(const {x,z,face,heights} of tiles.values()){
       if(heights)continue
       requesting=true
@@ -257,7 +347,17 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
   worker.onmessage=({data})=>{
     requesting=false
     const tile=tiles.get(key(data.face,data.x,data.z))
-    if(data.epoch===epoch&&tile&&!tile.heights){
+    if(data.epoch===epoch&&data.map&&tile&&tile===tiles.get(current)){
+      if(ridges)release(ridges)
+      const mesh=new T.Mesh(geometry(data.patch,true),ridgeMaterial)
+      mesh.userData.center=new T.Vector3().fromArray(data.patch.center)
+      mesh.renderOrder=-6
+      group.add(mesh)
+      ridges={face:data.face,x:data.x,z:data.z,mesh}
+      horizonPixels.set(data.map)
+      horizonMap.needsUpdate=true
+      material.uniforms.mapReady.value=1
+    }else if(data.epoch===epoch&&!data.map&&tile&&!tile.heights){
       tile.heights=data.heights
       tile.data=data.patch
     }
@@ -275,6 +375,9 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     epoch++
     current=''
     tiles.forEach(release)
+    if(ridges)release(ridges)
+    ridges=undefined
+    material.uniforms.mapReady.value=0
     tiles.clear()
     group.visible=false
   }
@@ -294,10 +397,23 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     tile.data=undefined
     group.add(tile.mesh)
   }
-  const origin=new T.Vector3()
+  const origin=new T.Vector3(),probe=new T.Vector3()
+  // Local tangent-to-height-map Jacobian for tracing in the direction
+  // of the star. Reproject around the ship, avoiding far-origin floats.
+  function setHorizon(tile:Patch){
+    const g=globe.grid,s=1/(ridgeSize*ridgePitch(g))
+    const sample=(x:number,z:number)=>project(
+      probe.set(x,g.r,z).applyQuaternion(globe.frame),tile.face,g)
+    const centre=sample(0,0),east=sample(1,0),south=sample(0,1)
+    material.uniforms.mapFrame.value.set(
+      (east.x-centre.x)*s,(south.x-centre.x)*s,.5+(centre.x-tile.x*tileSize)*s,
+      (east.z-centre.z)*s,(south.z-centre.z)*s,.5+(centre.z-tile.z*tileSize)*s,
+      0,0,1)
+  }
   function update(visible:boolean,stream:boolean){
     group.visible=visible
     if(!stream){
+      group.visible=false
       if(tiles.size)clear()
       return
     }
@@ -323,13 +439,17 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
       if(!tile.mesh&&(tile.data||failed)){attach(tile);break}
     }
     if(!visible)return
-    mistVeil.visible=activeKind>=4
+    mistVeil.visible=activeKind>=4&&activeKind<=6
     mistVeil.quaternion.copy(globe.frame)
     origin.copy(globe.up).multiplyScalar(globe.grid.r)
+    if(ridges?.mesh){
+      ridges.mesh.position.subVectors(ridges.mesh.userData.center,origin)
+      setHorizon(ridges)
+    }
     for(const tile of tiles.values()){
       if(tile.mesh)tile.mesh.position.subVectors(tile.mesh.userData.center,origin)
     }
-    material.uniforms.shipXZ.value.set(origin.x+.41*origin.y,origin.z-.32*origin.y)
+    material.uniforms.shipXZ.value.set(origin.x+.41*(origin.y-globe.grid.r),origin.z-.32*(origin.y-globe.grid.r))
   }
   const orient=(frame:T.Quaternion)=>globe.orient(frame)
   return {group,material,update,clear,begin,orient,ground,get count(){return tiles.size}}

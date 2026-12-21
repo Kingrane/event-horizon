@@ -143,12 +143,20 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
   // Nereid: serene turquoise ocean at y = 0 with terraced slate-green volcanic islands.
   return (east: number, south: number) => {
     const d = Math.hypot(east, south)
-    const x = east * 0.0014, y = south * 0.0014
-    const continent = fbm(x, y, 131, 5)
-    const detail = fbm(x * 7, y * 7, 173, 4)
-    const pad = smooth((140 - d) / 110) * (padHeight("nereid")/10) // Guaranteed landing shoal right under spawn.
-    const land = smooth((continent - 0.48) / 0.24) * (145 + (detail - 0.45) * 65)
-    return Math.fround(Math.max(0, land * smooth((d - 60) / 550) + pad))
+    const x=east*.00038,y=south*.00052
+    const warp=fbm(x,y,131,4)-.5
+    const island=fbm(x*1.52+warp,y*1.38,154,5)
+    const ridge=1-Math.abs(2*fbm(x*4.3,y*2.7+warp,188,5)-1)
+    const flank=smooth((island+.28*warp-.46)/.28)
+    // An irregular rocky shore outside the flat landing footprint.
+    const coast=1+smooth((d-30)/50)*.46*(fbm(east*.018,south*.018,104,4)-.5)
+    const pad=smooth((140-d*coast)/110)*(padHeight("nereid")/10)
+    // Keep the lagoon clear around the approach. Long folds produce
+    // headlands several kilometres wide with finer spurs on the flanks.
+    const channel=Math.abs(east+100*Math.sin(south*.003))
+    const lagoon=smooth((channel-170)/370)
+    const shore=1-(1-lagoon)*(1-smooth((d-900)/480))
+    return Math.fround(flank*(45+ridge*ridge*230)*smooth((d-180)/670)*shore+pad)
   }
 }
 
@@ -156,13 +164,23 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
 // as planet.glsl. Local ridges and channels ride on top of that relief.
 export function makeRegion(kind:number,pixels:Uint8Array){
   if(kind>=4)return
-  const {fbm}=noiseField(pixels)
+  const {fbm,noise}=noiseField(pixels)
   return (x:number,y:number,z:number,h:number)=>{
     const f=fbm(x*4,y*4,z*4)
     if(kind===3){
       const field=fbm(x*2.8+f+8,y*2.8+f*.34+8,z*2.8+8)
-      const land=smooth((field-.505)/.064)
-      return h*(.025+land*.955)+land*37
+      // Same ridged component and thresholds as the orbital ocean shader.
+      let a=x*18,b=y*18,c=z*18,amp=.54,ridges=0
+      for(let i=0;i<5;i++){
+        ridges+=amp*(1-Math.abs(noise(a,b,c)*2-1))
+        const prev=a
+        a=b*2.15+1.6;b=c*2.15+1.6;c=prev*2.15+1.6
+        amp*=.49
+      }
+      const relief=field+.15*(ridges-.5)
+      const land=smooth((relief-.545)/.017)
+      const shelves=smooth((relief-.44)/.107)
+      return h*(.43*shelves+.57*land)+land*(28+56*smooth((relief-.56)/.16))
     }
     if(kind===1){
       const fault=Math.abs(fbm(x*4.1+f*1.75,y*4.1+f*1.75,z*4.1+f*1.75)-.52)
