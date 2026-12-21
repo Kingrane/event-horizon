@@ -4,6 +4,8 @@
 
 [Новые задачи для агентов](PARALLEL.md) · [Тессеракт](../art/flight/tesseract.jpg) · [Переход](../art/flight/tunnel-opening.jpg) · [Циррус](../art/flight/cirrus-low.jpg) · [Нереида](../art/flight/nereid-low.jpg) · [Разрушение звезды](../art/flight/disruption.jpg)
 
+[Высотный облёт Инея](../art/flight/globe-high.jpg) · [Ночное снижение](../art/flight/globe-return.jpg)
+
 ## Галерея
 
 Кадры сняты в разных версиях. Для технического сравнения переснять одинаковый маршрут на выбранном коммите. Сценарий offline по умолчанию пишет в [art/flight](../art/flight/). Для рабочих снимков использовать CAPTURE_DIR.
