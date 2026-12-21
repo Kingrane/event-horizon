@@ -63,20 +63,20 @@ float filigree(vec3 pos,float r,float t,float footprint,float height){
   float roil=detail(vec3(along*.38+soft*.86,bend*.58));
   float vort=detail(vec3(along*1.17+vec2(streams,drift)*2.,bend*1.91+t*.059));
   float radial=bend+.66*(roil-.5)+.46*(streams-.5)+.38*(vort-.5);
-  float fine=noise3(vec3(along*.65,radial*2.7+.23*t));
+  float fine=noise3(vec3(along*.40,radial*2.7+.23*t));
   float field=.27*soft+.23*roil+.12*drift+.21*streams+.17*vort;
 
   float aa=footprint*rs;
-  field+=(vort-.5)*.11*(1.-smoothstep(.07,.55,aa));
-  field+=(fine-.5)*.24*(1.-smoothstep(.07,.55,aa));
+  field+=(vort-.5)*.09*(1.-smoothstep(.07,.55,aa));
+  field+=(fine-.5)*.20*(1.-smoothstep(.07,.55,aa));
   float hot=exp(-19.*abs(soft+.31*(roil-.5)-.61));
   field+=hot*.21*(1.-smoothstep(.04,1.2,aa));
   if(aa<.16){
     float wide=radial+.135*fine+.06*roil;
-    float tiny=detail(vec3(along*1.3,wide*9.+t*.083));
-    float silk=noise3(vec3(along*3.4,wide*36.+tiny*.7));
-    field+=(tiny-.5)*.27*(1.-smoothstep(.02,.16,aa));
-    field+=.32*(silk-.5)*(1.-smoothstep(.005,.04,aa));
+    float tiny=detail(vec3(along*.88,wide*9.+t*.083));
+    float silk=noise3(vec3(along*2.1,wide*36.+tiny*.7));
+    field+=(tiny-.5)*.24*(1.-smoothstep(.02,.16,aa));
+    field+=.28*(silk-.5)*(1.-smoothstep(.005,.04,aa));
   }
   return field;
 }
@@ -115,8 +115,8 @@ vec4 outerDust(vec2 d,float r,float tt,float eddy,float altitude){
   float clump=noise3(vec3(d*(r*.44)+vec2(eddy*.85,-tt*.009),r*.68+altitude*.35));
   float wisp=smoothstep(.38,.76,clump+(eddy-.5)*.48)*band*(1.-altitude*altitude*.65);
   float rimGlow=exp(-abs(r-8.1)*.92)*smoothstep(.32,.74,clump);
-  vec3 col=mix(vec3(.020,.012,.009),vec3(.24,.115,.046),rimGlow*.88)+vec3(.78,.36,.11)*rimGlow*wisp*.56;
-  return vec4(col,wisp*.56);
+  vec3 col=mix(vec3(.020,.012,.009),vec3(.23,.12,.054),rimGlow*.88)+vec3(.70,.38,.18)*rimGlow*wisp*.54;
+  return vec4(col,wisp*.49);
 }
 vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   float tt=time*uSpeed;
@@ -131,79 +131,80 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   vec3 p=vec3(d*r,r*2.4+altitude*.16);
   float eddy=.5+(fbm(p*1.45+vec3(0.,0.,tt*.1))-.5)*uTurb;
   float ragged=smoothstep(3.35,6.8,r);
-  float knots=detail(vec3(d*r*5.7,r*9.+eddy*3.+altitude*.22));
-  float curl=detail(vec3(d*r*2.7+vec2(knots,eddy)*1.8,r*3.4+tt*.22));
-  float fil=r+.22*(curl-.5)*(.37+ragged+nearGas)+(.13+.63*ragged)*(eddy-.5)+ragged*.24*(knots-.5);
-  float swirl=noise3(vec3(d*4.,fil*9.));
-  float hot=fbm(vec3(d*r*.99,fil*14.+swirl*.78));
-  float wisps=noise3(vec3(d*23.,fil*53.+hot*2.));
+  float knots=detail(vec3(d*r*3.8,r*8.2+eddy*2.6+altitude*.20));
+  float curl=detail(vec3(d*r*2.2+vec2(knots,eddy)*1.5,r*3.2+tt*.22));
+  float fil=r+.20*(curl-.5)*(.37+ragged+nearGas)+(.12+.56*ragged)*(eddy-.5)+ragged*.20*(knots-.5);
+  float swirl=noise3(vec3(d*3.2,fil*8.5));
+  float hot=fbm(vec3(d*r*.84,fil*13.+swirl*.72));
+  float wisps=noise3(vec3(d*11.,fil*42.+hot*1.8));
   // Differential rotation tears the edge of each opaque sheet into
   // a narrow hot skin. Sample at two depths to keep structure in parallax.
-  float shear=fil+.052*(knots-.5)+.028*altitude*(curl-.3);
-  float front=noise3(vec3(d*(6.+3.*ragged),shear*18.-tt*.058));
-  float fracture=front+.34*(wisps-.5)+.21*(curl-.5);
+  float shear=fil+.045*(knots-.5)+.026*altitude*(curl-.3);
+  float front=noise3(vec3(d*(4.8+2.2*ragged),shear*17.-tt*.058));
+  float fracture=front+.28*(wisps-.5)+.19*(curl-.5);
   float skin=exp(-abs(fracture-.52)*31.)*smoothstep(.38,.66,hot);
-  float strands=hot*.51+swirl*.23+(wisps*.14+curl*.12)*uDetail;
+  float strands=hot*.53+swirl*.24+(wisps*.12+curl*.11)*uDetail;
   float micro=filigree(pos,r,tt,grainSize,altitude);
-  float structure=mix(.28,.92,nearGas);
+  float structure=mix(.30,.92,nearGas);
   strands=mix(strands,micro,structure);
-  strands+=.20*(micro-.51);
-  strands=mix(strands,.5,.5*smoothstep(.03,.24,grainSize));
-  float ripples=detail(vec3(d*r*15.,fil*24.+knots*.3));
-  float torn=r+1.5*(knots-.5)+.74*(ripples-.5);
+  strands+=.18*(micro-.51);
+  strands=mix(strands,.5,.58*smoothstep(.022,.19,grainSize));
+  float ripples=detail(vec3(d*r*7.5,fil*22.+knots*.25));
+  float torn=r+1.35*(knots-.5)+.62*(ripples-.5);
   float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.45,8.95,torn));
   edge+=(.010+.072*smoothstep(11.,27.,length(eye)))*smoothstep(6.4,9.6,r)*(1.-smoothstep(10.,16.5,r+eddy*2.))*uDensity;
-  float emission=exp2((strands-.48)*8.2+(eddy-.48)*4.7+ragged*((knots-.5)*8.+(ripples-.51)*8.));
+  float emission=exp2((strands-.48)*7.4+(eddy-.48)*4.4+ragged*((knots-.5)*6.0+(ripples-.51)*5.2));
   float rHeat=max(r,2.68);
   float doppler=pow(1.+vel*.68/sqrt(rHeat),2.65);
   float heat=pow(3.3/rHeat,2.18)*doppler*(1.-nearGas*.58);
   heat*=.86+.25*smoothstep(2.8,4.7,r);
-  float temp=clamp(sqrt(heat)*1.04+.48*(strands-.5)-.18*ragged,0.,1.);
+  float temp=clamp(sqrt(heat)*1.04+.45*(strands-.5)-.18*ragged,0.,1.);
   temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
   vec3 tint=plasmaPalette(temp);
-  float alpha=clamp(edge*(.24+min(emission,2.)*.71)*(1.-altitude*altitude*.7),0.,1.);
-  vec3 embers=vec3(.95,.36,.08)*ragged*pow(max(0.,1.-abs(ripples-.57)*8.),3.)*uHot;
-  vec3 radiance=tint*heat*min(emission,6.)*1.06+embers*.19;
+  float outerOpen=mix(1.,.86,smoothstep(4.2,6.8,r));
+  float alpha=clamp(edge*outerOpen*(.24+min(emission,2.)*.68)*(1.-altitude*altitude*.7),0.,1.);
+  vec3 embers=vec3(.90,.43,.17)*ragged*pow(max(0.,1.-abs(ripples-.57)*8.),3.)*uHot;
+  vec3 radiance=tint*heat*min(emission,6.)*1.06+embers*.17;
   float vein=smoothstep(.605,.78,micro)*smoothstep(.41,.66,eddy+.17*(ripples-.4));
   radiance*=1.-nearGas*.44;
-  radiance+=vec3(1.,.254,.035)*vein*(.64+nearGas*1.6);
+  radiance+=vec3(.92,.35,.14)*vein*(.58+nearGas*1.45);
   float ridge=exp(-40.*abs(micro+.18*(curl-.5)-.628));
-  radiance+=vec3(1.,.41,.125)*ridge*(.28+nearGas*.79)*ragged;
-  radiance*=mix(.35,1.14,smoothstep(.28,.64,micro));
+  radiance+=vec3(.93,.46,.21)*ridge*(.26+nearGas*.75)*ragged;
+  radiance*=mix(.38,1.14,smoothstep(.28,.64,micro));
   if(nearGas>.01){
     float sheet=filigree(pos,r,tt*1.21+6.,grainSize,altitude-.72);
     float filament=exp(-32.*abs(.54-micro-.19*(sheet-.51)));
     float trough=smoothstep(.54,.77,.65*sheet+.35*micro);
     vec3 surface=vec3(.039,.024,.016)*(.38+sheet)*trough;
     surface+=plasmaPalette(.38+trough*.55)*(.026+trough*.51);
-    surface+=vec3(1.,.42,.09)*filament*(.07+trough*.85);
+    surface+=vec3(.95,.46,.18)*filament*(.07+trough*.85);
     radiance=mix(radiance,surface,nearGas*.87);
   }
-  radiance+=vec3(.78,.51,.29)*max(0.,curl-.46)*edge*.43;
-  float grainHeat=clamp(.24+1.6*strands+.6*(curl-.52),.28,1.25);
+  radiance+=vec3(.78,.54,.33)*max(0.,curl-.46)*edge*.43;
+  float grainHeat=clamp(.26+1.52*strands+.56*(curl-.52),.30,1.24);
   float opacityBand=smoothstep(.29,.64,fracture)*(.3+.7*ragged);
-  radiance*=grainHeat*vec3(1.,.96,.89)*(1.12-.46*opacityBand);
+  radiance*=grainHeat*vec3(1.,.96,.90)*(1.12-.44*opacityBand);
   // Absorption between luminous filaments, strongest on the cooler face.
   float mantle=ragged*smoothstep(.41,.70,knots+.32*(curl-.5));
-  radiance*=exp(-vec3(1.05,1.27,1.43)*mantle);
+  radiance*=exp(-vec3(1.00,1.20,1.34)*mantle);
   float boundary=exp(-abs(knots+.32*(curl-.5)-.55)*38.);
-  radiance+=vec3(1.65,.42,.045)*boundary*ragged*edge*smoothstep(.38,.60,eddy);
-  radiance+=skin*edge*heat*mix(vec3(2.7,2.1,1.36),vec3(3.9,.97,.14),ragged);
-  radiance+=vec3(.34,.21,.115)*heat*edge*(.35+.65*curl)*(1.-ragged);
+  radiance+=vec3(1.42,.52,.20)*boundary*ragged*edge*smoothstep(.38,.60,eddy);
+  radiance+=skin*edge*heat*mix(vec3(2.7,2.1,1.36),vec3(3.2,1.15,.38),ragged);
+  radiance+=vec3(.34,.22,.13)*heat*edge*(.35+.65*curl)*(1.-ragged);
   radiance*=streamGain(d,fil,eddy,knots,grainSize)*macroWave(d,r,eddy);
-  radiance+=vec3(1.31,.375,.047)*ridge*ragged*max(.0,eddy-.45)*2.1;
+  radiance+=vec3(1.15,.44,.18)*ridge*ragged*max(.0,eddy-.45)*1.95;
   if(r>6.4){
     vec4 dust=outerDust(d,r,tt,eddy,altitude);
-    radiance=mix(radiance,dust.rgb,dust.a*.85);
-    alpha=clamp(alpha+dust.a*.55*uDensity,0.,1.);
+    radiance=mix(radiance,dust.rgb,dust.a*.80);
+    alpha=clamp(alpha+dust.a*.46*uDensity,0.,1.);
   }
   radiance*=uGlow;
   float lum=dot(radiance,vec3(.299,.587,.114));
-  radiance=mix(vec3(lum),radiance,uSat);
+  radiance=mix(vec3(lum),radiance,uSat*.92);
   radiance=pow(max(radiance,vec3(0.)),vec3(max(.01,uContrast)));
   radiance*=uBright;
   radiance/=1.+.155*radiance.r;
-  alpha=max(alpha,.92*edge);
+  alpha=max(alpha,mix(.90,.78,smoothstep(4.4,7.2,r))*edge);
   return vec4(radiance,alpha);
 }
 // Fibre-driven plasma: hundreds of thin luminous filaments stretched along the
@@ -224,15 +225,15 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   float warpA=noise3(vec3(d*2.4,r*2.2+tt*.04));
   float warpB=noise3(vec3(d*5.4+vec2(eddy,warpA)*1.6,r*4.8-tt*.06));
   float fil=r+(.28+.5*ragged)*(eddy-.5)+.24*(warpA-.5)+.12*(warpB-.5);
-  // Anisotropic ridge noise: high radial frequency, low azimuthal frequency.
-  float n0=noise3(vec3(d*2.2,fil*8.0+tt*.018));
-  float n1=noise3(vec3(d*4.0,fil*18.+tt*.026));
-  float n2=noise3(vec3(d*6.8+vec2(eddy,warpA)*1.6,fil*35.-tt*.045));
-  float n3=noise3(vec3(d*11.+vec2(warpB,eddy)*2.4,fil*67.+tt*.06));
+  // Anisotropic ridge noise: high radial frequency, calm azimuthal frequency for silky flow.
+  float n0=noise3(vec3(d*1.8,fil*8.0+tt*.018));
+  float n1=noise3(vec3(d*3.1,fil*18.+tt*.026));
+  float n2=noise3(vec3(d*4.8+vec2(eddy,warpA)*1.3,fil*35.-tt*.045));
+  float n3=noise3(vec3(d*7.4+vec2(warpB,eddy)*1.8,fil*67.+tt*.06));
   float f0=pow(max(0.,1.-abs(n0*2.-1.)),4.);
-  float f1=pow(max(0.,1.-abs(n1*2.-1.)),10.);
-  float f2=pow(max(0.,1.-abs(n2*2.-1.)),15.);
-  float f3=pow(max(0.,1.-abs(n3*2.-1.)),20.);
+  float f1=pow(max(0.,1.-abs(n1*2.-1.)),9.);
+  float f2=pow(max(0.,1.-abs(n2*2.-1.)),12.);
+  float f3=pow(max(0.,1.-abs(n3*2.-1.)),16.);
   // Fine threads thin out toward the outer and front clouds.
   // Fine threads thin out toward the outer and front clouds and stay dim so
   // the bright inner flow reads as ivory against bronze smoke.
@@ -250,7 +251,7 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   float arcWidth=.55+.55*eddy+.35*warpA;
   float arcGlow=exp(-max(0.,r-2.48)/max(.35,arcWidth))*(.55+.45*smoothstep(.15,.5,eddy));
   arcGlow*=1.+.55*(noise3(vec3(d*3.,fil*3.+tt*.03))-.5);
-  float emission=exp2((strands-.5)*7.8+(eddy-.5)*3.2+ragged*(warpB-.5)*3.2)*dense+arcGlow*.45;
+  float emission=exp2((strands-.5)*7.2+(eddy-.5)*3.0+ragged*(warpB-.5)*2.8)*dense+arcGlow*.45;
   if(nearGas>.01){
     float g=detail(vec3(d*r*1.5,fil*2.2+tt*.045)+vec3(eddy,warpA,cloud)*1.2);
     strands+=nearGas*.12*(g-.5);
@@ -268,34 +269,35 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.45,8.95,r+.85*(warpB-.5)+.5*(warpA-.5)));
   edge+=(.010+.072*smoothstep(11.,27.,length(eye)))*smoothstep(6.4,9.6,r)*(1.-smoothstep(10.,16.5,r+eddy*2.))*uDensity;
   float thickness=1.-altitude*altitude*.7;
-  float alpha=clamp(edge*thickness*(.10+.28*min(emission,2.)+.24*fibers+.58*clump),0.,1.);
+  float outerOpen=mix(1.,.86,smoothstep(4.2,6.8,r));
+  float alpha=clamp(edge*outerOpen*thickness*(.10+.28*min(emission,2.)+.24*fibers+.56*clump),0.,1.);
   vec3 radiance=paint*heat*min(emission,6.)*1.55;
   // Dim bronze body of the dark clouds, with a little self-emission.
   radiance=mix(radiance,paint*.09*heat+vec3(.008,.005,.003),clump*.9);
-  // Glowing orange rims where dark clouds meet the hot flow.
+  // Glowing copper rims where dark clouds meet the hot flow.
   float rim=exp(-pow(abs(cval-.47)/.075,2.));
-  radiance+=vec3(1.,.54,.22)*rim*edge*(.35+.65*smoothstep(.3,.7,eddy))*uHot*.36;
+  radiance+=vec3(.94,.56,.28)*rim*edge*(.35+.65*smoothstep(.3,.7,eddy))*uHot*.34;
   radiance*=streamGain(d,fil,eddy,warpB,grainSize)*macroWave(d,r,eddy);
-  // Sparse hot orange veins between the clumps.
-  float nv=noise3(vec3(d*3.5,fil*12.+tt*.05));
+  // Sparse hot copper veins between the clumps.
+  float nv=noise3(vec3(d*3.0,fil*12.+tt*.05));
   float vein=pow(max(0.,1.-abs(nv-.5)*8.5),7.);
   vein*=smoothstep(.44,.72,eddy)*(.3+.7*ragged)*uHot;
-  radiance+=vec3(.98,.32,.05)*vein*edge*(.2+.5*clump)*1.05;
+  radiance+=vec3(.90,.39,.15)*vein*edge*(.2+.5*clump)*.95;
   if(r>6.4){
     vec4 dust=outerDust(d,r,tt,eddy,altitude);
-    radiance=mix(radiance,dust.rgb,dust.a*.85);
-    alpha=clamp(alpha+dust.a*.55*uDensity,0.,1.);
+    radiance=mix(radiance,dust.rgb,dust.a*.80);
+    alpha=clamp(alpha+dust.a*.46*uDensity,0.,1.);
   }
   radiance*=uGlow;
   float lum=dot(radiance,vec3(.299,.587,.114));
-  radiance=mix(vec3(lum),radiance,uSat);
+  radiance=mix(vec3(lum),radiance,uSat*.95);
   radiance=pow(max(radiance,vec3(0.)),vec3(max(.01,uContrast)));
   radiance*=uBright;
   radiance/=1.+.155*radiance.r;
   float silk=filigree(pos,r,tt,grainSize,altitude);
   radiance*=.55+silk*1.42;
   radiance+=vec3(1.,.79,.56)*max(0.,silk-.43)*heat*1.28;
-  alpha=max(alpha,edge*thickness*(.25*clump+.67));
+  alpha=max(alpha,edge*outerOpen*thickness*(.24*clump+.64));
   return vec4(radiance,alpha);
 }
 // Spiraling plunging-region streamers tearing off the inner disk edge down
