@@ -4,6 +4,7 @@ uniform vec2 plane;
 uniform vec3 eye, pole;
 uniform sampler2D paths, sky, matter, pathZ, archive;
 uniform float reduced, jump;
+uniform float opening;
 uniform float time, critical, warp, fold, phase, quality, pixels;
 uniform float uFed,uStarGain, uRing, uHalo, uBlack, uDensity;
 uniform float uTemp, uBright, uSat, uContrast, uDetail, uTurb, uSpeed, uHot, uGlow, uLegacy;
@@ -301,7 +302,21 @@ void main(){
   float radius=length(uv);
   uv*=1.-warp*.05*radius*radius;
   vec3 ray=frame*normalize(vec3(uv,-1.));
-  if(jump>0.){gl_FragColor=vec4(passage(uv,jump),1.);return;}
+  if(jump>0.){
+    float cover=1.;
+    if(opening>0.){
+      // A soft rounded aperture grows from the vanishing point. Straighten
+      // the last filaments against its four sides as the gallery approaches.
+      vec2 p=abs(uv/plane);
+      float box=pow(pow(p.x,6.)+pow(p.y,6.),1./6.)*.891;
+      float radius=mix(length(p)*.7071,box,.8);
+      float front=mix(-.29,1.29,opening);
+      cover=smoothstep(front-.28,front+.28,radius);
+      if(cover<.001)discard;
+    }
+    gl_FragColor=vec4(passage(uv,jump),cover);
+    return;
+  }
   if(phase==3.){gl_FragColor=vec4(whiteHole(ray),1.);return;}
   if(phase==2.){gl_FragColor=vec4(vesper(ray),1.);return;}
   if(phase==1.){

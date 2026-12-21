@@ -260,7 +260,9 @@ export class Flight {
       if(this.world===7&&this.dest===1)this.w=M.lerp(this.returnW,this.savedW,M.smoothstep(this.transit/this.crossing,.04,.55))
       this.engine=M.damp(this.engine,.32,3,dt)
       this.boost=M.damp(this.boost,0,3,dt)
-      this.rot.slerpQuaternions(this.entry,this.rest,M.smoothstep(this.transit/this.crossing,.08,.91))
+      // Settle the chase camera before the geometry of the hub becomes visible.
+      const turnEnd=this.world===0&&this.dest===7?.56:.91
+      this.rot.slerpQuaternions(this.entry,this.rest,M.smootherstep(this.transit/this.crossing,.08,turnEnd))
       this.bank=M.damp(this.bank,0,4,dt)
       if(this.transit>=this.crossing)this.emerge()
       return

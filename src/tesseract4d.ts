@@ -263,28 +263,24 @@ export function applyTesseractLighting(
   rim: T.DirectionalLight,
   bounce: T.DirectionalLight,
   ambient: T.HemisphereLight,
-  scene: T.Scene
+  scene: T.Scene,
+  amount = 1
 ) {
   const pulse = reduced ? 0 : Math.sin(time * 1.6 + (pos.x + pos.y + pos.z) * 0.014) * 0.12
   const wTint = Math.max(-1, Math.min(1, w))
 
-  // Warm amber-champagne key bridging the black hole palette with soft dusty tones.
-  sun.position.copy(_lightKey).multiplyScalar(28)
-  sun.color.setRGB(1.0, 0.80 - wTint * 0.05, 0.58 + wTint * 0.09)
-  sun.intensity = 2.15 + pulse
-
-  // Subtle cool slate-steel rim from opposite vertical shafts.
-  rim.position.copy(_lightRim).multiplyScalar(26)
-  rim.color.setRGB(0.62, 0.72, 0.84)
-  rim.intensity = 1.25 - pulse * 0.3
-
-  // Warm smoked-bronze bounce from lower beams echoing the accretion disk glow.
-  bounce.position.set(0.35, -1.0, 0.25).normalize().multiplyScalar(22)
-  bounce.color.setRGB(0.62, 0.40, 0.24)
-  bounce.intensity = 0.82
-
-  ambient.color.setHex(0x888f96)
-  ambient.groundColor.setHex(0x302016)
-  ambient.intensity = 0.58
-  scene.environmentIntensity = 0.44
+  // Blend from the actual incident light at the end of the tunnel.
+  sun.position.lerp(_lightKey.clone().multiplyScalar(28),amount)
+  sun.color.lerp(new T.Color(1, .80-wTint*.05, .58+wTint*.09),amount)
+  sun.intensity=T.MathUtils.lerp(sun.intensity,2.15+pulse,amount)
+  rim.position.lerp(_lightRim.clone().multiplyScalar(26),amount)
+  rim.color.lerp(new T.Color(.62,.72,.84),amount)
+  rim.intensity=T.MathUtils.lerp(rim.intensity,1.25-pulse*.3,amount)
+  bounce.position.set(.35,-1,.25).normalize().multiplyScalar(22)
+  bounce.color.setRGB(.62,.40,.24)
+  bounce.intensity=.82*amount
+  ambient.color.lerp(new T.Color(0x888f96),amount)
+  ambient.groundColor.lerp(new T.Color(0x302016),amount)
+  ambient.intensity=T.MathUtils.lerp(ambient.intensity,.58,amount)
+  scene.environmentIntensity=T.MathUtils.lerp(scene.environmentIntensity,.44,amount)
 }

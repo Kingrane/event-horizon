@@ -209,10 +209,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     quad.material=material;gpu.setRenderTarget(target);gpu.render(quad,flat)
   }
   draw(stars.low,background)
-  const skyMat=pass(noise+space.replace('#include <beyond>',beyond),{archive:null,rs:MASS,matter:bodies.texture,pathZ:bodies.depthTexture,jump:0,reduced:0,frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
+  const skyMat=pass(noise+space.replace('#include <beyond>',beyond),{archive:null,rs:MASS,matter:bodies.texture,pathZ:bodies.depthTexture,opening:0,jump:0,reduced:0,frame:new T.Matrix3(),plane:new T.Vector2(),eye:new V(),pole:normal.clone(),
     paths:lens.map,sky:stars.texture,time:0,critical:0,warp:0,fold:0,phase:0,quality:4,pixels:1,grain,
     uFed:1,uStarGain:1,uRing:1,uHalo:1,uBlack:0,uDensity:1,uTemp:.5,uBright:1,uSat:1,uContrast:1,uDetail:1,uTurb:1,uSpeed:1,uHot:1,uGlow:1,uLegacy:0,
     uOuter:new T.Color(1,.135,.018),uInner:new T.Color(1,.49,.21)})
+  // The passage draws over the destination in linear HDR. All other sky
+  // branches write alpha one. The ship is still rendered exactly once.
+  skyMat.transparent=true
   const fractalMat=new T.ShaderMaterial({
     glslVersion:T.GLSL3,
     vertexShader:vert3,
@@ -231,6 +234,17 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const quasarVol=createQuasarVolumeTexture()
   const quasarMat=createQuasarMaterial(noise,quasarFrag,grain,quasarTex,quasarVol,stars.texture)
   const tesseractMat=createTesseractMaterial(tesseractFrag,stars.texture)
+  // A real first draw warms the driver pipeline too. compileAsync on a
+  // canvas target can leave the HDR variant cold until the middle of flight.
+  const warm=rt(4,4,true)
+  const warmCamera=cam.clone()
+  warmCamera.rotation.y=Math.PI
+  tesseractMat.uniforms.eye.value.copy(tesseractSpawn)
+  tesseractMat.uniforms.plane.value.set(.82,.46)
+  draw(warm,tesseractMat)
+  objects.draw(gpu,warmCamera,tesseractSpawn,7,0,lens.angle,new Orrery())
+  gpu.setRenderTarget(null)
+  warm.dispose()
   const supernovaMat=createSupernovaMaterial(noise,supernovaFrag,grain,quasarVol,stars.texture)
   const reveal=pass(`
     varying vec2 uv0;
@@ -360,9 +374,12 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     const leavingTess=!!t&&f.world===7&&f.dest!==1
     const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingVesper=!!t&&f.world===2,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4,leavingQuasar=!!t&&f.world===5,leavingSupernova=!!t&&f.world===6
     const toWhite=(leaving||leavingTess)&&f.dest===3, toFractal=(leaving||leavingTess)&&f.dest===4, toQuasar=(leaving||leavingTess)&&f.dest===5, toSupernova=(leaving||leavingTess)&&f.dest===6
-    const interlace=returning?M.smoothstep(progress,.025,.97):entering&&f.dest===1?M.smoothstep(progress,.46,.985):leaving?1-M.smoothstep(progress,.025,.97):+(f.world===1)
-    // Skip expensive 640x360 Continuum archive playback when diving directly into the Tesseract.
-    if(f.world===1||(entering&&f.dest===1)||returning)playback(f)
+    const interlace=returning?M.smoothstep(progress,.025,.97):entering&&f.dest===1?M.smoothstep(progress,.46,.985):leaving||leavingTess?1-M.smoothstep(progress,.025,.97):+(f.world===1)
+    const intoHub=entering&&f.dest===7
+    const opening=intoHub?M.smootherstep(progress,.51,.95):0
+    // A single frozen optical frame supplies the matter inside the tunnel.
+    // Avoid sampling the initially empty archive or a previous flight.
+    if(f.world===1||returning||(entering&&progress>.07))playback(f)
     rig.update(f,dt,keys)
     ship.quaternion.copy(f.rot).multiply(new Q().setFromAxisAngle(forward,-f.bank))
     animate(time,f.engine,f.boost)
@@ -375,7 +392,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
-    const phase=leaving||leavingTess?f.dest:(leavingVesper||leavingWhite||leavingFractal||leavingQuasar||leavingSupernova)?0:entering&&progress>.62&&f.dest===7?7:f.world
+    const phase=leaving||leavingTess?f.dest:(leavingVesper||leavingWhite||leavingFractal||leavingQuasar||leavingSupernova)?0:opening>0?7:f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -393,12 +410,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     u.plane.value.set(tan*cam.aspect,tan)
     const near=1-M.smoothstep(unit,1.8,4.2)
     u.time.value=time;u.warp.value=rig.reduced?0:Math.min(1.15,f.boost*.73+near*.25);u.critical.value=lens.angle
+    u.opening.value=opening
     u.jump.value=entering?progress:0
     u.archive.value=archive.texture
     u.reduced.value=+rig.reduced
     u.fold.value=0
     u.uFed.value=f.world===0?discFraction(f.eventAge()):1
-    u.phase.value=phase
+    u.phase.value=intoHub?0:phase
 
     bounce.intensity=0
     if(phase===1||entering){
@@ -410,6 +428,10 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       sun.color.setHex(0xffdaac)
       sun.intensity=3.1+Math.sin(time*2.8)
       rim.intensity=1.6
+      if(opening>0){
+        scene.environmentRotation.z+=(Math.PI*2-6*.63)*opening
+        applyTesseractLighting(tesseractSpawn,f.w,time,rig.reduced,sun,rim,bounce,ambient,scene,opening)
+      }
     }else if(!phase){
       const diskHeight=disk.dot(f.p)/MASS
       const proximity=(1-M.smoothstep(Math.abs(diskHeight),.05,1.4))*(1-M.smoothstep(unit,6,11))
@@ -543,8 +565,12 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
       u.warp.value=0
     }
-    if(entering&&phase===7){
+    if(opening>0){
       eye.copy(tesseractSpawn).addScaledVector(cam.position,TESSERACT_SHIP_SCALE)
+      // The entrance corridor is empty. Follow its +Z axis and brake
+      // continuously to the exact chase pose at emergence.
+      const remaining=1-M.clamp((progress-.51)/.49,0,1)
+      eye.z-=(rig.reduced?38:123)*remaining*remaining
     }
     const drawTesseract=(target:T.WebGLRenderTarget,origin:T.Vector3)=>{
       const tu=tesseractMat.uniforms
@@ -555,7 +581,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       tu.uW.value=f.w
       tu.time.value=time
       tu.reduced.value=+rig.reduced
-      tu.uQuality.value=entering?Math.min(u.quality.value,3.5):u.quality.value
+      tu.uQuality.value=u.quality.value
       tu.uCamNear.value=cam.near
       tu.uCamFar.value=cam.far
       tu.uPixels.value=target.height
@@ -568,6 +594,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
     if(phase===7){
       drawTesseract(main,eye)
+      if(intoHub&&opening<1)draw(main,skyMat)
+      gpu.clearDepth()
     }else if(phase===4){
       const fu=fractalMat.uniforms
       fu.frame.value.copy(u.frame.value)
@@ -631,7 +659,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       gpu.clearDepth()
     }
     if(interlace>0){
-      {
+      if(leavingTess)drawTesseract(layer,worldEye)
+      else{
         u.phase.value=1;u.jump.value=0;u.warp.value=0
         draw(layer,skyMat)
         gpu.clearDepth()
@@ -641,7 +670,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       }
       {
         reveal.uniforms.amount.value=interlace
-        reveal.uniforms.leaving.value=+leaving
+        reveal.uniforms.leaving.value=+(leaving||leavingTess)
         reveal.uniforms.motion.value=rig.reduced?.12:1
         draw(main,reveal)
       }
@@ -701,11 +730,12 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       finalMat.uniforms.uContrast.value=1.06
       finalMat.uniforms.uSat.value=1.14
     }else if(phase===7){
-      finalMat.uniforms.uExposure.value=1.06
-      finalMat.uniforms.uBloom.value=.56
-      finalMat.uniforms.uBloomThr.value=.92
-      finalMat.uniforms.uContrast.value=1.02
-      finalMat.uniforms.uSat.value=.92
+      const p=finalMat.uniforms,blend=intoHub?opening:1
+      p.uExposure.value=M.lerp(p.uExposure.value,1.06,blend)
+      p.uBloom.value=M.lerp(p.uBloom.value,.56,blend)
+      p.uBloomThr.value=M.lerp(p.uBloomThr.value,.92,blend)
+      p.uContrast.value=M.lerp(p.uContrast.value,1.02,blend)
+      p.uSat.value=M.lerp(p.uSat.value,.92,blend)
     }
     const adapt=ultra&&phase===0&&!t
     if(adapt){
