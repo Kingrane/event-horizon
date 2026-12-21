@@ -10,6 +10,7 @@ float ridges(vec3 p){
   }
   return n;
 }
+//__ORBITAL_SHADERS__
 void main(){
   vec3 n=normalize(localP),view=normalize(-transpose(mat3(viewMatrix))*(modelViewMatrix*vec4(localP,1.)).xyz);
   float mu=dot(n,sunDir);
@@ -21,31 +22,9 @@ void main(){
   float f=fbm(p*4.);
   vec3 color=vec3(0.),emission=vec3(0.),rim=vec3(0.);
   if(kind==11.){
-    // Opal (Vesper prismatic world): terraced volcanic obsidian, oxidized emerald-verdigris
-    // and burnished liquid-gold/copper crystal veins glowing under cold pulsar light.
-    float strata=fbm(p*3.4+f*1.4)*5.2;
-    float stepF=smoothstep(.15,.22,fract(strata));
-    float terrace=(floor(strata)+stepF)/5.2;
-    float crack=abs(noise3(p*11.+f*2.2)-.5);
-    float facet=ridges(p*19.+terrace*3.1);
-    float sheen=.5+.5*sin(terrace*16.+dot(n,view)*6.5+f*4.);
-    vec3 obsidian=vec3(.012,.016,.024);
-    vec3 verdigris=vec3(.028,.22,.20);
-    vec3 copper=vec3(.48,.25,.085);
-    vec3 gold=vec3(.78,.60,.28);
-    color=mix(obsidian,verdigris,smoothstep(.32,.84,facet*.7+sheen*.3));
-    color=mix(color,copper,smoothstep(.60,.94,sheen)*stepF*.78);
-    color+=gold*pow(max(0.,dot(reflect(-sunDir,n),view)),32.)*stepF*.48;
-    emission=mix(vec3(.05,.62,.58),vec3(.82,.52,.18),sheen)*exp(-crack*64.)*.68;
-    rim=mix(vec3(.08,.60,.58),vec3(.76,.54,.24),sheen)*pow(fres,3.2)*(.32+.45*smoothstep(-.2,.4,mu));
+    shadePrism(n,p,view,sunDir,axis,time,f,fres,mu,color,emission,rim);
   } else if(kind==12.){
-    // Selen (Nereid moon): crisp pearl-silver cratered regolith with dark maria basins.
-    float maria=smoothstep(.36,.68,fbm(p*2.6+vec3(2.4,-1.2,0.8)));
-    float crater=ridges(p*14.+f*1.6);
-    float dust=fbm(p*42.+crater*1.8);
-    color=mix(vec3(.18,.20,.23),vec3(.66,.68,.71),maria*.62+crater*.28+dust*.18);
-    color=mix(color,vec3(.88,.89,.86),smoothstep(.68,.92,crater*dust+.2*maria));
-    rim=vec3(.32,.52,.78)*pow(fres,3.5)*smoothstep(-.25,.35,mu);
+    shadeSelen(n,p,view,sunDir,axis,time,f,fres,mu,color,emission,rim);
   } else if(kind==5.){
     // 06.1 Stellar Surface: multi-scale convection granulation, magnetic sunspot
     // umbra/penumbra filaments, active chromospheric flares, and limb darkening.
@@ -83,64 +62,9 @@ void main(){
     gl_FragColor=vec4(surface*(.085+1.19*limb),1.);
     return;
   }else if(kind==10.){
-    vec3 axisGas=normalize(vec3(.18,1.,-.24));
-    float latitude=dot(p,axisGas);
-    // Opposing jets carry long ammonia streaks past two asymmetric vortices.
-    float wind=.15*sin(latitude*17.)+.043*sin(latitude*41.)+.02*sin(.55*time+latitude*38.);
-    vec3 q=p*cos(wind)+cross(axisGas,p)*sin(wind)+axisGas*latitude*(1.-cos(wind));
-    float wall=0.,eyeStorm=0.;
-    for(int i=0;i<2;i++){
-      vec3 centre=i==0?normalize(vec3(.96,-.26,-.1)):normalize(vec3(.74,.57,.34));
-      vec3 delta=q-centre;
-      float radius=length(delta+axisGas*dot(axisGas,delta)*.85)*(i==0?1.:1.65);
-      float spin=(i==0?1.:-1.)*2.35*exp(-radius*radius*15.);
-      q=q*cos(spin)+cross(centre,q)*sin(spin)+centre*dot(centre,q)*(1.-cos(spin));
-      wall+=exp(-abs(radius-.19)*35.);
-      eyeStorm+=exp(-radius*radius*80.);
-    }
-    float lat=dot(q,axisGas);
-    float curl=fbm(q*13.+f*3.4);
-    float stream=lat+.065*(curl-.5)+.017*(fbm(q*38.+curl*4.)-.5);
-    float deck=fbm(vec3(q.xz*4.,stream*72.));
-    float silk=fbm(vec3(q.xz*32.,stream*380.+2.*deck));
-    float stripes=.46+.23*sin(stream*21.)+.12*cos(stream*39.)+.64*(deck-.5)+.42*(silk-.5);
-    vec3 base=mix(vec3(.083,.029,.017),vec3(.63,.24,.082),smoothstep(.06,.59,stripes));
-    base=mix(base,vec3(.83,.68,.45),smoothstep(.52,.78,stripes));
-    base=mix(base,vec3(.19,.185,.21),smoothstep(.68,.89,abs(latitude)+.16*(deck-.5)));
-    float high=smoothstep(.57,.81,deck+.26*wall+.25*(silk-.5));
-    float shade=fbm(vec3(q.xz*4.+sunDir.xz*.08,stream*72.+dot(sunDir,axisGas)*.49));
-    color=mix(base*(1.-.44*smoothstep(.57,.81,shade)),vec3(.76,.71,.61),high);
-    color=mix(color,vec3(.26,.061,.018),eyeStorm*.84)*(.7+.43*silk);
-    rim=vec3(.63,.41,.23)*pow(fres,3.8)*smoothstep(-.24,.31,mu);
+    shadeOchre(n,p,view,sunDir,axis,time,f,fres,mu,color,emission,rim);
   }else if(kind==9.){
-    // Intersecting generations of faults expose older oxide deposits.
-    vec3 plate=p*3.2+vec3(f,.35*f,0.)+.19*fbm(p*17.);
-    float salt=fbm(plate*2.7);
-    float rock=ridges(plate*7.);
-    float seam=abs(noise3(plate+salt*.54)-.48);
-    float rift=abs(noise3(plate.zxy*2.6+rock*.27)-.54);
-    float gap=min(seam,rift*2.7);
-    float aa=max(.001,fwidth(gap));
-    float basin=smoothstep(.33,.56,salt+.14*(rock-.65));
-    float rust=exp(-gap*14.)*(.25+.75*basin);
-    vec3 crust=mix(vec3(.085,.124,.16),vec3(.83,.86,.81),basin);
-    color=mix(crust,vec3(.38,.095,.028),rust)*(.47+.79*rock);
-    color*=1.-.84*(1.-smoothstep(.002,.011+aa,gap))*.011/(.011+aa);
-    float footprint=length(fwidth(n));
-    float nearDetail=1.-smoothstep(.00006,.0008,footprint);
-    if(nearDetail>0.){
-      float hills=fbm(n*320.+salt*3.);
-      float scree=fbm(n*2400.+hills*2.);
-      float ravine=abs(noise3(n*660.+scree*.47)-.48);
-      color*=mix(vec3(1.),mix(vec3(.44,.31,.25),vec3(1.38),smoothstep(.21,.76,hills+.37*(scree-.5))),nearDetail);
-      color*=1.-.49*nearDetail*exp(-ravine*24.);
-    }
-    // A broad glint and directional relief stay coherent at orbital speed.
-    vec3 along=sunDir-n*mu;
-    float fall=(salt-fbm(plate*2.7+along*.028));
-    mu+=clamp(fall*1.35,-.1,.1)*smoothstep(-.08,.22,mu);
-    emission=vec3(.32,.44,.53)*pow(max(0.,dot(reflect(-sunDir,n),view)),28.)*basin*smoothstep(0.,.21,mu);
-    rim=vec3(.11,.18,.27)*pow(fres,5.)*smoothstep(-.12,.4,mu);
+    shadeRime(n,p,view,sunDir,axis,time,f,fres,mu,color,emission,rim);
   }else if(kind==6.){
     // 04.2 NEREID + 03.4 Ocean Rendering + 03.3 Cloud deck with surface shadows!
     float height=fbm(p*2.8+vec3(f,f*.34,0.)+8.)+.15*(ridges(p*18.)-.5);

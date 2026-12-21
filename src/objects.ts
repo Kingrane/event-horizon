@@ -2,6 +2,10 @@ import * as T from 'three'
 import { ringAxis as axis } from './eclipse.ts'
 import noise from './noise.glsl?raw'
 import planet from './planet.glsl?raw'
+import orbitalRime from './orbital-rime.glsl?raw'
+import orbitalOchre from './orbital-ochre.glsl?raw'
+import orbitalPrism from './orbital-prism.glsl?raw'
+import orbitalSelen from './orbital-selen.glsl?raw'
 import {makeDisruption} from './disruption.ts'
 import { bendGeometry } from './projection.ts'
 import type { Lens } from './lens.ts'
@@ -15,6 +19,7 @@ import { makeAtmosphere } from './atmosphere.ts'
 import { makeAurora } from './aurora.ts'
 import { RingDebrisField, makeVulcanFragments, makeComet } from './rings.ts'
 const V=T.Vector3
+const planetSource=planet.replace('//__ORBITAL_SHADERS__',[orbitalRime,orbitalOchre,orbitalPrism,orbitalSelen].join('\n'))
 // Redistribute the existing latitude rings around the camera's sub-point
 // near a planet. Keep localP in the original planetary frame for shading.
 const planetVertex=`
@@ -198,7 +203,7 @@ export class Objects {
   constructor(grain:T.Texture,environment:T.Texture,lens:Lens){
     const surface=(p:T.Vector3,r:number,kind:number)=>{
       const sunDir=p.clone().negate().normalize()
-      const m=new T.ShaderMaterial({vertexShader:planetVertex,fragmentShader:'uniform mat4 modelMatrix,modelViewMatrix;\n'+noise+ringProfile+planet,
+      const m=new T.ShaderMaterial({vertexShader:planetVertex,fragmentShader:'uniform mat4 modelMatrix,modelViewMatrix;\n'+noise+ringProfile+planetSource,
         uniforms:{grain:{value:grain},kind:{value:kind},moonDiscs:{value:this.moonDiscs},time:this.now,axis:{value:axis},sunDir:{value:sunDir}}})
       const g=new T.SphereGeometry(1,kind===2?40:112,kind===2?28:72)
       const mesh=new T.Mesh(g,m)

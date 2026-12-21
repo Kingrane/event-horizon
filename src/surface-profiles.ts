@@ -1,4 +1,9 @@
-import { makeElevation, noiseField, type Elevation } from './rime-height.ts'
+import { noiseField, type Elevation } from './rime-height.ts'
+import { makeRimeElevation, makeRimeRegion, padHeight as padRime } from './surface-rime.ts'
+import { makeOchreElevation, makeOchreRegion, padHeight as padOchre } from './surface-ochre.ts'
+import { makePrismElevation, makePrismRegion, padHeight as padPrism } from './surface-prism.ts'
+import { makeSelenElevation, makeSelenRegion, padHeight as padSelen } from './surface-selen.ts'
+import type { Region } from './surface-types.ts'
 
 // Index is shared by the worker, the collision sampler and the terrain shader.
 const surfaces=['rime','ember','sable','nereid','giant','ochre','cirrus','ice','prism','lyraMoon1','lyraMoon2','lyraMoon3','nereidMoon']
@@ -8,7 +13,7 @@ export function surfaceKindForId(id:string|undefined){
 }
 // Contact patches are authored in 10 m terrain units. Nereid starts on
 // a shoal above sea level, so the flight datum must include its elevation.
-export const padHeight=(id:string)=>id==='nereid'?140:0
+export const padHeight=(id:string)=>id==='nereid'?140:id==='rime'?padRime:id==='ochre'?padOchre:id==='prism'?padPrism:id==='nereidMoon'?padSelen:0
 
 function smooth(t: number) {
   const u = Math.min(1, Math.max(0, t))
@@ -20,7 +25,10 @@ function smooth(t: number) {
  * Kind 0 delegates verbatim to Rime's untouched makeElevation().
  */
 export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevation {
-  if (kind === 0) return makeElevation(pixels)
+  if (kind === 0) return makeRimeElevation(pixels)
+  if (kind === 5) return makeOchreElevation(pixels)
+  if (kind === 8) return makePrismElevation(pixels)
+  if (kind === 12) return makeSelenElevation(pixels)
 
   const {fbm}=noiseField(pixels)
 
@@ -70,19 +78,6 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
     }
   }
 
-  if (kind === 5) {
-    // Ochre: wide copper-amber cloud troughs and converging soft vortex banks.
-    return (east: number, south: number) => {
-      const d = Math.hypot(east, south)
-      const x = east * 0.0008, y = south * 0.0008
-      const swell = fbm(x * 0.95, y * 0.7, 307, 4)
-      const swirl = fbm(x * 2.4 - swell * 0.65, y * 1.6 + swell * 0.45, 331, 4)
-      const bands = 0.5 + 0.5 * Math.sin(south * 0.0015 + swell * 3.1)
-      const h = (swell * 76 + bands * 44 + (swirl - 0.45) * 32) * smooth((d - 95) / 820)
-      return Math.fround(Math.max(0, h))
-    }
-  }
-
   if(kind===6){
     // Cirrus: low swept channels between banks of high methane ice.
     return (east:number,south:number)=>{
@@ -109,20 +104,7 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
     }
   }
 
-  if (kind === 8) {
-    // Opal (Vesper prismatic world): terraced obsidian plateaus & mineral crystal ledges.
-    return (east: number, south: number) => {
-      const d = Math.hypot(east, south)
-      const x = east * 0.0019, y = south * 0.0019
-      const raw = fbm(x, y, 643, 5) * 4.2
-      const terrace = Math.floor(raw) + smooth((raw % 1) / 0.24)
-      const facet = 1 - Math.abs(2 * fbm(x * 2.2, y * 2.2, 683, 4) - 1)
-      const h = (terrace * 42 + facet * 52) * smooth((d - 65) / 740)
-      return Math.fround(Math.max(0, h))
-    }
-  }
-
-  if (kind >= 9 && kind <= 12) {
+  if (kind >= 9 && kind <= 11) {
     // Lyra moons (Vesta/Thallo/Eira) and Nereid moon (Selen): distinct cratered rocky/icy relief.
     const seed = kind * 73 + 19
     const amp = kind === 10 ? 155 : kind === 11 ? 185 : 140
@@ -162,7 +144,11 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
 
 // The large formations use the same noise slices, orientation and constants
 // as planet.glsl. Local ridges and channels ride on top of that relief.
-export function makeRegion(kind:number,pixels:Uint8Array){
+export function makeRegion(kind:number,pixels:Uint8Array): Region|undefined{
+  if(kind===0)return makeRimeRegion(pixels)
+  if(kind===5)return makeOchreRegion(pixels)
+  if(kind===8)return makePrismRegion(pixels)
+  if(kind===12)return makeSelenRegion(pixels)
   if(kind>=4)return
   const {fbm,noise}=noiseField(pixels)
   return (x:number,y:number,z:number,h:number)=>{
@@ -185,11 +171,6 @@ export function makeRegion(kind:number,pixels:Uint8Array){
     if(kind===1){
       const fault=Math.abs(fbm(x*4.1+f*1.75,y*4.1+f*1.75,z*4.1+f*1.75)-.52)
       return h*(.035+.965*smooth((fault-.012)/.079))
-    }
-    if(kind===0){
-      const bend=.19*fbm(x*17,y*17,z*17)
-      const salt=fbm((x*3.2+f+bend)*2.7,(y*3.2+f*.35+bend)*2.7,(z*3.2+bend)*2.7)
-      return h*(1-.64*smooth((salt-.36)/.3))
     }
     return h*(.46+.54*smooth((f-.28)/.42))
   }

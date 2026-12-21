@@ -4,6 +4,10 @@ import {makeRegion,makeSurfaceElevation,surfaceKindForId} from './surface-profil
 import {Globe,nearby,tileAt,project} from './globe.ts'
 import {patchData,ridgeSegments,ridgeSize,ridgePitch,type PatchData} from './globe-mesh.ts'
 import noise from './noise.glsl?raw'
+import surfaceRime from './surface-rime.glsl?raw'
+import surfaceOchre from './surface-ochre.glsl?raw'
+import surfacePrism from './surface-prism.glsl?raw'
+import surfaceSelen from './surface-selen.glsl?raw'
 
 function indexGrid(n:number){
   const indices=new Uint16Array(n*n*6)
@@ -93,6 +97,12 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
         }
         return vec4(col*shadow+dusk,blend*opacity);
       }
+      struct SurfaceIn {
+        vec3 local; vec3 relative; vec3 n; vec3 slope; vec3 lightDir; vec2 groundOffset;
+        float salt; float grit; float vein; float fracture; float width; float detailWeight;
+        float height; float shadow; float haze; float d;
+      };
+    `+surfaceRime+surfaceOchre+surfacePrism+surfaceSelen+`
       uniform vec2 shipXZ;
       void main(){
         float d=length(relative.xz);
@@ -118,23 +128,14 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
         float shadow=1.-.85*exp(-height*.025)*exp(-dot(footprint,footprint));
         shadow*=sunVisibility*cloudShade;
         float haze=1.-exp(-d*.00021);
+        SurfaceIn si;
+        si.local=local; si.relative=relative; si.n=n; si.slope=slope; si.lightDir=lightDir; si.groundOffset=groundOffset;
+        si.salt=salt; si.grit=grit; si.vein=vein; si.fracture=fracture; si.width=width; si.detailWeight=detailWeight;
+        si.height=height; si.shadow=shadow; si.haze=haze; si.d=d;
         vec3 col;
         if(kind<.5){
-          // Rime (original untouched salt basin)
-          float crust=smoothstep(.28,.65,salt+.23*(grit-.5));
-          vec3 rock=mix(vec3(.068,.048,.045),vec3(.37,.23,.145),salt);
-          float frost=smoothstep(.48,.97,n.y)*(.35+.65*crust);
-          vec3 base=mix(rock,vec3(.76,.79,.78),frost);
-          base=mix(base,vec3(.26,.061,.018),exp(-vein*13.)*.78);
-          base*=1.-.86*exp(-fracture*80.)*.035/(width+.035);
-          vec3 grainNormal=vec3(salt-.5,0.,grit-.5);
-          n=normalize(n+grainNormal*.21);
-          float strata=noise3(vec3(local.xz*.019,local.y*.29+salt*1.6));
-          base*=.69+.52*strata;
-          float facing=max(0.,dot(n,lightDir));
-          col=base*(.56+.86*grit)*(vec3(.085,.112,.166)+vec3(2.9,1.93,1.05)*facing*shadow);
-          col+=vec3(.35,.47,.65)*exp(-height*.14)*exp(-length(groundOffset-vec2(0.,4.))*.46)*frost;
-          col=mix(col,vec3(.41,.34,.31),haze*.72);
+          gl_FragColor=shadeRime(si);
+          return;
         }else if(kind<1.5){
           // Cinder: dark fractured basalt + glowing molten magma in low valleys
           float lavaMask=1.-smoothstep(.4,3.8,local.y);
@@ -239,43 +240,22 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           col+=vec3(.12,.68,.95)*iceCrack*.85;
           col=mix(col,vec3(.12,.26,.42),haze*.52);
         }else if(kind>7.5&&kind<8.5){
-          // Opal (Vesper prismatic world): terraced obsidian with emerald & copper crystal seams.
-          float band=smoothstep(.15,.28,fract(local.y*.08+salt*1.4));
-          vec3 obs=mix(vec3(.018,.024,.034),vec3(.042,.23,.21),salt*.65+band*.35);
-          obs=mix(obs,vec3(.50,.28,.10),smoothstep(.60,.92,fract(salt*3.1+local.y*.05))*.70);
-          float facing=max(0.,dot(n,lightDir));
-          col=obs*(.65+.58*grit)*(vec3(.04,.08,.14)+vec3(.78,.98,1.35)*facing*shadow);
-          col+=mix(vec3(.06,.62,.56),vec3(.84,.54,.19),band)*exp(-fracture*62.)*.52;
-          col=mix(col,vec3(.05,.15,.20),haze*.48);
-        }else if(kind>8.5){
-          // Lyra moons (Vesta/Thallo/Eira) and Nereid moon (Selen)
+          gl_FragColor=shadePrism(si);
+          return;
+        }else if(kind>8.5&&kind<11.5){
+          // Lyra moons (Vesta/Thallo/Eira)
           vec3 a=vec3(.14,.18,.24), b=vec3(.56,.62,.70), hz=vec3(.08,.11,.16);
           if(kind>9.5&&kind<10.5){a=vec3(.14,.09,.06);b=vec3(.52,.36,.23);hz=vec3(.12,.08,.05);}
           else if(kind>10.5&&kind<11.5){a=vec3(.045,.05,.06);b=vec3(.22,.25,.29);hz=vec3(.05,.06,.08);}
-          else if(kind>11.5){a=vec3(.18,.20,.23);b=vec3(.72,.74,.76);hz=vec3(.10,.12,.16);}
           vec3 rego=mix(a,b,salt*.7+grit*.3);
           float facing=max(0.,dot(n,lightDir));
           col=rego*(.72+.55*grit)*(vec3(.045,.055,.075)+vec3(2.2,1.88,1.45)*facing*shadow);
           col=mix(col,hz,haze*.32);
+        }else if(kind>11.5){
+          gl_FragColor=shadeSelen(si);
+          return;
         }else{
-          // Ochre: deep bronze, copper & amber converging storm decks
-          vec2 wind=vec2(-time*4.2,time*.75);
-          vec3 cp=local+vec3(wind.x,0.,wind.y);
-          float swirl=fbm(cp*vec3(.006,.018,.0036)+salt*.48);
-          float eddy=fbm(cp*vec3(.020,.026,.013)+vec3(time*.10,0.,-swirl*1.3));
-          float bands=.5+.5*sin(cp.z*.0058+swirl*4.1);
-          float ridge=smoothstep(.28,.86,eddy*.52+bands*.48+local.y*.014);
-          vec3 deepRust=vec3(.075,.028,.012);
-          vec3 copper=vec3(.28,.125,.048);
-          vec3 cream=vec3(.68,.46,.26);
-          vec3 cloudBase=mix(deepRust,copper,clamp(bands*.55+swirl*.45,0.,1.));
-          cloudBase=mix(cloudBase,cream,ridge*ridge);
-          float wrap=clamp((dot(n,lightDir)+.35)/1.35,0.,1.);
-          float mist=smoothstep(0.,1.,1.-exp(-length(groundOffset)*.00034));
-          col=cloudBase*(vec3(.14,.08,.045)+vec3(1.22,.98,.72)*wrap*(.78+.22*shadow));
-          col+=vec3(.78,.46,.22)*pow(max(0.,dot(-normalize(vec3(groundOffset.x,max(8.,height),groundOffset.y)),lightDir)),3.)*.18;
-          col=mix(col,vec3(.26,.13,.065),mist*.80);
-          gl_FragColor=terrainColor(col,d);
+          gl_FragColor=shadeOchre(si);
           return;
         }
         gl_FragColor=terrainColor(col,d);

@@ -16,7 +16,8 @@ import { Orrery, sites } from './system.ts'
 import { MASS,SHIP_UNIT,METRES_PER_UNIT } from './scale.ts'
 import { Flight, normal, forward, right, up } from './flight.ts'
 import noise from './noise.glsl?raw'
-import atmosphere from './nereid.glsl?raw'
+import {AIR_PROFILES} from './air-profiles.ts'
+import type {AirProfile} from './air-types.ts'
 import {noiseField} from './rime-height.ts'
 import sky from './sky.glsl?raw'
 import space from './space.glsl?raw'
@@ -237,8 +238,21 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   skyMat.transparent=true
   // The first bloom buffer is idle until after the ship has been drawn.
   // Reuse it for half-resolution aerial perspective during atmospheric flight.
-  const air=pass(noise+atmosphere,{grain,terrainDepth:main.depthTexture,clip:new T.Vector2(cam.near,cam.far),frame:skyMat.uniforms.frame.value,plane:skyMat.uniforms.plane.value,
-    zenith:new V(),sun:new V(),anchor:new V(),height:0,radiusKm:0,fade:0,weather:0})
+  const airShared={
+    grain:{value:grain},terrainDepth:{value:main.depthTexture},clip:{value:new T.Vector2(cam.near,cam.far)},
+    frame:{value:skyMat.uniforms.frame.value},plane:{value:skyMat.uniforms.plane.value},
+    zenith:{value:new V()},sun:{value:new V()},anchor:{value:new V()},height:{value:0},radiusKm:{value:0},fade:{value:0},weather:{value:0}
+  }
+  const airMaterials=new Map<string,T.ShaderMaterial>()
+  const airMaterial=(profile:AirProfile)=>{
+    let m=airMaterials.get(profile.id)
+    if(!m){
+      m=new T.ShaderMaterial({vertexShader:vert,fragmentShader:noise+profile.fragmentShader,
+        uniforms:{...airShared,...profile.extraUniforms},depthTest:false,depthWrite:false})
+      airMaterials.set(profile.id,m)
+    }
+    return m
+  }
   const overlay=pass(`varying vec2 uv0;uniform sampler2D fog;
     void main(){gl_FragColor=texture2D(fog,uv0);}`,{fog:bloom[0].texture})
   overlay.transparent=true
@@ -762,6 +776,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       gpu.clearDepth()
     }
     let inAir=false
+    let activeAir:T.ShaderMaterial|null=null
     if(!f.landing)terrain.clear()
     else{
       const body=f.world===0?f.system.bodies[f.landing.bodyIndex]:sites[f.world][f.landing.bodyIndex]
@@ -769,38 +784,36 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       const altitude=(f.p.distanceTo(body.p)-body.radius)/shipUnit
       const close=altitude<5200
       let cloudShade=1
-      if(body.id==='nereid'){
-        const a=air.uniforms
+      const airProfile=AIR_PROFILES[body.id]
+      if(airProfile){
+        const scale=f.world===0?METRES_PER_UNIT:10/.00018
+        const a=airShared
         const local=a.zenith.value as T.Vector3
         local.subVectors(worldEye,body.p)
-        const h=Math.max(0,(local.length()-body.radius)*METRES_PER_UNIT*.001)
-        if(h<125){
+        const h=Math.max(0,(local.length()-body.radius)*scale*.001)
+        const radiusKm=body.radius*scale*.001
+        const light=a.sun.value as T.Vector3
+        if(f.world===0)light.subVectors(f.system.bodies[5].p,worldEye).normalize()
+        else light.set(0,0,0).sub(worldEye).normalize()
+        local.normalize()
+        const elevation=light.dot(local)
+        a.height.value=h
+        a.radiusKm.value=radiusKm
+        const result=airProfile.update({
+          world:f.world,bodyId:body.id,local,heightKm:h,radiusKm,lightDir:light,worldEye,elevation,time:f.clock,
+          weatherDrift,pixels:grain.image.data as Uint8Array,noise:atmosphereNoise,shared:a
+        })
+        if(result.active){
           inAir=true
-          local.normalize()
-          a.height.value=h
-          a.radiusKm.value=body.radius*METRES_PER_UNIT*.001
-          a.fade.value=1-M.smoothstep(h,46,125)
-          const light=a.sun.value as T.Vector3
-          light.subVectors(f.system.bodies[5].p,worldEye).normalize()
-          const elevation=light.dot(local)
-          const anchor=a.anchor.value as T.Vector3
-          anchor.copy(local).multiplyScalar(a.radiusKm.value*.195).addScaledVector(weatherDrift,f.clock)
-          // Wrap on an integer multiple of the shared noise period, including the 1/4 octave.
-          anchor.set(anchor.x%1024,anchor.y%1024,anchor.z%1024)
-          const {noise,fbm}=atmosphereNoise
-          const weather=(fbm(local.x*38,local.y*38,local.z*38)-.5)*.34-.028
-          a.weather.value=weather
-          const t=.195*2.35/Math.max(.15,elevation)
-          const x=anchor.x+t*(light.x-local.x*elevation)
-          const y=anchor.y+t*(light.y-local.y*elevation)
-          const z=anchor.z+t*(light.z-local.z*elevation)
-          const field=noise(x,y,z+1.08)*.55+noise(y*2+3.1,z*2+5.26,x*2+3.1)*.28+
-            noise(z*4+.62,x*4-3.7,y*4-3.7)*.17+.4*(noise(x*.25,y*.25,z*.25)-.5)+weather
-          cloudShade=1-.55*M.smoothstep(field,.49,.73)
-          const influence=a.fade.value*(1-M.smoothstep(h,1.4,3.8))
-          sun.intensity*=M.lerp(1,cloudShade,influence)
-          sun.color.lerp(sunsetLight,influence*Math.exp(-Math.abs(elevation)*8))
-          ambient.color.lerp(skylight,influence)
+          activeAir=airMaterial(airProfile)
+          cloudShade=result.cloudShade
+          if(result.fade!==undefined)a.fade.value=result.fade
+          const influence=result.sunInfluence??0
+          if(influence>0){
+            sun.intensity*=M.lerp(1,cloudShade,influence)
+            sun.color.lerp(sunsetLight,influence*Math.exp(-Math.abs(result.elevation??elevation)*8))
+            ambient.color.lerp(skylight,influence)
+          }
         }
       }
       const cruise=f.landing.pilot?.cruise??0
@@ -828,13 +841,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       hullLight.hullPlane.value.copy(u.plane.value)
       hullLight.hullGain.value=1.65*(1-dark)
     }
-    if(inAir){
+    if(inAir&&activeAir){
       // Composite fog over the ground and sky, but keep the nearby cockpit clear.
       const show=basin.visible
-      air.uniforms.clip.value.set(cam.near,cam.far)
+      airShared.clip.value.set(cam.near,cam.far)
       if(show)gpu.render(basin,cam)
       basin.visible=false
-      draw(bloom[0],air)
+      draw(bloom[0],activeAir)
       draw(main,overlay)
       gpu.clearDepth()
       gpu.render(scene,cam)
@@ -911,7 +924,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     })
     for(const res of resources)res.dispose()
     for(const res of [quad.geometry,main,probe,meter,history,nextExposure,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,dust,
-      background,skyMat,air,overlay,fractalMat,quasarMat,quasarTex,quasarVol,supernovaMat,tesseractMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
+      background,skyMat,...airMaterials.values(),overlay,fractalMat,quasarMat,quasarTex,quasarVol,supernovaMat,tesseractMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {site,rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1,1][n])},get scale(){return scale}}
 }
