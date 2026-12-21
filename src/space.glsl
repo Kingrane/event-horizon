@@ -108,6 +108,20 @@ float macroWave(vec2 d,float r,float eddy){
   float env=smoothstep(2.9,5.0,r);
   return mix(1.,.64+.68*(arm*.62+patchiness*.38),env*.82);
 }
+// Local approximation to grazing illumination from the hotter inner disk.
+// The inward tap follows the flow at each layer height. Unresolved folds
+// converge to the original radiance instead of flickering on distant arcs.
+vec3 foldLight(vec2 d,float r,float fil,float eddy,float h,float footprint){
+  float weight=(1.-smoothstep(.028,.12,footprint))*smoothstep(3.,4.8,r);
+  if(weight<.005)return vec3(1.);
+  vec3 p=vec3(d*(r*2.7)+eddy,fil*6.4+h*.38);
+  float here=noise3(p);
+  float inner=noise3(p-vec3(d*.17,.46));
+  float ridge=here-inner;
+  float shade=smoothstep(.025,.43,-ridge)*smoothstep(.36,.74,inner);
+  float rim=smoothstep(.06,.48,ridge);
+  return vec3(1.)+weight*(rim*vec3(.29,.225,.16)-shade*vec3(.37,.45,.53));
+}
 // Sparse smoky bronze/charcoal dust wisps hovering near the outer accretion edge.
 vec4 outerDust(vec2 d,float r,float tt,float eddy,float altitude){
   if(r<6.4||r>12.8)return vec4(0.);
@@ -191,7 +205,7 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   radiance+=vec3(1.42,.52,.20)*boundary*ragged*edge*smoothstep(.38,.60,eddy);
   radiance+=skin*edge*heat*mix(vec3(2.7,2.1,1.36),vec3(3.2,1.15,.38),ragged);
   radiance+=vec3(.34,.22,.13)*heat*edge*(.35+.65*curl)*(1.-ragged);
-  radiance*=streamGain(d,fil,eddy,knots,grainSize)*macroWave(d,r,eddy);
+  radiance*=streamGain(d,fil,eddy,knots,grainSize)*macroWave(d,r,eddy)*foldLight(d,r,fil,eddy,altitude,grainSize);
   radiance+=vec3(1.15,.44,.18)*ridge*ragged*max(.0,eddy-.45)*1.95;
   if(r>6.4){
     vec4 dust=outerDust(d,r,tt,eddy,altitude);
@@ -277,7 +291,7 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   // Glowing copper rims where dark clouds meet the hot flow.
   float rim=exp(-pow(abs(cval-.47)/.075,2.));
   radiance+=vec3(.94,.56,.28)*rim*edge*(.35+.65*smoothstep(.3,.7,eddy))*uHot*.34;
-  radiance*=streamGain(d,fil,eddy,warpB,grainSize)*macroWave(d,r,eddy);
+  radiance*=streamGain(d,fil,eddy,warpB,grainSize)*macroWave(d,r,eddy)*foldLight(d,r,fil,eddy,altitude,grainSize);
   // Sparse hot copper veins between the clumps.
   float nv=noise3(vec3(d*3.0,fil*12.+tt*.05));
   float vein=pow(max(0.,1.-abs(nv-.5)*8.5),7.);

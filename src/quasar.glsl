@@ -193,7 +193,7 @@ void evalVolume(vec3 pos, float r, float camDist, float tAnim, vec3 ro, out floa
   float plumeEnv = smoothstep(5.0, 15.0, r) * (1.0 - smoothstep(82.0, 155.0, r)) * ceiling * plumeFadeIn;
   float plumeBody = 0.0;
   if (plumeEnv > 0.008) {
-    vec3 pWind = vec3(pos.x, pos.y - ySide * mod(tAnim * 4.5, 48.0), pos.z) * 0.025;
+    vec3 pWind = vec3(pos.x, pos.y - ySide * mod(tAnim * 4.5, 40.0), pos.z) * 0.025;
     vec4 vP = sampleVol(pWind + vec3(vMacro.b * 0.25, 0.0, vMid.r * 0.25));
     float tuft = smoothstep(0.42, 0.84, vP.r * 0.55 + vP.g * 0.45);
     float riseFade = exp(-max(0.0, ay - hEnv * 0.35) / max(3.2, 0.14 * r));
@@ -309,7 +309,7 @@ vec4 evalJet(vec3 p, float ay, float tAnim, float jetSign) {
   float rn = r / jR;
   float flowFast = mod(tAnim * 0.38, 1.0);
   float flowSlow = mod(tAnim * 0.18, 1.0);
-  float helix = ay * 0.058 * jetSign - mod(tAnim * 0.54, TAU);
+  float helix = ay * 0.058 * jetSign - tAnim * 0.54;
   vec2 hOff = rot2(off / max(1.0, jR * 0.85), helix);
 
   vec3 qA = vec3(hOff * 0.44, ay * 0.011 - flowSlow * 2.0);
@@ -332,6 +332,13 @@ vec4 evalJet(vec3 p, float ay, float tAnim, float jetSign) {
   float knot = max(0.0, 1.0 - abs(kPhase - 0.5) * 3.1);
   knot = knot * knot * exp(-rn * rn * 1.9) * (0.55 + 0.45 * vB.r);
 
+  // A pair of opposed filaments twists around the spine. A moving knot
+  // compresses the sheath, increasing its brightness as the radius narrows.
+  vec2 braidPos=rot2(off/jR,helix+vA.r*.62);
+  float separation=.43+.075*(vB.r-.5)-.14*knot;
+  vec2 strand=vec2(abs(braidPos.x)-separation,braidPos.y);
+  float braid=exp(-dot(strand,strand)*42.)*(.46+.85*fil);
+  float shock=exp(-abs(rWarped-.72+.27*knot)*10.)*knot;
   float baseFade = smoothstep(1.2, 4.0, ay);
   float distFade = 1.0 - smoothstep(160.0, JET_MAX_Y, ay);
   float basePower = 1.25 + 3.6 * exp(-ay * 0.085);
@@ -347,8 +354,9 @@ vec4 evalJet(vec3 p, float ay, float tAnim, float jetSign) {
   col += mix(cCyan, cCore, clamp(spine * 0.88 + knot * 0.55, 0.0, 1.0)) * (spine * 2.0 + knot * 1.65);
   col += vec3(1.12, 0.76, 0.38) * exp(-ay * 0.11) * (sheath * 0.55 + outerMist * 0.38);
 
+  col+=mix(cSapphire,cCore,knot)*braid*1.52+cCyan*shock*1.9;
   float atten = 1.0 / (1.0 + ay * 0.0072);
-  float alpha = env * (outerMist * 0.14 + sheath * (0.18 + 0.30 * fil) + spine * 0.26) * (0.60 + 0.40 * atten);
+  float alpha = env * (outerMist * 0.14 + sheath * (0.18 + 0.30 * fil) + spine * 0.26 + braid*.12 + shock*.15) * (0.60 + 0.40 * atten);
   return vec4(col * (env * basePower * atten), alpha);
 }
 
@@ -451,7 +459,9 @@ void marchTorus3D(vec3 ro, vec3 rd, float t0, float t1, float tAnim, int steps, 
         float wind=wall*smoothstep(0.,.06,uR)*(1.-smoothstep(.62,1.05,yNorm));
         vec3 advect=vec3(0.,-sign(p.y)*tAnim*.009,0.);
         float curl=sampleVol(pOrb*.018+advect+vBig.rgb*.18).r;
-        float baseCloud=max(shape*lobe,wind*smoothstep(.22,.74,.56*curl+.44*vBig.r));
+        // Break up the inner wall into banks separated by lower-density channels.
+        float bank=smoothstep(.27,.69,.58*curl+.42*vBig.r);
+        float baseCloud=max(shape*lobe*(.53+.67*bank),wind*bank);
         if (baseCloud > 0.015) {
           float closeFade = 1.0 - smoothstep(42.0, 210.0, t);
           vec3 pDet = pOrb * 0.025 + (vBig.rgb - 0.5) * 0.24;
@@ -467,7 +477,8 @@ void marchTorus3D(vec3 ro, vec3 rd, float t0, float t1, float tAnim, int steps, 
             float dCore = sampleVol(sOrb * 0.0088 + vec3(drift, 0.0, -drift * 0.45)).r;
             // Tight exponential self-shadow keeps 85%+ of cloud interiors DEEP VELVETY GRAPHITE (Ref 2)!
             float sunVis=exp(-max(0.,dCore-.22)*5.6)*(.25+.75*exp(-uR*2.));
-            sunVis+=wind*.19*smoothstep(.04,.44,vBig.r-dCore+.18);
+            float litFace=smoothstep(.015,.26,vBig.r-dCore+.12*(vDet.g-.5));
+            sunVis+=litFace*(.13+.34*wind)*exp(-dens*.85);
 
             // Razor-sharp golden-amber backlit rims ONLY on the thin outer edges facing the core!
             float fwd = max(0.0, dot(rd, toCore));
@@ -480,7 +491,7 @@ void marchTorus3D(vec3 ro, vec3 rd, float t0, float t1, float tAnim, int steps, 
             vec3 rimCol = vec3(1.04, 0.59, 0.29) * sunVis * mie * (edge * 1.75 + lace * 2.4);
             // Delicate icy sapphire-blue scatter on tall upper faces illuminated by the polar jets!
             float jetFace = smoothstep(0.30, 0.94, yNorm) * exp(-uR * 2.3);
-            vec3 jetKiss = vec3(.16,.27,.39) * jetFace * (0.18 + 0.82 * vDet.g) * 0.55;
+            vec3 jetKiss = vec3(.16,.27,.44) * jetFace * (.13+.87*vDet.g) * (.36+litFace*.94);
 
             float sigma = mix(0.062, 0.088, closeFade);
             float camFadeT=smoothstep(.35,6.,t)*(1.-.38*wind);
