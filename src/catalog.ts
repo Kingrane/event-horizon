@@ -4,7 +4,7 @@ import {SURFACE_IDS} from './surface-profiles.ts'
 import {t} from './i18n.ts'
 import atlas from './catalog.webp?inline'
 
-const previews=[
+export const previews=[
   'relay','giant','ember','belt','sable','sol','nereid','cirrus','comet','rime','ochre',
   'lyraMoon1','lyraMoon2','lyraMoon3','nereidMoon',
   'gate','memory','whiteGate','fractalGate','quasarGate','supernovaGate','tessGate',

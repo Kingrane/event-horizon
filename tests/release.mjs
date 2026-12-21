@@ -36,7 +36,7 @@ try{
   await waitForStatus('Стабилизирован|Stabilized')
   await press('Tab')
   await page.locator('#catalog[open]').waitFor()
-  assert.equal(await page.locator('.signalRow').count(),11)
+  assert.equal(await page.locator('.signalRow').count(),15)
   assert.deepEqual(errors,[])
   console.log('Tesseract → Supernova → home OK',url)
 }finally{

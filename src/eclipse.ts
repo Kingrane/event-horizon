@@ -1,9 +1,9 @@
 import { MathUtils as M, Vector3 as V } from 'three'
-import { moons, moonPosition, type Orrery } from './system.ts'
+import type { Orrery } from './system.ts'
 import { MASS } from './scale.ts'
 
 export const ringAxis=new V(-.25,1,-.32).normalize()
-const ray=new V(),offset=new V(),moon=new V(),hit=new V(),u=new V(),v=new V()
+const ray=new V(),offset=new V(),hit=new V(),u=new V(),v=new V()
 const samples=Array.from({length:36},(_,i)=>{
   const a=i*2.39996323
   return {x:Math.cos(a),y:Math.sin(a),r:Math.sqrt((i+.5)/36)}
@@ -42,7 +42,6 @@ export function illumination(p:V,system:Orrery,pole:V,stellar:boolean){
       if(body!==star&&body.radius>0)light*=visible(p,body.p,body.radius,range,spread)
     }
     if(nearLyra&&light>0){
-      for(const m of moons)light*=visible(p,moonPosition(m,system.time,moon,lyra.p),m.r,range,spread)
       const tilt=ray.dot(ringAxis)
       if(Math.abs(tilt)>.0001){
         const t=offset.subVectors(lyra.p,p).dot(ringAxis)/tilt

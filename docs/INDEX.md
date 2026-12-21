@@ -6,6 +6,8 @@
 
 [Высотный облёт Инея](../art/flight/globe-high.jpg) · [Ночное снижение](../art/flight/globe-return.jpg)
 
+[Свет, диск и кабина](reports/LIGHTING-DISK-COCKPIT.md) · [Интерфейс и новые посадки](reports/OPTIMIZATION-UI-WORLDS.md)
+
 ## Галерея
 
 Кадры сняты в разных версиях. Для технического сравнения переснять одинаковый маршрут на выбранном коммите. Сценарий offline по умолчанию пишет в [art/flight](../art/flight/). Для рабочих снимков использовать CAPTURE_DIR.

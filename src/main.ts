@@ -368,8 +368,9 @@ async function start(){
     if(flight.transit||panel.open||guidePanel.open||catalog.open)return
     e.preventDefault()
     const delta=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?200:1)
-    if(rig.mode!==5&&(rig.drag||e.buttons===2||rig.mode===1||rig.mode===4||(flight.world&&flight.world!==7)||(flight.landing&&!flight.onGround))){
-      rig.zoom=M.clamp(rig.zoom*Math.exp(delta*.0009),.43,3.8)
+    if(!flight.canAdjustSpeed||(rig.mode!==5&&(rig.drag||e.buttons===2||rig.mode===1||rig.mode===4))){
+      wheel=0
+      if(rig.mode!==5)rig.zoom=M.clamp(rig.zoom*Math.exp(delta*.0009),.43,3.8)
       return
     }
     wheel+=delta

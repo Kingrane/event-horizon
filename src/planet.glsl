@@ -15,7 +15,8 @@ void main(){
   float mu=dot(n,sunDir);
   float fres=1.-clamp(dot(view,n),0.,1.);
   vec3 p=n;
-  float angle=(kind==9.||kind==6.||kind==4.||kind==1.)?0.:time*(kind==0.?.024:.013);
+  // Keep solid geography locked to the same planetary frame as landing sites.
+  float angle=kind==0.?time*.024:(kind==5.||kind==7.||kind==10.)?time*.013:0.;
   p.xz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p.xz;
   float f=fbm(p*4.);
   vec3 color=vec3(0.),emission=vec3(0.),rim=vec3(0.);
@@ -81,8 +82,7 @@ void main(){
     surface+=vec3(1.,.62,.29)*exp(-abs(field-.34)*18.)*(.06+.42*fres);
     gl_FragColor=vec4(surface*(.085+1.19*limb),1.);
     return;
-  }
-  if(kind==10.){
+  }else if(kind==10.){
     vec3 axisGas=normalize(vec3(.18,1.,-.24));
     float latitude=dot(p,axisGas);
     // Opposing jets carry long ammonia streaks past two asymmetric vortices.
@@ -247,6 +247,25 @@ void main(){
     emission=vec3(1.,.11,.006)*(lava*.62+vein*.22)*pulse*1.9;
     emission+=vec3(2.2,.68,.12)*pow(lava,4.5)*smoothstep(.18,.62,pulse);
     rim=vec3(1.,.18,.025)*pow(fres,3.6)*(.45+.35*ash);
+  } else if(kind>=13.){
+    // Vesta's ice fractures, Thallo's ferric scarps and Eira's graphite ridges.
+    float ridge=ridges(p*9.+f*1.8);
+    float scree=fbm(p*51.+ridge*2.);
+    float fracture=abs(noise3(p*8.+ridge*.83)-.51);
+    float line=1.-smoothstep(.0,.015+fwidth(fracture),fracture);
+    if(kind==13.){
+      color=mix(vec3(.12,.17,.22),vec3(.75,.82,.89),smoothstep(.42,.82,ridge+.18*(scree-.5)));
+      color*=1.-line*.55;
+      emission=vec3(.18,.35,.55)*pow(max(0.,dot(reflect(-sunDir,n),view)),48.)*scree;
+    }else if(kind==14.){
+      float layer=.5+.5*sin(p.y*68.+ridge*13.);
+      color=mix(vec3(.105,.055,.033),vec3(.55,.32,.16),.6*ridge+.4*layer);
+      color=mix(color,vec3(.75,.69,.65),smoothstep(.65,.84,scree+.17*ridge));
+    }else{
+      color=mix(vec3(.016,.018,.024),vec3(.23,.25,.29),ridge*ridge);
+      color+=vec3(.10,.12,.15)*line*scree;
+    }
+    color*=.54+.8*scree;
   } else {
     float mountains=ridges(p*11.+f*1.45);
     float frost=fbm(p*37.+mountains*2.);

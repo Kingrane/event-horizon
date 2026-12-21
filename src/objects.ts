@@ -214,7 +214,7 @@ export class Objects {
       new T.ShaderMaterial({vertexShader,fragmentShader:noise+ringProfile+rings,transparent:true,side:T.DoubleSide,
         depthWrite:true,uniforms:{grain:{value:grain},axis:{value:axis},moonDiscs:{value:this.moonDiscs},sunDir:{value:giant.clone().negate().normalize()}}}))
     gas.add(ring)
-    this.satellites=moons.map(m=>surface(giant,m.r,2))
+    this.satellites=moons.map((m,i)=>surface(giant,m.r,13+i))
     this.relay.position.copy(station)
     this.refuge.position.copy(sites[2][1].p)
     const light=new T.PointLight(0xffe6c1,.44,3.8,2)

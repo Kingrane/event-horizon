@@ -36,6 +36,27 @@ test('wheel selects thrust without starting motion or changing gravity',()=>{
   assert.equal(f.throttle,.25)
   fly(f,8,'KeyW');assert.ok(f.v.length()<.51)
 })
+test('Vesper surface thrust is independent of the primary system throttle',()=>{
+  const f=new Flight()
+  f.world=2
+  f.adjustSpeed(true)
+  assert.equal(f.canAdjustSpeed,false)
+  f.selectSite(f.signals.findIndex(s=>s.id==='prism'))
+  f.p.copy(f.target.p)
+  f.p.z+=f.target.stop
+  assert.ok(f.toggleLanding())
+  assert.equal(f.canAdjustSpeed,false)
+  fly(f,8)
+  assert.ok(f.onGround&&f.canAdjustSpeed)
+  f.adjustSpeed(true)
+  assert.ok(f.throttle>1)
+  assert.ok(f.toggleLanding())
+  assert.equal(f.canAdjustSpeed,false)
+  fly(f,8)
+  assert.equal(f.landing,null)
+  f.world=0
+  assert.equal(f.throttle,2)
+})
 test('station keeping, acceleration and braking',()=>{
   const f=new Flight()
   fly(f,30)
@@ -311,6 +332,15 @@ test('finite disc and Eos cast umbra and penumbra at moving planets',()=>{
     assert.ok(sample(1)>0&&sample(1)<1)
     assert.ok(sample(3)>.98)
   }
+})
+
+test('Lyra moon eclipses follow the single body registered by the orrery',()=>{
+  const {system}=new Flight()
+  const moon=system.bodies.find(b=>b.id==='lyraMoon3')
+  const p=moon.p.clone().addScaledVector(moon.p.clone().normalize(),3*moon.radius)
+  assert.ok(illumination(p,system,normal,false)<.01)
+  moon.radius=0
+  assert.ok(illumination(p,system,normal,false)>.99)
 })
 
 test('Rime descent follows the planet, holds on touchdown and can reverse',()=>{

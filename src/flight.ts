@@ -54,12 +54,14 @@ export class Flight {
   private surfaceIndex=surfaceSteps.indexOf(1)
   get surfaceMultiplier(){return surfaceSteps[this.surfaceIndex]}
   get onGround(){return this.landing?.progress===1&&!this.landing.rising}
+  get canAdjustSpeed(){return this.landing?this.onGround:this.world===0||this.world===7}
   selected=-1
   auto=false
   cruising=false
   thrustIndex=3
   get throttle(){return this.onGround?this.surfaceMultiplier:this.world===7?THRUST_STEPS[this.foldIndex]:this.world===0?THRUST_STEPS[this.thrustIndex]:1}
   adjustSpeed(up:boolean){
+    if(!this.canAdjustSpeed)return
     if(this.onGround){
       this.surfaceIndex=clamp(this.surfaceIndex+(up?1:-1),0,surfaceSteps.length-1)
       return
