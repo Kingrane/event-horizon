@@ -2,7 +2,7 @@
 
 [Рабочий план с чекбоксами](../ROADMAP.md) · [Что уже сделано](../PROGRESS.md) · [Запуск и клавиши](../README.md) · [Правила для агентов](../AGENTS.md) · [Производительность](../PERFORMANCE.md)
 
-[Новые задачи для агентов](PARALLEL.md) · [Тессеракт](../art/flight/tesseract.jpg) · [Сдвиг времени](../art/flight/tesseract-flight.jpg)
+[Новые задачи для агентов](PARALLEL.md) · [Тессеракт](../art/flight/tesseract.jpg) · [Переход](../art/flight/tunnel-opening.jpg) · [Циррус](../art/flight/cirrus-low.jpg) · [Нереида](../art/flight/nereid-low.jpg) · [Разрушение звезды](../art/flight/disruption.jpg)
 
 ## Галерея
 
