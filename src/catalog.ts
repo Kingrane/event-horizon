@@ -51,6 +51,9 @@ export function openCatalog(dialog:HTMLDialogElement,f:Flight,choose:(index:numb
       if((s.id==='beacon'||s.id==='gate'||s.id==='tessVesper')&&!f.discoveries.has('beacon')){
         desc.textContent+=' · SOS'
         desc.style.color='var(--amber)'
+      }else if(s.id==='ice'&&!f.nix.recovered){
+        desc.textContent+=t(' · эхо',' · echo')
+        desc.style.color='var(--amber)'
       }else if(s.id===f.contact.next(f.discoveries)){
         desc.textContent+=' · Orpheus'
         desc.style.color='var(--amber)'

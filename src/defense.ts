@@ -131,8 +131,8 @@ export class BeaconDefense {
     return status+t('Дождись заряда · R щит','Wait for the shot · R shield')
   }
   log(){
-    if(this.phase==='saved')return t('Маяк спасён. Среди голосов экипажа слышен четвёртый передатчик. Он всё ещё зовёт перехватчиков.',
-      'Beacon secure. A fourth transmitter is buried in the crew channel. It is still calling the interceptors.')
+    if(this.phase==='saved')return t('Маяк спасён. Четвёртый передатчик зовёт перехватчиков со льдов Никс.',
+      'Beacon secure. A fourth transmitter is calling the interceptors from the ice of Nix.')
     if(this.phase==='offline'||this.phase==='away')return t('Связь прервана. Подлети к маяку у Веспера и нажми R для перезапуска.',
       'Link lost. Approach the Vesper beacon and press R to reconnect.')
     return ''

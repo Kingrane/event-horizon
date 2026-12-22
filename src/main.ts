@@ -176,6 +176,8 @@ async function start(){
     const beacon=flight.defense.log()
     if(beacon)logs.unshift(t('Веспер · SOS','Vesper · SOS')+'\n'+beacon)
     if(contact)logs.unshift(t('Вела · Первый контакт','Vela · First contact')+'\n'+contact)
+    const nix=flight.nix.log(flight.defense.phase==='saved')
+    if(nix)logs.unshift(nix)
     el('entries').textContent=logs.join('\n\n')||t('Записей нет. Выберите сигнал клавишей N и подлетите с J. Нажмите R для сканирования ближайших объектов.','No recordings. Select a signal with N and approach with J. Press R to scan nearby objects.')
   }
   function updateRouteStatus(){
@@ -393,7 +395,8 @@ async function start(){
       lastDefense=defense.phase
       if(f.world===2){
         if(lastDefense==='pass')recordUntil=0
-        if(lastDefense==='saved'||lastDefense==='offline')report(defense.log())
+        if(lastDefense==='saved')report(f.nix.log(true)||defense.log()+(f.target?.id==='ice'?t(' J — на Никс.',' J to Nix.'):''))
+        if(lastDefense==='offline')report(defense.log())
         if(lastDefense==='away')tell(t('Связь с маяком прервана','Beacon link lost'))
         sound.event('sos-'+lastDefense)
       }
@@ -431,7 +434,9 @@ async function start(){
     const fight=f.shieldControl
     const action=fight?t('Щит','Shield'):t('Скан','Scan')
     if(el('tScan').textContent!==action)el('tScan').textContent=action
-    const hint=fight?defense.hint():f.distress&&!ready?t('SOS · J — подлететь','SOS · J approach'):f.onVela&&!pilot?.cruise?f.contact.hint(f.discoveries)+'  ·  L '+t('орбита','orbit'):pilot?(pilot.cruise?t('Отпусти B — снижение · L — орбита','Release B to descend · L orbit'):t('B — облёт · L — на орбиту','B circumnavigate · L orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
+    const ice=body?.id==='ice'&&!f.nix.recovered&&!landing&&!f.auto
+    const hint=f.onNix&&!pilot?.cruise?f.nix.hint():ice?(ready?t('L — к разлому · R скан','L descend to rift · R scan'):t('J — к сигналу подо льдом','J follow buried signal')):
+      fight?defense.hint():f.distress&&!ready?t('SOS · J — подлететь','SOS · J approach'):f.onVela&&!pilot?.cruise?f.contact.hint(f.discoveries)+'  ·  L '+t('орбита','orbit'):pilot?(pilot.cruise?t('Отпусти B — снижение · L — орбита','Release B to descend · L orbit'):t('B — облёт · L — на орбиту','B circumnavigate · L orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
       ready&&body&&SURFACE_IDS.has(body.id)?t('L — посадка · R — сканировать','L land · R scan'):wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
     el('navReadout').style.color=fight&&defense.warn&&defense.ready?'#82f5ff':''
     el('navReadout').textContent=body?siteName(body)+'  /  '+(landing?elevation+coordinates:(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4||f.world===7?'':' Rₛ'))+'\n'+axis+hint:axis

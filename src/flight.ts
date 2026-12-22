@@ -8,6 +8,7 @@ import { fractalSpawn, fractalReturn } from './fractal.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
 import { supernovaSpawn, supernovaReturn } from './supernova.ts'
 import { t } from './i18n.ts'
+import {NixReceiver,nixReach} from './nix.ts'
 import {BeaconDefense} from './defense.ts'
 import {Contact} from './contact.ts'
 import { METRES_PER_UNIT,MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
@@ -22,6 +23,13 @@ const well={p:new V(),radius:2.4*MASS}
 const pilotKeys=['KeyW','KeyS','KeyA','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ','KeyX','KeyB']
 export class Flight {
   readonly contact=new Contact()
+  readonly nix=new NixReceiver()
+  get onNix(){return this.onGround&&this.target?.id==='ice'}
+  private locateNix(){
+    const l=this.landing!
+    this.nix.locate(l.pilot?.frame??l.frame,l.pilot?.heading??0,l.pilot?.position.y??l.floor+belly,
+      this.target.radius*this.surfaceScale())
+  }
   readonly defense=new BeaconDefense()
   get onVela(){return this.onGround&&this.target?.id==='vela'}
   private updateContact(dt:number){
@@ -135,7 +143,7 @@ export class Flight {
     const bend=origin.clone().cross(light)
     if(bend.lengthSq()<1e-8)bend.copy(origin).cross(Math.abs(origin.y)<.9?up:right)
     bend.normalize()
-    const elev=this.selected===4?1.29:this.selected===1?1.34:this.selected===2?1.30:1.41
+    const elev=this.target.id==='ice'?1.26:this.selected===4?1.29:this.selected===1?1.34:this.selected===2?1.30:1.41
     const guided=this.escort===this.selected
     this.auto=this.orbit=this.tracking=this.cruising=false
     this.stabilised=true
@@ -284,6 +292,11 @@ export class Flight {
     if(this.distress)this.selected=1
     this.discoveries.add(body.id)
     if(body.id==='beacon')this.defense.scan(this.p,body.p,this.rot)
+    if(this.onNix){
+      this.locateNix()
+      if(!this.surface?.cruise&&this.nix.range<=nixReach)this.nix.recovered=true
+      return this.nix.log(this.defense.phase==='saved')||this.nix.hint()
+    }
     if(this.onVela&&this.landing&&!this.surface?.cruise){
       const pilot=this.surface
       const reply=this.contact.transmit(pilot?.frame??this.landing.frame,pilot?.heading??0,this.discoveries)
@@ -313,7 +326,13 @@ export class Flight {
   }
   step(dt:number, keys:Set<string>) {
     this.clock+=dt
-    if(this.world===2&&!this.transit)this.defense.step(dt,this.p.distanceTo(sites[2][1].p))
+    if(this.world===2&&!this.transit){
+      const active=this.defense.active
+      this.defense.step(dt,this.p.distanceTo(sites[2][1].p))
+      // Tune the receiver only. Never steer or replace a manually chosen destination.
+      if(active&&this.defense.phase==='saved'&&!this.nix.recovered&&this.selected===1&&!this.auto&&!this.landing)
+        this.selected=0
+    }
     if(this.reentryLock>0)this.reentryLock=Math.max(0,this.reentryLock-dt)
     if(!this.world)this.system.at(this.clock)
     this.sinceJump+=dt
@@ -332,6 +351,7 @@ export class Flight {
     if(this.landing){
       this.descend(dt,keys)
       this.updateContact(dt)
+      if(this.onNix)this.locateNix()
       this.recordPath()
       return
     }
@@ -391,7 +411,7 @@ export class Flight {
       accel.copy(target.sub(this.v).multiplyScalar(5).clampLength(0,this.transferAccel))
       this.engine=M.damp(this.engine,clamp(speed,0,1),10,dt)
       if(remaining<.06&&(drift?this.v.distanceTo(drift):this.v.length())<.1){
-        if(spatial)this.escort=this.selected
+        if(spatial||this.target.id==='ice')this.escort=this.selected
         this.auto=false
         this.stabilised=true
       }
