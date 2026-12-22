@@ -355,6 +355,37 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   function setView(n:number){bhView=n;applyView()}
   applyView()
   let scale=1,quality=0
+  // Programs that only first appear away from the opening shot. They are
+  // linked after startup through KHR_parallel_shader_compile while the game
+  // already renders, instead of stalling a mid-descent or portal frame.
+  const preScene=new T.Scene(),preGeo=new T.PlaneGeometry(1,1),preCamera=cam.clone()
+  preGeo.setAttribute('pattern',new T.BufferAttribute(new Float32Array(preGeo.attributes.position.count*3),3))
+  const preTarget=rt(1,1,true)
+  const preQueue:[T.Material,T.BufferGeometry][]=[
+    ...objects.outerWorld.children
+      .filter((o):o is T.Mesh=>o instanceof T.Mesh&&o.material instanceof T.ShaderMaterial)
+      .map(o=>[o.material,o.geometry] as [T.Material,T.BufferGeometry]),
+    [terrain.materials[0],preGeo],[terrain.materials[1],preGeo]
+  ]
+  let preIndex=0,preBusy=false
+  function prewarm(){
+    if(preBusy||preIndex>=preQueue.length)return
+    const [material,geometry]=preQueue[preIndex]
+    const mesh=new T.Mesh(geometry,material)
+    mesh.frustumCulled=false
+    preScene.clear();preScene.add(mesh)
+    preBusy=true
+    const target=gpu.getRenderTarget()
+    gpu.setRenderTarget(preTarget)
+    const ready=gpu.compileAsync(preScene,preCamera).catch(e=>console.error(e))
+    gpu.setRenderTarget(target)
+    ready.then(()=>{
+      preBusy=false
+      preIndex++
+      if(preIndex>=preQueue.length){preScene.clear();preGeo.dispose();preTarget.dispose()}
+      else prewarm()
+    })
+  }
   function resize(s=scale){
     scale=s
     const dpr=Math.min(devicePixelRatio,quality===1?1.0:1.5)
@@ -935,6 +966,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     // Restore the authored exposure before crossing the horizon.
     finalMat.uniforms.uUltra.value=adapt?M.smoothstep(unit,1.2,2.6):0
     draw(null,finalMat)
+    prewarm()
     const bpp=half===T.HalfFloatType?8:4
     const targetBytes=(ultra?probe.width*probe.height*bpp*4/3:0)+(main.width*main.height*(bpp*7/3+8)+(layer.width*layer.height+640*360*2)*(bpp+4)+4096*2048*bpp*4/3+1024*1024*8)
     diagnostics.end(gpu,dt,main.width,main.height,quality,stars.complete,targetBytes)

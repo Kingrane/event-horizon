@@ -50,9 +50,9 @@ kbd{font:11px "Segoe UI",sans-serif;font-weight:500;color:#fff;padding:3px 6px;b
 #navReadout{top:10%;letter-spacing:.13em;text-transform:uppercase;white-space:pre-line}
 #record{top:24%;width:min(82%,490px);letter-spacing:.035em;font-size:15px;transition:opacity .4s;padding:14px 20px;background:radial-gradient(ellipse,#060a12bb,transparent 71%)}
 #lock{position:absolute;width:18px;height:18px;border:1px solid var(--amber);box-shadow:0 0 6px #0007;clip-path:polygon(0 0,33% 0,33% 33%,67% 33%,67% 0,100% 0,100% 33%,65% 33%,65% 67%,100% 67%,100% 100%,67% 100%,67% 66%,33% 66%,33% 100%,0 100%,0 67%,33% 67%,33% 33%,0 33%);transform:translate(-50%,-50%) rotate(45deg)}
-#log{padding:9px 0;font-size:13px;color:var(--amber)}
-#log summary{cursor:pointer}
-#entries{font-size:13px;color:#ddd;line-height:1.5;white-space:pre-line;padding-top:12px}
+#journal{width:min(520px,94vw);max-height:86vh;overflow:auto}
+#journal .actions{justify-content:flex-end}
+#entries{font-size:13px;color:#ddd;line-height:1.5;white-space:pre-line}
 #diagnostics{position:absolute;top:15%;left:var(--edge);font:12px/1.6 Consolas,monospace;color:#e3eff9;padding:16px;background:#070b12cf;border-left:2px solid var(--amber)}
 #bearing{position:absolute;color:var(--amber);display:none;pointer-events:none}
 #bearing svg{position:absolute;top:-10px;left:-10px}
@@ -61,8 +61,8 @@ kbd{font:11px "Segoe UI",sans-serif;font-weight:500;color:#fff;padding:3px 6px;b
 dialog{background:#090c11f2;color:#f5f3ee;width:min(420px,94vw);padding:26px 28px;border:1px solid #ffffff1c;border-radius:6px;box-shadow:0 28px 90px #000c}
 dialog::backdrop{background:#02040880;backdrop-filter:blur(8px)}
 h1{font-weight:500;font-size:19px;letter-spacing:.01em;margin:0;color:#f7f5f0}
-#close{font-size:22px;font-weight:300;color:#8c95a3;width:30px;height:30px;border-radius:4px}
-#close:hover{color:#f7f5f0;background:#ffffff0a}
+#close,#journalClose{font-size:22px;font-weight:300;color:#8c95a3;width:30px;height:30px;border-radius:4px}
+#close:hover,#journalClose:hover{color:#f7f5f0;background:#ffffff0a}
 .panelTop,.row,label,.actions{justify-content:space-between}
 .panelTop{margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid #ffffff14}
 .row,label{padding:6px 0;font-size:13px;color:#c9d0da}
@@ -72,10 +72,14 @@ hr{border:none;border-top:1px solid #ffffff14;margin:14px 0}
 .actions button,select{background:#ffffff08;border:1px solid #ffffff1e;border-radius:4px;padding:7px 14px;font-size:12px;color:#edf0f4}
 .actions button:hover{border-color:#ffffff3c;color:#fff;background:#ffffff12}
 select{background-color:#11151d}
-#resume{background:#f7c488;border-color:#f7c488;color:#14120f;font-weight:500}
-#resume:hover{background:#ffd5a0;border-color:#ffd5a0;color:#14120f}
+#resume,#journalResume{background:#f7c488;border-color:#f7c488;color:#14120f;font-weight:500}
+#resume:hover,#journalResume:hover{background:#ffd5a0;border-color:#ffd5a0;color:#14120f}
 input{accent-color:var(--amber)}
 #loading{display:grid;place-content:center;justify-items:center;gap:21px;background:#04060a;transition:opacity .5s;text-align:center;z-index:50}
+#loadingBar{width:168px;height:1px;background:#ffffff1a;overflow:hidden;opacity:.85}
+#loadingBar i{display:block;width:34%;height:100%;background:var(--amber);animation:loadSlide 1.25s ease-in-out infinite}
+@keyframes loadSlide{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
+#loadingHint{max-width:280px;font-size:11px;line-height:1.5;color:#6f7884;letter-spacing:.02em;text-transform:none}
 #devpanel{position:fixed;top:18px;right:18px;width:292px;max-height:calc(100vh - 36px);overflow:auto;z-index:40;background:#070b12ec;border:1px solid #ffffff22;border-left:2px solid var(--amber);border-radius:8px;padding:12px 14px;font:12px/1.4 "Segoe UI",Arial,sans-serif;color:#e6edf5;text-shadow:none;box-shadow:0 12px 50px #000a}
 #bhView,#lang,#routes{min-width:auto;padding:0 14px;font-size:12px;letter-spacing:.06em;border:1px solid #ffffff44;background:#070a101f}
 #routes{gap:8px}

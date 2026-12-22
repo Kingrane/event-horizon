@@ -34,65 +34,90 @@ vec3 vesperWind(vec3 ray,vec3 spin,float d,float r,float limit){
   }
   return light*stepSize*(.62+.38*abs(slope));
 }
+vec3 vRot(vec3 v,vec3 k,float a){           // поворот Родрига
+  return v*cos(a)+cross(k,v)*sin(a)+k*dot(k,v)*(1.-cos(a));
+}
+
 vec3 vesper(vec3 ray){
+  const float R=.97;                         // видимый радиус звезды
+  const float U=.32;                         // компактность rs/R (сила GR-эффектов)
+
+  // --- геометрия пульсара: магнитная ось наклонена к оси вращения и вращается вместе с корой
+  float w=time*1.3;
   vec3 spin=normalize(vec3(.44,1.,.36));
-  vec3 axis=normalize(vec3(.44+.12*cos(time*1.14),1.,.34*sin(time*1.14)));
+  vec3 mag0=normalize(spin+normalize(cross(spin,vec3(0,0,1)))*.75);  // наклон ≈37°
+  vec3 axis=vRot(mag0,spin,w);
+  vec3 e=normalize(eye);
+
   float d=dot(ray,-eye);
   float r=length(cross(ray,eye));
-  vec3 skyDir=normalize(ray+normalize(eye)*(.16/max(.5,r))*smoothstep(0.,2.,d));
+  float gap=max(0.,r-R);
+
+  // «маяк»: вспышка, когда луч смотрит в сторону наблюдателя
+  float beat=smoothstep(.1,.8,abs(dot(axis,e)));
+
+  // --- гравитационная линза: берём фон из направления, смещённого к звезде
+  vec3 pr=-e-ray*dot(-e,ray);
+  vec3 skyDir=normalize(ray+normalize(pr+1e-5)*(.16/max(.5,r))*smoothstep(0.,2.,d));
+
   vec3 c=skyColor(skyDir)*vec3(.52,.79,1.3);
-  float nebula=fbm(ray*5.7+vec3(3.,.5,1.));
-  float dust=detail(ray*34.+nebula*6.);
-  float gas=exp(-abs(ray.y+ray.x*.35-.03+nebula*.5)*3.);
+  float nebula=fbm(skyDir*5.7+vec3(3.,.5,1.));
+  float dust=detail(skyDir*34.+nebula*6.);
+  float gas=exp(-abs(skyDir.y+skyDir.x*.35-.03+nebula*.5)*3.);
   c+=mix(vec3(.24,.065,.37),vec3(.035,.31,.48),dust)*gas*pow(nebula,3.);
+
   float limit=1e5;
-  float beat=.5+.5*sin(time*6.);
   if(d>0.){
-    float gap=max(0.,r-.97);
-    if(r<.97){
-      limit=d-sqrt(max(0.,.9409-r*r));
+    if(r<R){
+      limit=d-sqrt(R*R-r*r);
       vec3 n=normalize(eye+ray*limit);
-      float poleHeat=pow(abs(dot(n,axis)),12.);
-      vec3 crust=n*cos(time*.48)+cross(spin,n)*sin(time*.48)+spin*dot(spin,n)*(1.-cos(time*.48));
-      float cell=fbm(crust*7.+time*.13);
-      float seam=detail(crust*29.+cell*4.);
-      float fissure=exp(-abs(seam-.52)*24.);
-      float limb=sqrt(max(0.,dot(n,-ray)));
-      c=mix(vec3(.045,.18,.45),vec3(1.07,1.96,3.1),smoothstep(.32,.79,cell+.12*(seam-.5)));
-      c*=.23+.82*limb;
-      c+=vec3(.29,.83,1.)*fissure*.57+vec3(.9,1.6,2.)*poleHeat*(1.+beat);
+      float mu=max(dot(n,-ray),0.);
+
+      // GR-аппроксимация Белоборова: видна больше половины поверхности,
+      // детали у лимба сжимаются
+      float cp=clamp(1.-(1.-dot(n,e))/(1.-U),-1.,1.);
+      vec3 m=e*cp+normalize(n-e*dot(n,e)+1e-5)*sqrt(1.-cp*cp);
+      vec3 b=vRot(m,spin,-w);                 // система координат коры
+
+      float spot=pow(abs(dot(b,mag0)),60.);   // горячие полярные пятна
+      float cell=fbm(b*6.);                   // мягкие вариации температуры
+      float ld=(1.+2.06*mu)/3.06;             // потемнение к краю (электронное рассеяние)
+      vec3 v=cross(spin,m)*.25;               // допплеровское усиление от вращения
+      float dop=pow(max(.2,1.+dot(v,-ray)),3.);
+
+      c=vec3(.55,.8,1.3)*(1.3+.6*cell)*ld*dop;
+      c+=vec3(.85,1.,1.2)*spot*(2.+3.*beat)*ld;
     }else{
-      c+=vec3(.24,.62,1.)*(.65*exp(-gap*4.6)+.095*exp(-gap*.42))*(.84+.32*beat);
+      c+=vec3(.3,.65,1.)*(.5*exp(-gap*5.)+.08*exp(-gap*.5))*(.85+.3*beat);
     }
-    c+=vec3(.55,.84,1.)*.72*exp(-abs(r-.97)*32.);
+    c+=vec3(.55,.84,1.)*.3*exp(-abs(r-R)*45.);   // тонкий ореол края
   }
   c+=vesperWind(ray,spin,d,r,limit);
+
+  // --- джеты: интеграция по конечному отрезку луча
   float k=dot(axis,ray);
-  // Integrate a finite chord instead of switching the closest point on
-  // and off when the observer crosses the pole or flies inside a jet.
-  float sin2=max(.00001,1.-k*k);
+  float sin2=max(1e-5,1.-k*k);
   float closest=(dot(axis,eye)*k+d)/sin2;
   float end=min(limit,d+36.);
   if(end>0.){
     float centre=clamp(closest,0.,end);
     vec3 q=eye+ray*centre;
-    float width=.092+abs(dot(axis,q))*.051;
+    float width=.07+abs(dot(axis,q))*.045;
     float span=min(32.,4.8*width/sqrt(sin2));
     float lo=max(0.,centre-span),hi=min(end,centre+span);
     if(length(cross(axis,q))<width*8.){
-      float dt=(hi-lo)/8.;
+      float dt=(hi-lo)/10.;
       vec3 beam=vec3(0.);
-      for(int i=0;i<8;i++){
+      for(int i=0;i<10;i++){
         vec3 p=eye+ray*(lo+(float(i)+.5)*dt);
-        float z=abs(dot(axis,p)), w=length(cross(p,axis));
-        float jetWidth=.092+z*.051;
-        float x=w/jetWidth;
+        float z=abs(dot(axis,p));
+        float jw=.07+z*.045;
+        float x=length(cross(p,axis))/jw;
         float knot=noise3(p*2.-axis*sign(dot(axis,p))*time*2.7);
-        float pulse=.5+.5*sin(time*6.-max(0.,z-.97)*2.3);
-        float jet=exp(-x*1.6)*(1.+knot*2.)*smoothstep(.74,1.05,z);
-        vec3 glow=(vec3(.12,.38,1.)+vec3(.44,.8,.93)*exp(-x*x*1.5))*jet*(.65+.76*pulse);
-        glow+=vec3(.04,.18,.4)*exp(-abs(x-1.6)*3.)*pulse*knot;
-        beam+=glow*exp(-z*.105)*dt/jetWidth;
+        float pulse=.5+.5*sin(w*4.-max(0.,z-R)*2.3);
+        float jet=(exp(-x*1.8)+.35*exp(-x*x*.25))*(.6+knot*1.6)*smoothstep(.74,1.05,z);
+        vec3 glow=(vec3(.1,.35,1.)+vec3(.6,.85,1.)*exp(-x*x*2.))*jet*(.5+.6*pulse+.8*beat);
+        beam+=glow*exp(-z*.12)*dt/jw;
       }
       c+=beam/(1.+.23*beam.b);
     }

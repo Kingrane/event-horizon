@@ -22,7 +22,7 @@ export class NixReceiver {
     this.bearing=Math.atan2(Math.sin(turn),Math.cos(turn))
   }
   hint(){
-    if(this.recovered)return t('Запись принята · P журнал · L орбита','Recording saved · P log · L orbit')
+    if(this.recovered)return t('Запись принята · P → журнал · L орбита','Recording saved · P → log · L orbit')
     if(this.range<=nixReach)return t('R · Принять запись из-подо льда','R · Receive buried recording')
     const km=(this.range/1000).toFixed(1)+t(' км',' km')
     if(this.horizontal<nixReach)return t('Сигнал внизу · Ctrl снижение','Signal below · Ctrl descend')

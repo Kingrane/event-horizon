@@ -458,5 +458,5 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     material.uniforms.shipXZ.value.set(origin.x+.41*(origin.y-globe.grid.r),origin.z-.32*(origin.y-globe.grid.r))
   }
   const orient=(frame:T.Quaternion)=>globe.orient(frame)
-  return {group,material,update,clear,begin,orient,ground,get count(){return tiles.size}}
+  return {group,material,materials:[ridgeMaterial,mistMat],update,clear,begin,orient,ground,get count(){return tiles.size}}
 }
