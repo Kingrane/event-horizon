@@ -15,7 +15,7 @@ try{
   await page.waitForSelector('#loading',{state:'detached',timeout:120000})
   const snap=id=>page.screenshot({path:'.tests/landings/'+id+'.jpg',quality:92})
   const weather=process.argv.includes('--weather')
-  const ids=weather&&!process.argv.includes('--all')?['nereid']:['prism','ice','lyraMoon1','lyraMoon2','lyraMoon3','nereidMoon','nereid']
+  const ids=process.argv.includes('--profiles')?['rime','ochre','nereidMoon','prism']:weather&&!process.argv.includes('--all')?['nereid']:['prism','ice','lyraMoon1','lyraMoon2','lyraMoon3','nereidMoon','nereid']
   for(const id of ids){
     const explore=weather&&id==='nereid'
     await page.evaluate(id=>{
