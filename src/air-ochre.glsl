@@ -18,7 +18,7 @@ float ochreLower(vec3 p,float h,vec3 e1,vec3 e2){
   vec3 q=hp*vec3(.36,.48,.20)+vec3(1.3,0.,h*.40);
   float body=noise3(q)*.62+noise3(q.yzx*vec3(.82,1.02,.50)+vec3(3.1,0.,h*.30))*.38;
   float ero=noise3(hp*vec3(2.4,3.1,1.1)+body*2.4);
-  return smoothstep(.48,.63,body+.28*(ero-.5)+weather-.32*(1.-prof))*prof*.52;
+  return smoothstep(.39,.61,body+.28*(ero-.5)+weather-.32*(1.-prof))*prof*.52;
 }
 // Upper storm front: sheared ivory anvils and thinner cirrus streaks.
 float ochreUpper(vec3 p,float h,vec3 e1,vec3 e2){
@@ -29,7 +29,7 @@ float ochreUpper(vec3 p,float h,vec3 e1,vec3 e2){
   float col=noise3(vec3(hp.x*.14,hp.y*.32,hp.z*.07)+vec3(1.7,0.,h*.20));
   float body=noise3(q)*.60+noise3(q.yzx*vec3(.95,1.35,.55)+vec3(7.3,0.,h*.24))*.40;
   float ero=noise3(vec3(hp.x*2.1,hp.y*3.6,hp.z*.9)+body*2.1);
-  return smoothstep(.50,.65,body+.26*(col-.5)+weather*.75+.26*(ero-.5)-.26*(1.-prof))*prof*.48;
+  return smoothstep(.44,.63,body+.26*(col-.5)+weather*.75+.26*(ero-.5)-.26*(1.-prof))*prof*.48;
 }
 float ochreShadow(vec3 p,float h,vec3 e1,vec3 e2){
   float u=dot(p,e1),v=dot(p,e2),r=dot(p,zenith);
@@ -61,10 +61,10 @@ void main(){
   float z=texture2D(terrainDepth,uv0).r;
   if(z<1.){
     float depth=clip.x*clip.y/(clip.x+(1.-z)*(clip.y-clip.x));
-    ground=min(ground,.01*depth*length(vec3((2.*uv0-1.)*plane,1.)));
+    ground=.01*depth*length(vec3((2.*uv0-1.)*plane,1.));
   }
   float thickness=exp(-height*.06);
-  float through=ground<1.e5?1.-exp(-ground*.0065):1.;
+  float through=ground<1.e5?1.-exp(-ground*.038):1.;
   float haze=mix(thickness,1.,smoothstep(0.,.075,-up))*through;
   float extinction=1.-exp(-haze*(.35+.70*day+3.0*horizon));
   vec3 sky=mix(vec3(.14,.12,.105),vec3(.44,.31,.19),pow(horizon,.6));

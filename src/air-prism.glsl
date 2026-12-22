@@ -12,7 +12,7 @@ float dustVeil(vec3 wp,float h){
   vec3 q=wp*.085+anchor;
   float n1=noise3(q);
   float n2=noise3(q*2.17+vec3(2.3,1.1,4.7));
-  float veil=smoothstep(.50,.78,n1*.66+n2*.34+weather);
+  float veil=smoothstep(.42,.69,n1*.66+n2*.34+weather);
   float profile=smoothstep(3.2,4.6,h)*(1.-smoothstep(8.2,10.2,h));
   return veil*profile;
 }
@@ -33,14 +33,14 @@ void main(){
   float z=texture2D(terrainDepth,uv0).r;
   if(z<1.){
     float depth=clip.x*clip.y/(clip.x+(1.-z)*(clip.y-clip.x));
-    ground=min(ground,.01*depth*length(vec3((2.*uv0-1.)*plane,1.)));
+    ground=.01*depth*length(vec3((2.*uv0-1.)*plane,1.));
   }
   float thickness=exp(-height*.25);
-  float through=ground<1e5?1.-exp(-ground*.024):1.;
+  float through=ground<1e5?1.-exp(-ground*.081):1.;
   float haze=mix(thickness,1.,smoothstep(0.,.07,-up))*through;
-  float extinction=1.-exp(-haze*(.07+.12*day+.18*horizon));
+  float extinction=1.-exp(-haze*(.19+.34*day+.78*horizon));
   // Thin prismatic air: dark emerald zenith, pale turquoise horizon, copper dusk.
-  vec3 sky=mix(vec3(.004,.018,.025),vec3(.020,.068,.074),pow(horizon,.65));
+  vec3 sky=mix(vec3(.004,.018,.025),vec3(.058,.175,.186),pow(horizon,.65));
   sky*=day*(.80+.22*cosSun*cosSun);
   sky+=vec3(.001,.003,.006)*(1.-day);
   sky+=vec3(.48,.17,.04)*dusk*(.10+.90*forward)*(.05+.95*horizon);

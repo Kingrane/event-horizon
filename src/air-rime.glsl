@@ -20,7 +20,7 @@ float rimeSnow(vec3 p, float h){
   // the crust visible; they are denser over the canyon floors.
   float cover=noise3(vec3(s*.07+c*.22,c*.28+4.2,7.7))*.62+
     noise3(vec3(s*.26-rimeTime*.012,c*.78-1.3,h*1.5))*.38+weather;
-  float mask=smoothstep(.56,.74,cover);
+  float mask=smoothstep(.44,.67,cover);
   if(mask<.001)return 0.;
   // Streamers stretched along the wind with finer ribs inside them.
   float a=noise3(vec3(s*.30-rimeTime*.022,c*10.+1.7,h*3.4));
@@ -47,12 +47,12 @@ void main(){
   float z=texture2D(terrainDepth,uv0).r;
   if(z<1.){
     float depth=clip.x*clip.y/(clip.x+(1.-z)*(clip.y-clip.x));
-    ground=min(ground,.01*depth*length(vec3((2.*uv0-1.)*plane,1.)));
+    ground=.01*depth*length(vec3((2.*uv0-1.)*plane,1.));
   }
   float airDensity=exp(-height*.13);
   float airPath=ground<1e5?ground:160.;
   float slant=1./max(.07,abs(up)+.05);
-  float tau=airDensity*.014*slant*min(1.,airPath/55.);
+  float tau=airDensity*.31*slant*(1.-exp(-airPath/(6.*slant)));
   float extinction=1.-exp(-tau);
   vec3 sky=mix(vec3(.036,.058,.104),vec3(.14,.20,.285),pow(horizon,1.15));
   sky*=day*(.76+.26*cosSun*cosSun);
