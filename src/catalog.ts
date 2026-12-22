@@ -13,9 +13,9 @@ export const previews=[
   'fractalReturn','fractalCore','fractalEcho',
   'quasarReturn','quasarCore','quasarJetNorth','quasarTorus',
   'supernovaReturn','supernovaCore','supernovaRing','supernovaFilament','supernovaBlast',
-  'continuumGate','tessVesper','tessWhite','tessFractal','tessQuasar','tessSupernova'
+  'continuumGate','tessVesper','tessWhite','tessFractal','tessQuasar','tessSupernova','vela'
 ]
-const eos=new Set(['sol','nereid','nereidMoon','cirrus','rime','ochre'])
+const eos=new Set(['sol','nereid','nereidMoon','cirrus','rime','ochre','vela'])
 
 export function openCatalog(dialog:HTMLDialogElement,f:Flight,choose:(index:number,fly:boolean)=>void){
   const list=dialog.querySelector<HTMLElement>('#signalList')!
@@ -48,6 +48,10 @@ export function openCatalog(dialog:HTMLDialogElement,f:Flight,choose:(index:numb
         :s.id==='whiteGate'&&f.w>WHITE_W?' · Z → W ≤ '+WHITE_W
         :s.id==='fractalGate'&&f.w<FRACTAL_W?' · X → W ≥ '+FRACTAL_W:''
       desc.textContent=(type||'')+hint
+      if(s.id===f.contact.next(f.discoveries)){
+        desc.textContent+=' · Orpheus'
+        desc.style.color='var(--amber)'
+      }
       identity.append(desc)
       const range=document.createElement('span'),eta=document.createElement('small')
       const d=f.p.distanceTo(s.p)/f.radiusUnit,seconds=f.approachSeconds(i)

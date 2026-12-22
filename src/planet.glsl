@@ -65,11 +65,12 @@ void main(){
     shadeOchre(n,p,view,sunDir,axis,time,f,fres,mu,color,emission,rim);
   }else if(kind==9.){
     shadeRime(n,p,view,sunDir,axis,time,f,fres,mu,color,emission,rim);
-  }else if(kind==6.){
+  }else if(kind==6.||kind==16.){
     // 04.2 NEREID + 03.4 Ocean Rendering + 03.3 Cloud deck with surface shadows!
     float height=fbm(p*2.8+vec3(f,f*.34,0.)+8.)+.15*(ridges(p*18.)-.5);
     // Primarily deep ocean world with subtle submerged shelves & tiny volcanic archipelagos.
-    float land=smoothstep(.545,.562,height);
+    bool living=kind==16.;
+    float land=living?smoothstep(.473,.492,height):smoothstep(.545,.562,height);
     float slope=ridges(p*36.);
     float polar=smoothstep(.76,.93,abs(p.y)+.18*(f-.5));
     float shelf=smoothstep(.45,.548,height);
@@ -82,6 +83,13 @@ void main(){
     vec3 waveN=normalize(n+vec3(w1-.5,w2-.5,(w1+w2-1.)*.5)*.065*(1.-land));
     vec3 terrain=mix(vec3(.042,.11,.052),vec3(.28,.19,.11),smoothstep(.56,.72,height+.14*(slope-.5)));
     terrain=mix(terrain,vec3(.82,.84,.82),smoothstep(.72,.82,height+.12*(slope-.5)));
+    if(living){
+      float wet=1.-smoothstep(.48,.64,height+.08*(slope-.5));
+      terrain=mix(vec3(.25,.135,.066),vec3(.039,.145,.054),wet);
+      float delta=abs(fbm(p*23.+f*4.)-.49);
+      terrain=mix(terrain,vec3(.011,.082,.083),wet*(1.-smoothstep(.002,.021,delta)));
+      sea=mix(vec3(.007,.033,.062),vec3(.028,.21,.17),smoothstep(.38,.49,height));
+    }
     color=mix(mix(sea,terrain,land),vec3(.76,.85,.92),polar);
     // Swirling upper cloud deck + cyclone + subtle shadow cast onto the ocean below!
     vec3 air=p;
@@ -119,6 +127,11 @@ void main(){
     float glint=pow(max(0.,dot(reflect(-sunDir,waveN),view)),110.);
     emission=vec3(1.,.82,.60)*2.4*glint*(1.-coverage)*(1.-land)*smoothstep(-.02,.28,mu);
     emission+=vec3(.62,.84,1.2)*bolt*1.6;
+    if(living){
+      float estuary=1.-smoothstep(.002,.019,abs(height-.484));
+      emission+=vec3(.015,.38,.30)*estuary*(1.-coverage)*(1.-smoothstep(-.32,.08,mu))*
+        smoothstep(.44,.72,bands)*(.63+.37*cos(time*1.5+f*10.));
+    }
     rim=vec3(.075,.20,.43)*orbital*pow(fres,2.8)*smoothstep(-.32,.48,mu);
   }else if(kind==7.){
     float lat=dot(n,normalize(vec3(.36,.88,.29)));

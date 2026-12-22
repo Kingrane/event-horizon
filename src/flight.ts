@@ -8,6 +8,7 @@ import { fractalSpawn, fractalReturn } from './fractal.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
 import { supernovaSpawn, supernovaReturn } from './supernova.ts'
 import { t } from './i18n.ts'
+import {Contact} from './contact.ts'
 import { METRES_PER_UNIT,MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
 export const normal = new V(-.117,1,.042).normalize()
@@ -19,6 +20,13 @@ const clamp = M.clamp
 const well={p:new V(),radius:2.4*MASS}
 const pilotKeys=['KeyW','KeyS','KeyA','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ','KeyX','KeyB']
 export class Flight {
+  readonly contact=new Contact()
+  get onVela(){return this.onGround&&this.target?.id==='vela'}
+  private updateContact(dt:number){
+    const l=this.landing
+    if(l&&this.site&&this.onVela)this.contact.update(dt,l.pilot?.frame??l.frame,l.pilot,
+      this.target.radius*METRES_PER_UNIT,this.site,l.floor)
+  }
   system=new Orrery()
   p = new V(0,0,start)
   v = new V()
@@ -263,6 +271,13 @@ export class Flight {
     if(this.p.distanceTo(body.p)>Math.max(3,body.stop*1.5))
       return t('Вне зоны действия  ·  J — подлёт','Out of range  ·  J to approach')
     this.discoveries.add(body.id)
+    if(this.onVela&&this.landing&&!this.surface?.cruise){
+      const pilot=this.surface
+      const reply=this.contact.transmit(pilot?.frame??this.landing.frame,pilot?.heading??0,this.discoveries)
+      this.updateContact(0)
+      return reply
+    }
+    if(this.contact.phase==='received'&&(body.id==='relay'||body.id==='beacon'))return this.contact.log(this.discoveries)
     return siteLog(body)
   }
   toggleOrbit() {
@@ -302,6 +317,7 @@ export class Flight {
     }
     if(this.landing){
       this.descend(dt,keys)
+      this.updateContact(dt)
       this.recordPath()
       return
     }

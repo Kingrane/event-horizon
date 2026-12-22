@@ -14,7 +14,7 @@ const waitFrames = (n = 8) => page.evaluate(n => new Promise(res => {
 
 try {
   await page.goto('http://127.0.0.1:5173/')
-  await page.waitForFunction(() => window.sim !== undefined, null, { timeout: 60000 })
+  await page.waitForFunction(() => window.sim !== undefined, null, { timeout: 180000 })
   const SIGNALS=await page.evaluate(async()=>{
     const {previews}=await import('/src/catalog.ts')
     const {sites}=await import('/src/system.ts')
@@ -76,7 +76,7 @@ try {
       })()
       const p = s.p.clone()
       const refLight = (() => {
-        if (world === 0 && (id === 'nereid' || id === 'nereidMoon' || id === 'cirrus' || id === 'rime' || id === 'ochre')) {
+        if (world === 0 && (id === 'vela' || id === 'nereid' || id === 'nereidMoon' || id === 'cirrus' || id === 'rime' || id === 'ochre')) {
           return f.system.bodies[5].p.clone().sub(p).normalize()
         }
         if (world === 0) return p.clone().negate().normalize()

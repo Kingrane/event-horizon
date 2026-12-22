@@ -257,7 +257,19 @@ export class Objects {
     this.planets=[gas,cracked]
     this.sable=surface(sites[0][4].p,sites[0][4].radius,4)
     this.nereidMoon=surface(sites[0][14].p,sites[0][14].radius,12)
-    this.eos=[5,6,7,9,10].map(i=>surface(sites[0][i].p,sites[0][i].radius,i))
+    // Material 15 belongs to the third Lyra moon. Keep body and shader indices separate.
+    this.eos=[5,6,7,9,10,15].map(i=>{
+      const mesh=surface(sites[0][i].p,sites[0][i].radius,i===15?16:i)
+      mesh.userData.bodyIndex=i
+      return mesh
+    })
+    for(const [index,shell] of [
+      [3,makeAtmosphere(1.021,0xb7d8ff,0xffccb3,.73,grain,this.now)],
+      [5,makeAtmosphere(1.046,0x68d4df,0xffbc83,1.16,grain,this.now)]
+    ] as const){
+      this.eos[index].add(shell)
+      shell.material.uniforms.sunDir=this.eos[index].material.uniforms.sunDir
+    }
     const ochreAir=makeAtmosphere(1.026,0xffdca4,0xe37236,.84,grain,this.now)
     this.eos[4].add(ochreAir)
     ochreAir.material.uniforms.sunDir=this.eos[4].material.uniforms.sunDir
@@ -584,7 +596,7 @@ export class Objects {
       this.cometGroup.children[0].rotation.set(time*.06,time*.09,time*.04)
       this.stream.rotation.y=system.streamAngle
       this.eos.forEach((m,i)=>{
-        m.position.copy(system.bodies[m.material.uniforms.kind.value].p)
+        m.position.copy(system.bodies[m.userData.bodyIndex].p)
         if(i)m.material.uniforms.sunDir.value.copy(system.bodies[5].p).sub(m.position).normalize()
       })
       this.sable.position.copy(system.bodies[4].p)

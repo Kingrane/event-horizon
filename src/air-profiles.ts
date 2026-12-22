@@ -6,6 +6,7 @@ import prism from './air-prism.ts'
 
 export const AIR_PROFILES: Record<string, AirProfile> = {
   nereid,
+  vela: nereid,
   rime,
   ochre,
   prism

@@ -3,7 +3,7 @@ import type {Orrery} from './system.ts'
 
 const albedo:Record<string,Color>=Object.fromEntries(Object.entries({
   giant:0x98caff,ember:0xff6a32,sable:0xd9c9b9,nereid:0x67baff,
-  cirrus:0x86e5e3,rime:0xffe6d4,ochre:0xffb779
+  cirrus:0x86e5e3,rime:0xffe6d4,ochre:0xffb779,vela:0x65d49e
 }).map(([id,value])=>[id,new Color(value)]))
 
 // Flux of a Lambert sphere in the observer's sky. The hemisphere facing

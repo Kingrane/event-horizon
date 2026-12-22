@@ -8,6 +8,8 @@
 
 [Свет, диск и кабина](reports/LIGHTING-DISK-COCKPIT.md) · [Интерфейс и новые посадки](reports/OPTIMIZATION-UI-WORLDS.md)
 
+[Вела с орбиты](../art/flight/vela-orbit.jpg) · [Первый контакт](../art/flight/vela-flight.jpg)
+
 [Как перенести полёт с Нереиды на другие планеты](PLANET-FLIGHT.md)
 
 ## Галерея

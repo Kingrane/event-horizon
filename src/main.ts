@@ -61,7 +61,7 @@ async function start(){
     tick.style.left=i*60+720+'px'
     ticks.append(tick)
   }
-  let lastWorld=0,recordUntil=0
+  let lastWorld=0,recordUntil=0,received=false
   function report(message:string){
     el('record').textContent=message
     recordUntil=flight.clock+7
@@ -165,7 +165,10 @@ async function start(){
   }
   function renderEntries(){
     const entries=sites.flat().filter(s=>flight.discoveries.has(s.id))
-    el('entries').textContent=entries.map(s=>siteName(s)+'\n'+siteLog(s)).join('\n\n')||t('Записей нет. Выберите сигнал клавишей N и подлетите с J. Нажмите R для сканирования ближайших объектов.','No recordings. Select a signal with N and approach with J. Press R to scan nearby objects.')
+    const logs=entries.map(s=>siteName(s)+'\n'+siteLog(s))
+    const contact=flight.contact.log(flight.discoveries)
+    if(contact)logs.unshift(t('Вела · Первый контакт','Vela · First contact')+'\n'+contact)
+    el('entries').textContent=logs.join('\n\n')||t('Записей нет. Выберите сигнал клавишей N и подлетите с J. Нажмите R для сканирования ближайших объектов.','No recordings. Select a signal with N and approach with J. Press R to scan nearby objects.')
   }
   function updateRouteStatus(){
     const f=flight
@@ -244,7 +247,7 @@ async function start(){
     flight=new Flight()
     flight.site=view.site
     rig.change(0);rig.follow.identity()
-    lastWorld=0;recordUntil=0;notice=0
+    lastWorld=0;recordUntil=0;notice=0;received=false
     hud=true;time=0
     if(panel.open)panel.close()
     if(guidePanel.open)guidePanel.close()
@@ -382,6 +385,11 @@ async function start(){
   function updateHud(dt:number){
     const f=flight
     notice-=dt
+    if(!received&&f.contact.phase==='received'){
+      received=true
+      sound.event('scan')
+      report(f.contact.log(f.discoveries))
+    }
     if(lastWorld!==f.world){
       lastWorld=f.world
       if(f.world===1)report(t('Z → −0.50 открывает Белую дыру. X → +0.50 открывает Фрактал. Тессеракт, Веспер, Квазар и Сверхновая открыты всегда. Справка: U.','Z → −0.50 opens the White Hole. X → +0.50 opens the Fractal Vault. Tesseract, Vesper, Quasar and Supernova are always open. Guide: U.'))
@@ -405,7 +413,7 @@ async function start(){
     const location=pilot?pilot.position.clone().set(0,1,0).applyQuaternion(pilot.frame):null
     const coordinates=location?'  ·  '+(Math.asin(M.clamp(-location.z,-1,1))*180/Math.PI).toFixed(2)+'°  '+(Math.atan2(location.x,location.y)*180/Math.PI).toFixed(2)+'°':''
     const elevation=metres>=10000?Math.round(metres/1000)+t(' км',' km'):metres+t(' м',' m')
-    const hint=pilot?(pilot.cruise?t('Отпусти B — снижение · L — орбита','Release B to descend · L orbit'):t('B — облёт · L — на орбиту','B circumnavigate · L orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
+    const hint=f.onVela&&!pilot?.cruise?f.contact.hint(f.discoveries)+'  ·  L '+t('орбита','orbit'):pilot?(pilot.cruise?t('Отпусти B — снижение · L — орбита','Release B to descend · L orbit'):t('B — облёт · L — на орбиту','B circumnavigate · L orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
       ready&&body&&SURFACE_IDS.has(body.id)?t('L — посадка · R — сканировать','L land · R scan'):wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
     el('navReadout').textContent=body?siteName(body)+'  /  '+(landing?elevation+coordinates:(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4||f.world===7?'':' Rₛ'))+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))

@@ -6,7 +6,7 @@ import { makeSelenElevation, makeSelenRegion, padHeight as padSelen } from './su
 import type { Region } from './surface-types.ts'
 
 // Index is shared by the worker, the collision sampler and the terrain shader.
-const surfaces=['rime','ember','sable','nereid','giant','ochre','cirrus','ice','prism','lyraMoon1','lyraMoon2','lyraMoon3','nereidMoon']
+const surfaces=['rime','ember','sable','nereid','giant','ochre','cirrus','ice','prism','lyraMoon1','lyraMoon2','lyraMoon3','nereidMoon','vela']
 export const SURFACE_IDS=new Set(surfaces)
 export function surfaceKindForId(id:string|undefined){
   return Math.max(0,surfaces.indexOf(id??''))
@@ -31,6 +31,22 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
   if (kind === 12) return makeSelenElevation(pixels)
 
   const {fbm}=noiseField(pixels)
+
+  if(kind===13){
+    // Vela. A tidal inlet bends through basalt mesas. Keep a clear
+    // approach corridor for the scout and the first few km of flight.
+    return (east,south)=>{
+      const x=east*.0023,z=south*.0023
+      const bend=fbm(x*.58,z*.6,71,4)-.5
+      const bank=Math.abs(east+66*Math.sin(z*1.9)+110*bend)
+      const plain=smooth((bank-44)/64)*smooth((Math.hypot(east,south)-28)/60)
+      const mass=fbm(x+.46*bend,z*.67,37,5)
+      const ridge=smooth((bank-150)/340)*smooth((mass-.29)/.38)
+      const cliffs=smooth((mass-.48)/.12)
+      const crown=fbm(x*4,z*4,50,4)
+      return Math.fround(plain*(4+17*crown)+ridge*(68+125*cliffs+42*crown))
+    }
+  }
 
   if (kind === 1) {
     // Cinder: flat glowing magma valleys framed by fractured basalt cliffs.
@@ -149,11 +165,11 @@ export function makeRegion(kind:number,pixels:Uint8Array): Region|undefined{
   if(kind===5)return makeOchreRegion(pixels)
   if(kind===8)return makePrismRegion(pixels)
   if(kind===12)return makeSelenRegion(pixels)
-  if(kind>=4)return
+  if(kind>=4&&kind!==13)return
   const {fbm,noise}=noiseField(pixels)
   return (x:number,y:number,z:number,h:number)=>{
     const f=fbm(x*4,y*4,z*4)
-    if(kind===3){
+    if(kind===3||kind===13){
       const field=fbm(x*2.8+f+8,y*2.8+f*.34+8,z*2.8+8)
       // Same ridged component and thresholds as the orbital ocean shader.
       let a=x*18,b=y*18,c=z*18,amp=.54,ridges=0
@@ -164,6 +180,7 @@ export function makeRegion(kind:number,pixels:Uint8Array): Region|undefined{
         amp*=.49
       }
       const relief=field+.15*(ridges-.5)
+      if(kind===13)return smooth((relief-.473)/.019)*(h+5+56*smooth((relief-.52)/.17))
       const land=smooth((relief-.545)/.017)
       const shelves=smooth((relief-.44)/.107)
       return h*(.43*shelves+.57*land)+land*(28+56*smooth((relief-.56)/.16))

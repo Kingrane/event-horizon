@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {discFraction} from './disruption.ts'
+import {makeScout} from './vela.ts'
 import { makeSaltBasin } from './basin.ts'
 import { Continuum } from './continuum.ts'
 import { Objects } from './objects.ts'
@@ -194,6 +195,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const terrain=makeSaltBasin(grain,worker),basin=terrain.group
   const site={id:'rime',ceiling:4800,ready:true,ground:terrain.ground,begin:terrain.begin,orient:terrain.orient,
     get tiles(){return terrain.count}}
+  let scout:ReturnType<typeof makeScout>|undefined
   scene.add(ship,cockpit,dust.mesh,basin)
   const sun=new T.DirectionalLight(0xffd5a5,4.2)
   sun.castShadow=true
@@ -529,13 +531,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       scene.environmentIntensity*=.19+.81*light
       if(localSun>0){
         let nearest=6
-        for(const i of [7,9,10]){
+        for(const i of [7,9,10,15]){
           if(f.p.distanceTo(f.system.bodies[i].p)/f.system.bodies[i].radius<
              f.p.distanceTo(f.system.bodies[nearest].p)/f.system.bodies[nearest].radius)nearest=i
         }
         const body=f.system.bodies[nearest]
         bounce.position.subVectors(body.p,f.p)
-        bounce.color.setHex(nearest===6?0x63baff:nearest===7?0x79efe8:nearest===10?0xe09b55:0xffae80)
+        bounce.color.setHex(nearest===15?0x65d49e:nearest===6?0x63baff:nearest===7?0x79efe8:nearest===10?0xe09b55:0xffae80)
         bounce.intensity=localSun*2.7*(body.radius/bounce.position.length())**2
       }
       bounce.position.normalize()
@@ -777,6 +779,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
     let inAir=false
     let activeAir:T.ShaderMaterial|null=null
+    if(scout)scout.root.visible=false
     if(!f.landing)terrain.clear()
     else{
       const body=f.world===0?f.system.bodies[f.landing.bodyIndex]:sites[f.world][f.landing.bodyIndex]
@@ -820,6 +823,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       terrain.update(close,cruise<=.42)
       if(close){
         const {attitude,datum}=f.landing
+        if(f.onVela&&f.contact.phase!=='silent'&&!cruise){
+          if(!scout){
+            scout=makeScout()
+            basin.add(scout.root)
+          }
+          scout.update(f.contact,time,rig.reduced)
+        }
         basin.quaternion.copy(datum)
         basin.position.set(0,-altitude,0).applyQuaternion(attitude)
         const surface=terrain.material.uniforms

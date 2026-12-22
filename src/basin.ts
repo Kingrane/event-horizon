@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {makeGrove} from './vela.ts'
 import {bakeTile,segments,tileSize} from './rime-height.ts'
 import {makeRegion,makeSurfaceElevation,surfaceKindForId} from './surface-profiles.ts'
 import {Globe,nearby,tileAt,project} from './globe.ts'
@@ -155,7 +156,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           float facing=max(0.,dot(n,lightDir));
           col=rego*(.72+.55*grit)*(vec3(.032,.038,.052)+vec3(2.3,1.88,1.38)*facing*shadow);
           col=mix(col,vec3(.06,.065,.075),haze*.28);
-        }else if(kind<3.5){
+        }else if(kind<3.5||kind>12.5){
           // Nereid: serene turquoise ocean at y=0 with sandy shores and green-slate islands
           float waterMask=1.-smoothstep(.08,1.2,local.y);
           float sandMask=smoothstep(.4,2.8,local.y)*(1.-smoothstep(4.,12.,local.y));
@@ -164,6 +165,13 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           landCol=mix(landCol,vec3(.19,.174,.159)*(.64+.62*salt),max(steep,smoothstep(85.,225.,local.y)));
           landCol=mix(landCol,vec3(.77,.85,.89),smoothstep(192.,265.,local.y+salt*33.)*(1.-steep));
           landCol=mix(landCol,vec3(.42,.37,.27),sandMask*.85);
+          if(kind>12.5){
+            float wet=1.-smoothstep(7.,32.,local.y);
+            vec3 moss=mix(vec3(.021,.068,.025),vec3(.21,.32,.067),smoothstep(.26,.79,salt));
+            moss=mix(moss,vec3(.37,.087,.025),smoothstep(.52,.72,noise3(local*.011+salt*.4)));
+            landCol=mix(moss,vec3(.18,.13,.09)*(.5+salt),steep);
+            landCol*=1.-.39*wet;
+          }
           vec3 crag=vec3(salt-.5,0.,grit-.5);
           float facing=max(0.,dot(normalize(n+crag*.33),lightDir));
           landCol*=.72+.56*smoothstep(.22,.74,salt+grit*.13);
@@ -182,6 +190,12 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
               waves+=ripples*(vec2(noise3(vec3(uv*.31,time*.52)),
                                   noise3(vec3(uv*.24,-time*.39)))-.5)*.096;
           }
+          if(kind>12.5&&ripples>.001){
+            vec2 flow=uv+waves*2.9;
+            vec2 capillary=vec2(noise3(vec3(flow*vec2(.73,1.56),time*.84)),
+                                noise3(vec3(flow*vec2(1.63,.43),-time*.62)));
+            waves+=ripples*(capillary-.5)*.084;
+          }
           vec3 waveN=normalize(vec3(waves.x,1.,waves.y));
           vec3 eye=normalize(vec3(-relative.x,max(1.,-relative.y),-relative.z));
           float fresnel=.026+.974*pow(1.-clamp(dot(waveN,eye),0.,1.),5.);
@@ -193,6 +207,14 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           vec3 litWater=mix(sea*(.18+1.62*max(.08,lightDir.y)*shadow),reflected,fresnel);
           litWater+=sunTint*spec*(1.9+3.1*swell)*shadow*smoothstep(-.025,.075,lightDir.y);
           litWater+=vec3(.36,.55,.55)*smoothstep(.07,.38,local.y)*(1.-smoothstep(.45,1.16,local.y))*salt;
+          if(kind>12.5){
+            litWater*=vec3(.47,.79,.63);
+            float glimmer=pow(max(0.,dot(reflect(-lightDir,waveN),eye)),80.);
+            litWater+=sunTint*glimmer*.30*shadow*smoothstep(-.04,.10,lightDir.y);
+            // Tide pools and bands of phosphorescent plankton at night.
+            float bloom=smoothstep(.57,.74,salt+.075*cos(1.5*time+local.x*.15+local.z*.042));
+            litWater+=vec3(.012,.43,.32)*bloom*(1.-smoothstep(-.25,.12,lightDir.y));
+          }
           col=mix(litLand,litWater,waterMask);
           col=mix(col,vec3(.19,.31,.466),haze*.73);
         }else if(kind<4.5){
@@ -346,6 +368,13 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
   worker.onerror=worker.onmessageerror=()=>{failed=true}
   function release(tile:Patch){
     if(tile.mesh){
+      for(const child of tile.mesh.children){
+        if(child instanceof T.InstancedMesh){
+          child.geometry.dispose()
+          child.material.dispose()
+          child.dispose()
+        }
+      }
       group.remove(tile.mesh)
       tile.mesh.geometry.dispose()
     }
@@ -374,6 +403,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     tile.mesh=new T.Mesh(geometry(data),material)
     tile.mesh.userData.center=new T.Vector3().fromArray(data.center)
     tile.mesh.renderOrder=-5
+    if(activeKind===13&&face===0&&x===0&&z===0)tile.mesh.add(makeGrove(tile.heights))
     tile.data=undefined
     group.add(tile.mesh)
   }

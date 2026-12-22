@@ -70,7 +70,10 @@ export const sites:Site[][]=[
     'A tiny dark slate shard on Lyra’s outer orbit. Low gravity and razor-sharp shadows from the disk.'),
   site('nereidMoon','Селен  ·  Луна Нереиды','Selen  ·  Nereid moon',sol.clone(),1.9,5.8,
     'Светлый кратерный спутник над бирюзовыми океанами Нереиды. С его плато видны обе — океанский мир и звезда Эос.',
-    'A pale cratered moon circling Nereid’s turquoise oceans. Both the ocean world and Eos rise cleanly above its plateaus.')
+    'A pale cratered moon circling Nereid’s turquoise oceans. Both the ocean world and Eos rise cleanly above its plateaus.'),
+  site('vela','Вела  ·  Живая дельта','Vela  ·  Living delta',sol.clone(),6.7,21,
+    'Ночью устья рек светятся в такт сигналу Orpheus. Садись на L и передай позывной на R.',
+    'At night the estuaries pulse in time with Orpheus. Land with L and transmit the call sign with R.')
  ],
  [
   site('gate','Апертура  ·  Выход','Aperture  ·  Exit',exit,0,0,
@@ -234,9 +237,9 @@ export class Orrery {
       const body=this.bodies[i]
       // Local circular orbits in an inclined plane, carried by Eos.
       // Use the analytic derivative for station keeping and rendezvous.
-      if(i===6||i===7||i===9||i===10){
-        const star=this.bodies[5],r=i===6?104:i===7?192:i===9?279:408,rate=Math.sqrt(1620/r**3)
-        const a=t*rate+(i===6?2.36:i===7?4.09:i===9?.51:2.81),x=r*Math.cos(a),z=r*Math.sin(a)
+      if(i===6||i===7||i===9||i===10||i===15){
+        const star=this.bodies[5],r=i===6?104:i===7?192:i===9?279:i===15?156:408,rate=Math.sqrt(1620/r**3)
+        const a=t*rate+(i===6?2.36:i===7?4.09:i===9?.51:i===15?5.38:2.81),x=r*Math.cos(a),z=r*Math.sin(a)
         body.p.set(x,.28*z,.96*z).add(star.p)
         body.velocity.set(-z,.28*x,.96*x).multiplyScalar(rate).add(star.velocity)
         continue

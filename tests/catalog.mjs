@@ -21,8 +21,8 @@ try{
   }
   await press('Tab')
   await page.waitForSelector('#catalog[open]')
-  assert.equal(await page.locator('.signalRow').count(),15)
-  for(const id of ['lyraMoon1','lyraMoon2','lyraMoon3','nereidMoon']){
+  assert.equal(await page.locator('.signalRow').count(),16)
+  for(const id of ['lyraMoon1','lyraMoon2','lyraMoon3','nereidMoon','vela']){
     assert.equal(await page.locator('[data-id="'+id+'"]').count(),1)
   }
   await page.screenshot({path:'.tests/catalog.jpg',quality:94})
@@ -47,7 +47,7 @@ try{
   await page.waitForFunction(()=>document.getElementById('navReadout').textContent.includes('R scan'),null,{timeout:90000})
   await press('r')
   await press('Tab')
-  assert.ok((await read('catalogCount')).includes('1 / 15'))
+  assert.ok((await read('catalogCount')).includes('1 / 16'))
   if(process.argv.includes('--land')){
     await press('Escape')
     await press('l')
