@@ -48,7 +48,10 @@ export function openCatalog(dialog:HTMLDialogElement,f:Flight,choose:(index:numb
         :s.id==='whiteGate'&&f.w>WHITE_W?' · Z → W ≤ '+WHITE_W
         :s.id==='fractalGate'&&f.w<FRACTAL_W?' · X → W ≥ '+FRACTAL_W:''
       desc.textContent=(type||'')+hint
-      if(s.id===f.contact.next(f.discoveries)){
+      if((s.id==='beacon'||s.id==='gate'||s.id==='tessVesper')&&!f.discoveries.has('beacon')){
+        desc.textContent+=' · SOS'
+        desc.style.color='var(--amber)'
+      }else if(s.id===f.contact.next(f.discoveries)){
         desc.textContent+=' · Orpheus'
         desc.style.color='var(--amber)'
       }

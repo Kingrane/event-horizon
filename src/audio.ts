@@ -260,7 +260,7 @@ export class Sound {
   /** One-shot sound for interface and flight events. */
   event(name:string){
     const a=this.context
-    const cue=name==='scan'||name==='deny'||name==='signal'
+    const cue=name.startsWith('sos-')||name==='pulse'||name==='scan'||name==='deny'||name==='signal'
     if(!a||!this.active||(SYNTH===0&&!cue))return
     const t=a.currentTime
     const env=(gain:AudioParam,peak:number,attack:number,dur:number,start:number)=>{
@@ -294,6 +294,21 @@ export class Sound {
       src.start(t+delay);src.stop(t+delay+dur+.05)
     }
     switch(name){
+      case 'sos-pass':
+        burst(.82,.34,2200,86,.33,-.74)
+        burst(.74,.28,1640,120,.82,.8)
+        blip(148,.9,'triangle',.17,.23,.22)
+        break
+      case 'sos-charge':blip(114,.95,'triangle',.13,0,4);break
+      case 'sos-incoming':burst(.55,.28,3200,350);blip(820,.5,'sine',.085,0,.24);break
+      case 'pulse':blip(196,.64,'sine',.16,0,3.8,0,.4);break
+      case 'sos-returning':burst(.31,.22,340,5000);break
+      case 'sos-break':
+      case 'sos-hit':
+        burst(.68,.34,1200,64)
+        blip(92,.66,'triangle',.18,0,.3)
+        break
+      case 'sos-saved':
       case 'scan':
         blip(740,.16,'sine',.13,0,1)
         blip(1110,.28,'sine',.11,.09,1,0,.4)

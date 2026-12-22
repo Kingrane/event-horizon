@@ -8,6 +8,7 @@ import { fractalSpawn, fractalReturn } from './fractal.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
 import { supernovaSpawn, supernovaReturn } from './supernova.ts'
 import { t } from './i18n.ts'
+import {BeaconDefense} from './defense.ts'
 import {Contact} from './contact.ts'
 import { METRES_PER_UNIT,MASS,GRAVITY,BOOST,CRUISE,TRANSFER,THRUST_STEPS,fallTime,arrivalTime } from './scale.ts'
 
@@ -21,6 +22,7 @@ const well={p:new V(),radius:2.4*MASS}
 const pilotKeys=['KeyW','KeyS','KeyA','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ','KeyX','KeyB']
 export class Flight {
   readonly contact=new Contact()
+  readonly defense=new BeaconDefense()
   get onVela(){return this.onGround&&this.target?.id==='vela'}
   private updateContact(dt:number){
     const l=this.landing
@@ -218,12 +220,15 @@ export class Flight {
     }
     return this.gm/d2
   }
-  get target(){return this.world===0?this.system.bodies[this.selected]:sites[this.world][this.selected]}
+  private dismissed=false
+  get distress(){return this.world===2&&this.selected===-1&&!this.dismissed&&!this.discoveries.has('beacon')}
+  get target(){return this.distress?sites[2][1]:this.world===0?this.system.bodies[this.selected]:sites[this.world][this.selected]}
   get crossing(){return this.world===0?fallTime:arrivalTime}
   get signals(){return this.world===0?this.system.bodies:sites[this.world]}
   selectSite(index:number){
     if(this.transit||this.landing||!Number.isInteger(index)||index< -1||index>=this.signals.length)return false
     this.auto=false
+    if(this.world===2)this.dismissed=true
     this.selected=index
     return true
   }
@@ -260,17 +265,25 @@ export class Flight {
   }
   autopilot(){
     if(this.transit||this.landing)return
+    if(this.distress)this.selected=1
     if(!this.target)this.selected=0
     this.escort=-1
     this.auto=!this.auto
     this.tracking=this.orbit=false
   }
+  get shieldControl(){return this.target?.id==='beacon'&&this.defense.active&&this.defense.phase!=='quiet'}
   scan(){
     const body=this.target
+    if(this.shieldControl){
+      this.defense.pulse()
+      return this.defense.hint()
+    }
     if(!body)return t('Выберите сигнал клавишей N','Select a signal with N')
     if(this.p.distanceTo(body.p)>Math.max(3,body.stop*1.5))
       return t('Вне зоны действия  ·  J — подлёт','Out of range  ·  J to approach')
+    if(this.distress)this.selected=1
     this.discoveries.add(body.id)
+    if(body.id==='beacon')this.defense.scan(this.p,body.p,this.rot)
     if(this.onVela&&this.landing&&!this.surface?.cruise){
       const pilot=this.surface
       const reply=this.contact.transmit(pilot?.frame??this.landing.frame,pilot?.heading??0,this.discoveries)
@@ -300,6 +313,7 @@ export class Flight {
   }
   step(dt:number, keys:Set<string>) {
     this.clock+=dt
+    if(this.world===2&&!this.transit)this.defense.step(dt,this.p.distanceTo(sites[2][1].p))
     if(this.reentryLock>0)this.reentryLock=Math.max(0,this.reentryLock-dt)
     if(!this.world)this.system.at(this.clock)
     this.sinceJump+=dt
@@ -490,6 +504,7 @@ export class Flight {
     this.transit=0
     const returning=this.world===7&&next===1
     this.world=next
+    this.dismissed=false
     this.sinceJump=0
     this.w=returning||next===7?this.savedW:0
     this.selected=this.world===1||this.world===3||this.world===4||this.world===7?0:-1

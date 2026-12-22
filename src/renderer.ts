@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {discFraction} from './disruption.ts'
+import {makeAmbush} from './interceptors.ts'
 import {makeScout} from './vela.ts'
 import { makeSaltBasin } from './basin.ts'
 import { Continuum } from './continuum.ts'
@@ -195,6 +196,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const terrain=makeSaltBasin(grain,worker),basin=terrain.group
   const site={id:'rime',ceiling:4800,ready:true,ground:terrain.ground,begin:terrain.begin,orient:terrain.orient,
     get tiles(){return terrain.count}}
+  let ambush:ReturnType<typeof makeAmbush>|undefined
   let scout:ReturnType<typeof makeScout>|undefined
   scene.add(ship,cockpit,dust.mesh,basin)
   const sun=new T.DirectionalLight(0xffd5a5,4.2)
@@ -753,6 +755,15 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }else if(phase!==1){
       draw(main,skyMat)
       gpu.clearDepth()
+    }
+    if(ambush)ambush.group.visible=false
+    if(phase===2&&f.world===2&&!f.transit&&f.defense.phase!=='idle'){
+      if(!ambush){
+        ambush=makeAmbush()
+        ambush.group.position.copy(sites[2][1].p)
+        objects.scene.add(ambush.group)
+      }
+      ambush.update(f.defense,rig.reduced)
     }
     if(phase===2||phase===3){
       geodesicScale.value=1

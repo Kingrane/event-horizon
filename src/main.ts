@@ -70,17 +70,23 @@ async function start(){
   const touchUI=el('touch'), stickEl=el('stick'), knob=el('knob'), rotateEl=el('rotate')
   const coarse=matchMedia('(pointer: coarse)').matches||matchMedia('(hover: none)').matches
   const stick={x:0,y:0,id:null as number|null}
+  function scan(){
+    const target=flight.target
+    const ready=!!target&&flight.p.distanceTo(target.p)<=Math.max(3,target.stop*1.5)
+    const combat=flight.shieldControl
+    const text=flight.scan()
+    if(combat){
+      if(!flight.defense.pulseAge)sound.event('pulse')
+    }else{
+      sound.event(ready?'scan':'deny')
+      report(text)
+    }
+  }
   const touchAction=(code:string)=>{
     if(panel.open||guidePanel.open||catalog.open||flight.transit)return
     if(!sound.context&&!muted)toggleSound()
     if(code==='KeyN'){sound.event('signal');flight.cycleSite();recordUntil=0;if(!flight.target)tell(t('Навигация отключена','Navigation off'))}
-    if(code==='KeyR'){
-      const target=flight.target
-      const ready=!!target&&flight.p.distanceTo(target.p)<=Math.max(3,target.stop*1.5)
-      const text=flight.scan()
-      sound.event(target&&ready?'scan':'deny')
-      report(text)
-    }
+    if(code==='KeyR')scan()
     if(code==='KeyJ'){flight.autopilot();sound.event(flight.auto?'approach':'signal');if(flight.auto){rig.change(0);recordUntil=0}}
     if(code==='KeyC'){sound.event('camera');rig.change((rig.mode+1)%modes.length);tell(t('Камера: '+cameraNamesRu[rig.mode],modes[rig.mode]+' camera'))}
   }
@@ -167,6 +173,8 @@ async function start(){
     const entries=sites.flat().filter(s=>flight.discoveries.has(s.id))
     const logs=entries.map(s=>siteName(s)+'\n'+siteLog(s))
     const contact=flight.contact.log(flight.discoveries)
+    const beacon=flight.defense.log()
+    if(beacon)logs.unshift(t('Веспер · SOS','Vesper · SOS')+'\n'+beacon)
     if(contact)logs.unshift(t('Вела · Первый контакт','Vela · First contact')+'\n'+contact)
     el('entries').textContent=logs.join('\n\n')||t('Записей нет. Выберите сигнал клавишей N и подлетите с J. Нажмите R для сканирования ближайших объектов.','No recordings. Select a signal with N and approach with J. Press R to scan nearby objects.')
   }
@@ -307,13 +315,7 @@ async function start(){
       recordUntil=0
       if(!flight.target)tell(t('Навигация отключена','Navigation off'))
     }
-    if(e.code==='KeyR'){
-      const target=flight.target
-      const ready=!!target&&flight.p.distanceTo(target.p)<=Math.max(3,target.stop*1.5)
-      const text=flight.scan()
-      sound.event(target&&ready?'scan':'deny')
-      report(text)
-    }
+    if(e.code==='KeyR')scan()
     if(e.code==='KeyJ'){
       flight.autopilot()
       sound.event(flight.auto?'approach':'signal')
@@ -382,9 +384,20 @@ async function start(){
     wheel=0
     tell(t('Тяга × '+flight.throttle+'  ·  удерживай W','Thrust × '+flight.throttle+'  ·  hold W'))
   }
+  let lastDefense=flight.defense.phase
   function updateHud(dt:number){
     const f=flight
     notice-=dt
+    const defense=f.defense
+    if(lastDefense!==defense.phase){
+      lastDefense=defense.phase
+      if(f.world===2){
+        if(lastDefense==='pass')recordUntil=0
+        if(lastDefense==='saved'||lastDefense==='offline')report(defense.log())
+        if(lastDefense==='away')tell(t('Связь с маяком прервана','Beacon link lost'))
+        sound.event('sos-'+lastDefense)
+      }
+    }
     if(!received&&f.contact.phase==='received'){
       received=true
       sound.event('scan')
@@ -393,7 +406,9 @@ async function start(){
     if(lastWorld!==f.world){
       lastWorld=f.world
       if(f.world===1)report(t('Z → −0.50 открывает Белую дыру. X → +0.50 открывает Фрактал. Тессеракт, Веспер, Квазар и Сверхновая открыты всегда. Справка: U.','Z → −0.50 opens the White Hole. X → +0.50 opens the Fractal Vault. Tesseract, Vesper, Quasar and Supernova are always open. Guide: U.'))
-      if(f.world===2)report(t('Система Vesper. Спасательный маяк повторяет сигнал Orpheus. Клавиша N выбирает сигналы.','Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.'))
+      if(f.distress)report(t('Vesper · SOS … «Кеплер, вы слышите нас?»   J — подлететь к маяку · N — другой сигнал',
+        'Vesper · SOS … “Kepler, do you read?”   J to approach the beacon · N for another signal'))
+      else if(f.world===2)report(t('Система Vesper. Спасательный маяк повторяет сигнал Orpheus. Клавиша N выбирает сигналы.','Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.'))
       if(f.world===3)report(t('Белая дыра · Выворот. Гравитация отталкивает. Выбери «Обратный разлом» (N → J), чтобы вернуться.','White hole · Inversion. Gravity repels here. Select “Return fold” (N → J) to go back.'))
       if(f.world===4)report(t('Фрактал · Чертог. Стены и своды физически твёрдые — исследуй галереи. Выход: «Обратный разлом» (N → J).','Fractal · Vault. Every arch and pillar is solid — explore the galleries. Exit: “Return fold” (N → J).'))
       if(f.world===5)report(t('Квазар. Сверхмассивное ядро с релятивистскими джетами и пылевым тором. Выход: «Обратный разлом» (N → J).','Quasar. Supermassive core with relativistic jets and a dusty torus. Exit: “Return fold” (N → J).'))
@@ -413,8 +428,12 @@ async function start(){
     const location=pilot?pilot.position.clone().set(0,1,0).applyQuaternion(pilot.frame):null
     const coordinates=location?'  ·  '+(Math.asin(M.clamp(-location.z,-1,1))*180/Math.PI).toFixed(2)+'°  '+(Math.atan2(location.x,location.y)*180/Math.PI).toFixed(2)+'°':''
     const elevation=metres>=10000?Math.round(metres/1000)+t(' км',' km'):metres+t(' м',' m')
-    const hint=f.onVela&&!pilot?.cruise?f.contact.hint(f.discoveries)+'  ·  L '+t('орбита','orbit'):pilot?(pilot.cruise?t('Отпусти B — снижение · L — орбита','Release B to descend · L orbit'):t('B — облёт · L — на орбиту','B circumnavigate · L orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
+    const fight=f.shieldControl
+    const action=fight?t('Щит','Shield'):t('Скан','Scan')
+    if(el('tScan').textContent!==action)el('tScan').textContent=action
+    const hint=fight?defense.hint():f.distress&&!ready?t('SOS · J — подлететь','SOS · J approach'):f.onVela&&!pilot?.cruise?f.contact.hint(f.discoveries)+'  ·  L '+t('орбита','orbit'):pilot?(pilot.cruise?t('Отпусти B — снижение · L — орбита','Release B to descend · L orbit'):t('B — облёт · L — на орбиту','B circumnavigate · L orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
       ready&&body&&SURFACE_IDS.has(body.id)?t('L — посадка · R — сканировать','L land · R scan'):wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
+    el('navReadout').style.color=fight&&defense.warn&&defense.ready?'#82f5ff':''
     el('navReadout').textContent=body?siteName(body)+'  /  '+(landing?elevation+coordinates:(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4||f.world===7?'':' Rₛ'))+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
     el('interface').classList.toggle('hidden',!hud||!!f.transit)
@@ -457,7 +476,8 @@ async function start(){
         if(rel.z>=0||Math.abs(p.x)>1.02||Math.abs(p.y)>1.02||dist>1100){
           tag.style.display='none';return
         }
-        tag.textContent=siteName(s).split(/\s*·\s*/)[0]
+        tag.textContent=s.id==='tessVesper'&&!f.discoveries.has('beacon')
+          ?t('Веспер · SOS','Vesper · SOS'):siteName(s).split(/\s*·\s*/)[0]
         tag.style.display='block'
         tag.style.left=(p.x+1)*50+'%'
         tag.style.top=(1-p.y)*50+'%'
