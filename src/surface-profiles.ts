@@ -108,15 +108,18 @@ export function makeSurfaceElevation(kind: number, pixels: Uint8Array): Elevatio
   }
 
   if (kind === 7) {
-    // Nix (Vesper ice moon): crisp glacial ice sheets and deep cyan pulsar crevasses.
-    return (east: number, south: number) => {
-      const d = Math.hypot(east, south)
-      const x = east * 0.0022, y = south * 0.0022
-      const sheet = fbm(x, y, 521, 5)
-      const crack = Math.abs(fbm(x * 1.4 + sheet * 0.5, y * 1.4 + sheet * 0.5, 577, 4) - 0.5)
-      const ridge = 1 - Math.abs(2 * fbm(x * 0.9, y * 0.9, 601, 4) - 1)
-      const h = (ridge * 145 + sheet * 55 - Math.exp(-crack * 28) * 32) * smooth((d - 60) / 720)
-      return Math.fround(Math.max(-18, h))
+    // A shear valley between two pressure ridges. Keep the centre below
+    // the horizon and wide enough for the approach and the second pad.
+    return (east,south)=>{
+      const x=east*.0035,z=south*.003
+      const shelf=fbm(x,z,521,4)
+      const folds=fbm(x*2.7+z*.8+shelf,z*1.7,577,4)
+      const teeth=1-Math.abs(2*folds-1)
+      const bank=Math.abs(east+13*Math.sin(.014*south))-57-30*(shelf-.4)
+      const walls=smooth(bank/61)*(.23+.77*smooth((shelf-.19)*2.1))
+      const cliff=walls*(38+108*teeth**4+43*shelf)
+      const outside=smooth((Math.abs(south+240)-465)/570)
+      return Math.fround(cliff+(shelf*83+folds*37)*outside)
     }
   }
 

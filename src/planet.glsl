@@ -229,10 +229,24 @@ void main(){
       rim=mix(vec3(.045,.127,.22),vec3(1.,.75,.48),smoothstep(-.4,.28,mu))*pow(fres,4.);
     }
     if(kind==3.){
-      float crack=abs(fbm(p*6.+f)-.48);
-      color=mix(vec3(.029,.095,.16),vec3(.84,.95,1.),smoothstep(.12,.69,frost+.54*(mountains-.6)));
-      emission=vec3(.07,.55,.72)*exp(-crack*122.)*smoothstep(.37,.69,f);
-      rim=vec3(.16,.42,.67)*pow(fres,3.);
+      // Pressure bands cut across older, refrozen rafts.
+      float raft=fbm(p*8.+f*.72);
+      float dust=fbm(p*91.+mountains*1.6);
+      float shear=raft*.43+.12*frost+.052*dust;
+      // Tidal faults follow arcs of tilted small circles on the globe.
+      float u=dot(p,vec3(3.,1.8,-1.7))+shear+f;
+      float v=dot(p,vec3(-1.6,5.3,.72))+.7*shear;
+      float vein=abs(fract(u)-.5);
+      float scar=min(vein,1.7*abs(fract(v)-.5)+.095*smoothstep(.44,.67,raft));
+      float split=.012/(.012+fwidth(scar))*exp(-scar*83.);
+      float shelf=smoothstep(.34,.72,.19*mountains+.45*raft+frost*.24+dust*.19);
+      color=mix(vec3(.012,.059,.11),vec3(.88,.96,1.),shelf);
+      color*=.26+.51*mountains+.59*dust;
+      color*=1.-.83*exp(-scar*22.);
+      color+=vec3(.38,.51,.58)*exp(-abs(vein-.034)*118.)*raft;
+      float fissure=.11+.93*smoothstep(.34,.69,f);
+      emission=vec3(.055,.64,1.)*fissure*(split+.14*exp(-scar*21.));
+      rim=vec3(.11,.38,.63)*pow(fres,4.)+vec3(.6,.95,1.)*pow(fres,14.)*smoothstep(-.3,.5,mu);
     }
   }
   float diffuse=pow(max(0.,mu),.8);
