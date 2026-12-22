@@ -100,8 +100,8 @@ export const sites:Site[][]=[
  ],
  [
   site('ice','Nix  ·  Ледяная луна','Nix  ·  Ice moon',ice,2.23,6,
-    'Следы пересекают лёд внизу. Здесь две посадочные площадки. На одной — опознавательный знак Kepler.',
-    'Tracks cross the ice below. There are two landing sites. One carries the Kepler registry.'),
+    'Двойное эхо подо льдом. Один разлом вспыхивает раньше импульса Веспера. L — спуск.',
+    'A double echo under the ice. One fracture lights up before Vesper pulses. L to descend.'),
   site('beacon','Orpheus  ·  Спасательный маяк','Orpheus  ·  Rescue beacon',new V(-6,2.2,8),.24,.92,
     '«Kepler, мы принимаем ваш сигнал. Мы ждём девять лет». Далее идёт список экипажа. Все живы.',
     '“Kepler, we have your signal. We have been waiting nine years.” A crew manifest follows. Everyone is alive.'),

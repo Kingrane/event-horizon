@@ -174,6 +174,7 @@ export class Objects {
   private primary=new T.Group()
   private disruption:ReturnType<typeof makeDisruption>
   private beyond=new T.Group()
+  get outerWorld(){return this.beyond}
   private whiteGroup=new T.Group()
   private whiteParts:T.Object3D[]=[]
   private fractalGroup=new T.Group()

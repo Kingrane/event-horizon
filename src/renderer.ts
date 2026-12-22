@@ -2,6 +2,7 @@ import * as T from 'three'
 import {discFraction} from './disruption.ts'
 import {makeAmbush} from './interceptors.ts'
 import {makeScout} from './vela.ts'
+import {makeNixScene} from './nix-scene.ts'
 import { makeSaltBasin } from './basin.ts'
 import { Continuum } from './continuum.ts'
 import { Objects } from './objects.ts'
@@ -197,6 +198,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   const site={id:'rime',ceiling:4800,ready:true,ground:terrain.ground,begin:terrain.begin,orient:terrain.orient,
     get tiles(){return terrain.count}}
   let ambush:ReturnType<typeof makeAmbush>|undefined
+  let nix:ReturnType<typeof makeNixScene>|undefined
   let scout:ReturnType<typeof makeScout>|undefined
   scene.add(ship,cockpit,dust.mesh,basin)
   const sun=new T.DirectionalLight(0xffd5a5,4.2)
@@ -353,6 +355,37 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
   function setView(n:number){bhView=n;applyView()}
   applyView()
   let scale=1,quality=0
+  // Programs that only first appear away from the opening shot. They are
+  // linked after startup through KHR_parallel_shader_compile while the game
+  // already renders, instead of stalling a mid-descent or portal frame.
+  const preScene=new T.Scene(),preGeo=new T.PlaneGeometry(1,1),preCamera=cam.clone()
+  preGeo.setAttribute('pattern',new T.BufferAttribute(new Float32Array(preGeo.attributes.position.count*3),3))
+  const preTarget=rt(1,1,true)
+  const preQueue:[T.Material,T.BufferGeometry][]=[
+    ...objects.outerWorld.children
+      .filter((o):o is T.Mesh=>o instanceof T.Mesh&&o.material instanceof T.ShaderMaterial)
+      .map(o=>[o.material,o.geometry] as [T.Material,T.BufferGeometry]),
+    [terrain.materials[0],preGeo],[terrain.materials[1],preGeo]
+  ]
+  let preIndex=0,preBusy=false
+  function prewarm(){
+    if(preBusy||preIndex>=preQueue.length)return
+    const [material,geometry]=preQueue[preIndex]
+    const mesh=new T.Mesh(geometry,material)
+    mesh.frustumCulled=false
+    preScene.clear();preScene.add(mesh)
+    preBusy=true
+    const target=gpu.getRenderTarget()
+    gpu.setRenderTarget(preTarget)
+    const ready=gpu.compileAsync(preScene,preCamera).catch(e=>console.error(e))
+    gpu.setRenderTarget(target)
+    ready.then(()=>{
+      preBusy=false
+      preIndex++
+      if(preIndex>=preQueue.length){preScene.clear();preGeo.dispose();preTarget.dispose()}
+      else prewarm()
+    })
+  }
   function resize(s=scale){
     scale=s
     const dpr=Math.min(devicePixelRatio,quality===1?1.0:1.5)
@@ -791,6 +824,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     let inAir=false
     let activeAir:T.ShaderMaterial|null=null
     if(scout)scout.root.visible=false
+    if(nix)nix.root.visible=false
     if(!f.landing)terrain.clear()
     else{
       const body=f.world===0?f.system.bodies[f.landing.bodyIndex]:sites[f.world][f.landing.bodyIndex]
@@ -849,6 +883,20 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
         surface.blend.value=(1-M.smoothstep(altitude,530,5200))*(1-M.smoothstep(cruise,.08,.42))
         surface.height.value=altitude-site.ground(0,0)/10
         surface.time.value=time
+        if(body.id==='ice'&&cruise<=.42){
+          const radius=body.radius/shipUnit
+          if(!nix){
+            nix=makeNixScene(radius,grain)
+            basin.add(nix.root)
+            surface.nixRange.value=nix.endpoint
+            surface.nixStencil.value=nix.stencil
+          }
+          surface.nixMotion.value=rig.reduced?0:1
+          const frame=f.landing.pilot?.frame??f.landing.frame
+          surface.nixFrame.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(frame))
+          surface.nixOrigin.value.set(0,radius+altitude,0).applyQuaternion(frame)
+          nix.update(surface.nixOrigin.value,time,rig.reduced,surface.blend.value)
+        }
         surface.lightDir.value.copy(sun.position).normalize().applyMatrix3(surface.toLocal.value)
       }
     }
@@ -918,6 +966,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     // Restore the authored exposure before crossing the horizon.
     finalMat.uniforms.uUltra.value=adapt?M.smoothstep(unit,1.2,2.6):0
     draw(null,finalMat)
+    prewarm()
     const bpp=half===T.HalfFloatType?8:4
     const targetBytes=(ultra?probe.width*probe.height*bpp*4/3:0)+(main.width*main.height*(bpp*7/3+8)+(layer.width*layer.height+640*360*2)*(bpp+4)+4096*2048*bpp*4/3+1024*1024*8)
     diagnostics.end(gpu,dt,main.width,main.height,quality,stars.complete,targetBytes)
@@ -935,6 +984,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     stopWorld()
     terrain.clear()
     terrain.material.dispose()
+    nix?.stencil.dispose()
     window.removeEventListener('resize',handleResize)
     const resources=new Set<{dispose:()=>void}>()
     for(const root of [scene,objects.scene,continuum.scene])root.traverse(obj=>{

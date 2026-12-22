@@ -18,6 +18,7 @@
         <button id="lang" title="Сменить язык" data-title-ru="Сменить язык" data-title-en="Switch language" aria-label="Сменить язык" data-aria-ru="Сменить язык" data-aria-en="Switch language">RU</button>
         <button id="sound" title="Звук (M)" data-title-ru="Звук (M)" data-title-en="Sound (M)" aria-label="Включить звук" data-aria-ru="Включить звук" data-aria-en="Enable sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="m16 10 5 5m0-5-5 5"/></svg></button>
         <button id="fullscreen" title="На весь экран (F)" data-title-ru="На весь экран (F)" data-title-en="Fullscreen (F)" aria-label="На весь экран" data-aria-ru="На весь экран" data-aria-en="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+        <button id="journalBtn" title="Журнал экспедиции (K)" data-title-ru="Журнал экспедиции (K)" data-title-en="Expedition log (K)" aria-label="Журнал экспедиции" data-aria-ru="Журнал экспедиции" data-aria-en="Expedition log"><svg viewBox="0 0 24 24"><path d="M6 4h11a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 0v16M9 8h5M9 12h5M9 16h3"/></svg><span data-ru="Журнал" data-en="Log">Журнал</span></button>
         <button id="controls" title="Настройки и управление (P)" data-title-ru="Настройки и управление (P)" data-title-en="Settings and controls (P)"><svg viewBox="0 0 24 24"><path d="M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span data-ru="Настройки" data-en="Settings">Настройки</span></button>
       </nav>
     </header>
@@ -70,10 +71,15 @@
     <div class="row"><span data-ru="Сигналы · подлёт · сканирование" data-en="Signals · approach · scan">Сигналы · подлёт · сканирование</span><span>N &nbsp;·&nbsp; J &nbsp;·&nbsp; R</span></div>
     <div class="row"><span data-ru="Четвёртая ось − / +" data-en="Fourth axis − / +">Четвёртая ось − / +</span><span>Z / X</span></div>
     <div class="row"><span data-ru="Маршруты и измерения" data-en="Routes & dimensions">Маршруты и измерения</span><span>U</span></div>
-    <details id="log"><summary data-ru="Журнал экспедиции" data-en="Expedition log">Журнал экспедиции</summary><div id="entries"></div></details>
+    <div class="row"><span data-ru="Журнал экспедиции" data-en="Expedition log">Журнал экспедиции</span><span>K</span></div>
     <div class="row"><span data-ru="Диагностика" data-en="Diagnostics">Диагностика</span><span>G</span></div>
-    <div class="row"><span data-ru="Отпустить мышь · пауза" data-en="Release mouse · pause">Отпустить мышь · пауза</span><span>Esc &nbsp;·&nbsp; P</span></div>
+    <div class="row"><span data-ru="Отпустить мышь · пауза и настройки" data-en="Release mouse · pause and settings">Отпустить мышь · пауза и настройки</span><span>Esc &nbsp;·&nbsp; P</span></div>
     <div class="actions"><button id="reset" data-ru="Сбросить полёт" data-en="Reset flight">Сбросить полёт</button><button id="resume" data-ru="Продолжить" data-en="Resume">Продолжить</button></div>
+  </dialog>
+  <dialog id="journal" aria-labelledby="journalTitle">
+    <div class="panelTop"><h1 id="journalTitle" data-ru="Журнал экспедиции" data-en="Expedition log">Журнал экспедиции</h1><button id="journalClose" aria-label="Закрыть" data-aria-ru="Закрыть" data-aria-en="Close">×</button></div>
+    <div id="entries"></div>
+    <div class="actions"><button id="journalResume" data-ru="Продолжить" data-en="Resume">Продолжить</button></div>
   </dialog>
   <dialog id="catalog" aria-labelledby="catalogTitle">
     <div class="catalogHead"><strong id="catalogTitle" data-ru="Сигналы" data-en="Signals">Сигналы</strong><small id="catalogCount"></small><button id="catalogClose" aria-label="Esc">×</button></div>
@@ -135,7 +141,7 @@
       <button id="guideResume" autofocus data-ru="Закрыть" data-en="Close">Закрыть</button>
     </div>
   </dialog>
-  <div id="loading"><img src="/mark.svg" width="68" alt=""><span data-ru="Инициализация полёта" data-en="Initializing flight">Инициализация полёта</span></div>
+  <div id="loading"><img src="/mark.svg" width="68" alt=""><span id="loadingText" data-ru="Инициализация полёта" data-en="Initializing flight">Инициализация полёта</span><div id="loadingBar"><i></i></div><small id="loadingHint" data-ru="Первый запуск собирает шейдеры — это может занять до минуты" data-en="The first launch compiles shaders — this can take up to a minute">Первый запуск собирает шейдеры — это может занять до минуты</small></div>
   <div id="rotate" role="status">
     <div class="rotateIcon"><i></i></div>
     <h2 data-ru="Поверни устройство" data-en="Turn your device">Поверни устройство</h2>

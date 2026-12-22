@@ -78,7 +78,7 @@ export class Contact {
   }
   hint(known:Set<string>){
     if(this.phase==='silent')return t('R · передать позывной Orpheus','R · transmit Orpheus call sign')
-    if(this.phase==='received')return t('Пакет Orpheus · P — журнал','Orpheus packet · P for log')
+    if(this.phase==='received')return t('Пакет Orpheus · P → журнал','Orpheus packet · P → log')
     if(this.range>9000)return t('Вне зоны · R вызвать снова','Out of range · R to recall')
     const turn=Math.abs(this.bearing)<4?'↑':(this.bearing>0?'→':'←')+Math.round(Math.abs(this.bearing))+'°'
     const range=this.range>=1000?(this.range/1000).toFixed(1)+' km':Math.round(this.range)+' m'

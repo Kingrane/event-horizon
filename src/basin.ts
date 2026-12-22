@@ -8,6 +8,7 @@ import noise from './noise.glsl?raw'
 import surfaceRime from './surface-rime.glsl?raw'
 import surfaceOchre from './surface-ochre.glsl?raw'
 import surfacePrism from './surface-prism.glsl?raw'
+import surfaceNix from './surface-nix.glsl?raw'
 import surfaceSelen from './surface-selen.glsl?raw'
 
 function indexGrid(n:number){
@@ -38,7 +39,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
   horizonMap.magFilter=horizonMap.minFilter=T.LinearFilter
   horizonMap.needsUpdate=true
   const material=new T.ShaderMaterial({
-    uniforms:{cloudShade:{value:1},regional:{value:0},horizonMap:{value:horizonMap},
+    uniforms:{nixStencil:{value:null},nixFrame:{value:new T.Matrix3()},nixOrigin:{value:new T.Vector3()},nixMotion:{value:1},nixRange:{value:0},cloudShade:{value:1},regional:{value:0},horizonMap:{value:horizonMap},
       mapFrame:{value:new T.Matrix3()},mapReady:{value:0},toLocal:{value:new T.Matrix3()},shipXZ:{value:new T.Vector2()},grain:{value:grain},lightDir:{value:new T.Vector3()},blend:{value:0},height:{value:0},kind:{value:0},time:{value:0}},
     side:T.DoubleSide,transparent:true,
     vertexShader:`
@@ -103,7 +104,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
         float salt; float grit; float vein; float fracture; float width; float detailWeight;
         float height; float shadow; float haze; float d;
       };
-    `+surfaceRime+surfaceOchre+surfacePrism+surfaceSelen+`
+    `+surfaceRime+surfaceOchre+surfacePrism+surfaceSelen+surfaceNix+`
       uniform vec2 shipXZ;
       void main(){
         float d=length(relative.xz);
@@ -254,13 +255,8 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           col=cloud*(vec3(.19,.32,.49)+scatter*1.75)*(.74+.26*shadow);
           col=mix(col,vec3(.19,.36,.47),haze*.7);
         }else if(kind>6.5&&kind<7.5){
-          // Nix (Vesper ice moon): crisp glacial ice plains & electric cyan pulsar crevasses.
-          float iceCrack=exp(-fracture*52.)*.04/(width+.04);
-          vec3 iceCol=mix(vec3(.14,.28,.42),vec3(.82,.92,.99),smoothstep(.25,.75,salt*.7+grit*.3));
-          float facing=max(0.,dot(n,lightDir));
-          col=iceCol*(.72+.55*grit)*(vec3(.08,.15,.26)+vec3(.85,1.08,1.55)*facing*shadow);
-          col+=vec3(.12,.68,.95)*iceCrack*.85;
-          col=mix(col,vec3(.12,.26,.42),haze*.52);
+          gl_FragColor=shadeNix(si);
+          return;
         }else if(kind>7.5&&kind<8.5){
           gl_FragColor=shadePrism(si);
           return;
@@ -462,5 +458,5 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     material.uniforms.shipXZ.value.set(origin.x+.41*(origin.y-globe.grid.r),origin.z-.32*(origin.y-globe.grid.r))
   }
   const orient=(frame:T.Quaternion)=>globe.orient(frame)
-  return {group,material,update,clear,begin,orient,ground,get count(){return tiles.size}}
+  return {group,material,materials:[ridgeMaterial,mistMat],update,clear,begin,orient,ground,get count(){return tiles.size}}
 }
