@@ -32,6 +32,35 @@ float detail(vec3 p) {
   p=p.yzx*2.08+vec3(3.1,-1.7,5.3);
   return n+.13*noise3(p)+.056;
 }
+// Kerr-inspired relativistic frequency shift (prograde spin a* ~ 0.72, Rs = 1):
+// Normalized at r_ref = 3.6 Rs so the overall disk exposure and lensed lower arc
+// keep full cinema impact while delivering real Doppler beaming + gravitational
+// redshift toward the horizon. Zero pow/log calls in the inner loop.
+vec2 relShift(float r,float vel,float k){
+  float rSafe=max(r,1.15);
+  float beta=min(inversesqrt(2.*max(rSafe-.85,.35)),.66);
+  float invGamma=sqrt(max(1.-beta*beta,.20));
+  float gGrav=sqrt(max(1.-1./rSafe,.20))*1.178; // 1.0 at r = 3.6 Rs
+  float g=clamp(gGrav*invGamma/max(1.-beta*vel*k,.36),.42,1.62);
+  float beam=clamp(g*g*sqrt(g),.28,3.25); // ~ g^2.5 (balanced Liouville beaming)
+  float shift=clamp((g-.96)*1.65,-.88,.95);
+  return vec2(beam,shift);
+}
+// Physically inspired blackbody Doppler color shift:
+// approaching gas shifts crisp silver/ice-blue-white;
+// receding gas shifts muted bronze-amber (avoiding saturated orange cast).
+vec3 dopplerTint(vec3 c,float shift){
+  float hot=clamp(shift,0.,1.);
+  float cool=clamp(-shift,0.,1.);
+  float lum=dot(c,vec3(.2126,.7152,.0722));
+  float w=smoothstep(.02,.38,lum);
+  vec3 blueShift=mix(vec3(1.),vec3(.66,.88,1.38),hot*.86);
+  vec3 redShift=mix(vec3(1.),vec3(1.10,.70,.50),cool*.76);
+  vec3 outC=c*blueShift*redShift;
+  // Crisp hot blue-white core lift on fastest approaching plasma filaments.
+  outC+=vec3(.34,.60,1.12)*(hot*hot)*smoothstep(.12,1.3,lum)*.26;
+  return mix(c,outC,.50+.50*w);
+}
 // Palette matched to the reference: smoky bronze, muted copper, champagne,
 // ivory and warm white, with saturated orange kept to a few hot veins.
 vec3 plasmaPalette(float t){
@@ -168,25 +197,28 @@ vec4 outerDust(vec2 d,float r,float tt,float eddy,float altitude){
   return vec4(col,wisp*.49);
 }
 vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
+  if(r<2.36||r>16.6)return vec4(0.);
   float tt=time*uSpeed;
-  vec3 v=normalize(pos);
+  vec3 v=pos/r;
   float vel=dot(normalize(cross(pole,v)),normalize(eye-pos+vec3(1e-8)));
-  // Advect short-lived structures at their local orbital velocity. The
-  // differential term is periodic to avoid stretching into lines after minutes.
-  float spin=tt*.018+sin(tt*.051)*(.39*pow(4./r,1.5)-.29);
-  float nearGas=1.-smoothstep(.2,4.2,distance(pos,eye));
+  // Stronger Keplerian differential shear (inner belt runs noticeably faster
+  // than outer dust) with a periodic cap so filaments never smear over minutes.
+  float spin=tt*.022+sin(tt*.056)*(.52*pow(4./r,1.5)-.34);
+  float nearGas=1.-smoothstep(.2,4.4,distance(pos,eye));
   float a=atan(v.z,v.x)-spin;
   vec2 d=vec2(cos(a),sin(a));
   vec3 vortex=localVortex(a,r,tt,grainSize);
   vec2 dv=d+vortex.xy*.22;
   vec3 p=vec3(dv*r,r*2.4+altitude*.16);
-  float eddy=.5+(fbm(p*1.45+vec3(0.,0.,tt*.1))-.5)*uTurb;
+  // Use 3-octave detail() instead of 6-octave fbm() (halves grain fetches
+  // while keeping identical macro eddies and eliminating subpixel aliasing).
+  float eddy=.5+(detail(p*1.45+vec3(0.,0.,tt*.1))-.5)*uTurb;
   float ragged=smoothstep(3.35,6.8,r);
   float knots=detail(vec3(dv*r*3.8+vortex.xy*.55,r*8.2+eddy*2.6+altitude*.20));
   float curl=detail(vec3(dv*r*2.2+vec2(knots,eddy)*1.5+vortex.xy*.95,r*3.2+tt*.22));
   float fil=r+.20*(curl-.5)*(.37+ragged+nearGas)+(.12+.56*ragged)*(eddy-.5)+ragged*.20*(knots-.5)+vortex.y*.16;
   float swirl=noise3(vec3(dv*3.2+vortex.xy*.4,fil*8.5));
-  float hot=fbm(vec3(d*r*.84,fil*13.+swirl*.72));
+  float hot=detail(vec3(d*r*.84,fil*13.+swirl*.72));
   float wisps=noise3(vec3(d*11.,fil*42.+hot*1.8));
   // Differential rotation tears the edge of each opaque sheet into
   // a narrow hot skin. Sample at two depths to keep structure in parallax.
@@ -199,24 +231,27 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   float structure=mix(.30,.92,nearGas);
   strands=mix(strands,micro,structure);
   strands+=.18*(micro-.51);
-  strands=mix(strands,.5,.58*smoothstep(.022,.19,grainSize));
-  float ripples=detail(vec3(d*r*7.5,fil*22.+knots*.25));
+  strands=mix(strands,.5,.56*smoothstep(.022,.19,grainSize));
+  float ripples=grainSize>.09?knots:detail(vec3(d*r*7.5,fil*22.+knots*.25));
   float torn=r+1.35*(knots-.5)+.62*(ripples-.5);
-  float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.45,8.95,torn));
+  float innerSoft=smoothstep(2.40,3.14,r);
+  float edge=innerSoft*(1.-smoothstep(5.45,9.05,torn));
   edge+=(.010+.072*smoothstep(11.,27.,length(eye)))*smoothstep(6.4,9.6,r)*(1.-smoothstep(10.,16.5,r+eddy*2.))*uDensity;
-  float emission=exp2((strands-.48)*7.4+(eddy-.48)*4.4+ragged*((knots-.5)*6.0+(ripples-.51)*5.2));
+  float emission=exp2((strands-.48)*7.2+(eddy-.48)*4.4+ragged*((knots-.5)*6.0+(ripples-.51)*5.2));
   float rHeat=max(r,2.68);
-  float doppler=pow(1.+vel*.88/sqrt(rHeat),3.05);
+  vec2 rsDop=relShift(rHeat,vel,.88);
+  float doppler=rsDop.x;
   float asym=coreAsymmetry(a,r,tt);
-  float heat=pow(3.3/rHeat,2.18)*doppler*asym*(1.-nearGas*.58);
-  heat*=.86+.25*smoothstep(2.8,4.7,r);
-  float temp=clamp(sqrt(heat)*1.04+.45*(strands-.5)-.18*ragged+vel*.16+vortex.z*.11,0.,1.);
+  float heat=pow(3.3/rHeat,2.14)*doppler*asym*(1.-nearGas*.54);
+  heat*=.86+.24*smoothstep(2.8,4.7,r);
+  float temp=clamp(sqrt(heat)*1.02+.45*(strands-.5)-.18*ragged+rsDop.y*.19+vortex.z*.11,0.,1.);
   temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
   vec3 tint=plasmaPalette(temp);
-  float outerOpen=mix(1.,.86,smoothstep(4.2,6.8,r));
-  float alpha=clamp(edge*outerOpen*(.24+min(emission,2.)*.68)*(1.-altitude*altitude*.7),0.,1.);
+  float thickness=pow(max(0.,1.-altitude*altitude*.76),1.28);
+  float outerOpen=mix(1.,.86,smoothstep(4.2,7.0,r));
+  float alpha=clamp(edge*outerOpen*(.24+min(emission,2.)*.68)*thickness,0.,1.);
   vec3 embers=vec3(.90,.43,.17)*ragged*pow(max(0.,1.-abs(ripples-.57)*8.),3.)*uHot;
-  vec3 radiance=tint*heat*min(emission,6.)*1.06+embers*.17;
+  vec3 radiance=tint*heat*min(emission,5.6)*1.02+embers*.17;
   float vein=smoothstep(.605,.78,micro)*smoothstep(.41,.66,eddy+.17*(ripples-.4));
   radiance*=1.-nearGas*.44;
   radiance+=vec3(.92,.35,.14)*vein*(.58+nearGas*1.45);
@@ -241,34 +276,38 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   radiance*=exp(-vec3(1.00,1.20,1.34)*mantle);
   float boundary=exp(-abs(knots+.32*(curl-.5)-.55)*38.);
   radiance+=vec3(1.42,.52,.20)*boundary*ragged*edge*smoothstep(.38,.60,eddy);
-  radiance+=skin*edge*heat*mix(vec3(2.7,2.1,1.36),vec3(3.2,1.15,.38),ragged);
+  radiance+=skin*edge*heat*mix(vec3(2.5,2.0,1.38),vec3(3.1,1.12,.38),ragged);
   radiance+=vec3(.34,.22,.13)*heat*edge*(.35+.65*curl)*(1.-ragged);
   radiance*=streamGain(d,fil,eddy,knots,grainSize)*macroWave(d,r,eddy)*foldLight(dv,r,fil,eddy,altitude,grainSize);
   radiance*=1.+.24*vortex.z;
   radiance+=vec3(.92,.66,.39)*max(0.,vortex.z)*edge*.32;
   radiance+=vec3(1.15,.44,.18)*ridge*ragged*max(.0,eddy-.45)*1.95;
-  if(r>6.4){
+  if(r>6.5 && grainSize<.18){
     vec4 dust=outerDust(d,r,tt,eddy,altitude);
     radiance=mix(radiance,dust.rgb,dust.a*.80);
     alpha=clamp(alpha+dust.a*.46*uDensity,0.,1.);
   }
+  // Relativistic Doppler/gravitational blackbody temperature shift.
+  radiance=dopplerTint(radiance,rsDop.y);
   radiance*=uGlow;
   float lum=dot(radiance,vec3(.299,.587,.114));
-  radiance=mix(vec3(lum),radiance,uSat*.92);
+  radiance=mix(vec3(lum),radiance,uSat*.86);
   radiance=pow(max(radiance,vec3(0.)),vec3(max(.01,uContrast)));
   radiance*=uBright;
-  radiance/=1.+.155*radiance.r;
-  alpha=max(alpha,mix(.90,.78,smoothstep(4.4,7.2,r))*edge);
+  radiance/=1.+.18*radiance.r+.05*radiance.b;
+  // Soft volumetric feather near the edges while keeping the lensed lower arc vivid.
+  alpha=max(alpha,mix(.88,.72,smoothstep(4.4,7.6,r))*edge*thickness);
   return vec4(radiance,alpha);
 }
 // Fibre-driven plasma: hundreds of thin luminous filaments stretched along the
 // shear, over dark smoky bronze clumps and a hot ivory inner flow.
 vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   if(uLegacy>.5) return plasmaLegacy(pos,r,altitude,grainSize);
+  if(r<2.36||r>16.6)return vec4(0.);
   float tt=time*uSpeed;
-  vec3 v=normalize(pos);
+  vec3 v=pos/r;
   float vel=dot(normalize(cross(pole,v)),normalize(eye-pos+vec3(1e-8)));
-  float spin=tt*.015+sin(tt*.063)*(.38*pow(4./r,1.5)-.29);
+  float spin=tt*.020+sin(tt*.063)*(.48*pow(4./r,1.5)-.33);
   float nearGas=1.-smoothstep(.2,4.2,distance(pos,eye));
   float a=atan(v.z,v.x)-spin;
   vec2 d=vec2(cos(a),sin(a));
@@ -315,17 +354,18 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   }
   strands=mix(strands,.5,.45*smoothstep(.03,.24,grainSize));
   float rHeat=max(r,2.68);
-  float doppler=pow(1.+vel*.60/sqrt(rHeat),2.35);
+  vec2 rsDop=relShift(rHeat,vel,.76);
+  float doppler=rsDop.x;
   float asym=coreAsymmetry(a,r,tt);
-  float heat=pow(3.3/rHeat,2.15)*doppler*asym*(1.-nearGas*.4);
+  float heat=pow(3.3/rHeat,2.14)*doppler*asym*(1.-nearGas*.4);
   heat*=.86+.25*smoothstep(2.8,4.7,r);
   float baseT=pow(clamp(3.3/rHeat,0.,1.),1.0);
-  float temp=clamp(baseT*1.22+.38*(strands-.5)+.18*(eddy-.5)-.46*clump+.12*(f0-.2)+vel*.11+vortex.z*.08,0.,1.);
+  float temp=clamp(baseT*1.20+.38*(strands-.5)+.18*(eddy-.5)-.46*clump+.12*(f0-.2)+rsDop.y*.14+vortex.z*.08,0.,1.);
   temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
   vec3 paint=plasmaPalette(temp);
-  float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.45,8.95,r+.85*(warpB-.5)+.5*(warpA-.5)));
+  float edge=smoothstep(2.40,3.16,r)*(1.-smoothstep(5.45,9.05,r+.85*(warpB-.5)+.5*(warpA-.5)));
   edge+=(.010+.072*smoothstep(11.,27.,length(eye)))*smoothstep(6.4,9.6,r)*(1.-smoothstep(10.,16.5,r+eddy*2.))*uDensity;
-  float thickness=1.-altitude*altitude*.7;
+  float thickness=pow(max(0.,1.-altitude*altitude*.76),1.28);
   float outerOpen=mix(1.,.86,smoothstep(4.2,6.8,r));
   float alpha=clamp(edge*outerOpen*thickness*(.10+.28*min(emission,2.)+.24*fibers+.56*clump),0.,1.);
   vec3 radiance=paint*heat*min(emission,6.)*1.55;
@@ -347,16 +387,17 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
     radiance=mix(radiance,dust.rgb,dust.a*.80);
     alpha=clamp(alpha+dust.a*.46*uDensity,0.,1.);
   }
+  radiance=dopplerTint(radiance,rsDop.y);
   radiance*=uGlow;
   float lum=dot(radiance,vec3(.299,.587,.114));
-  radiance=mix(vec3(lum),radiance,uSat*.95);
+  radiance=mix(vec3(lum),radiance,uSat*.87);
   radiance=pow(max(radiance,vec3(0.)),vec3(max(.01,uContrast)));
   radiance*=uBright;
-  radiance/=1.+.155*radiance.r;
-  float silk=filigree(pos,r,tt,grainSize,altitude);
+  radiance/=1.+.185*radiance.r+.055*radiance.b;
+  float silk=grainSize<.12||nearGas>.01?filigree(pos,r,tt,grainSize,altitude):.46;
   radiance*=.55+silk*1.42;
-  radiance+=vec3(1.,.79,.56)*max(0.,silk-.43)*heat*1.28;
-  alpha=max(alpha,edge*outerOpen*thickness*(.24*clump+.64));
+  radiance+=dopplerTint(vec3(1.,.79,.56)*max(0.,silk-.43)*heat*1.22,rsDop.y*.65);
+  alpha=max(alpha,edge*outerOpen*thickness*(.22*clump+.56));
   return vec4(radiance,alpha);
 }
 // Soft, velvety spiraling plunging-region inflow from the inner disk edge toward the shadow.
@@ -378,10 +419,10 @@ vec4 plungingStream(vec3 pos,float r,float altitude){
   float band=smoothstep(1.28,2.08,r)*(1.-smoothstep(2.42,3.22,r));
   float thin=1.-altitude*altitude*.76;
   float density=band*thin*(lanes*.62+.38)*wisps;
-  float doppler=pow(1.+vel*.58/sqrt(max(r,1.4)),1.9);
-  float glow=density*doppler*(.36+.78*(1.-smoothstep(1.45,2.75,r)))*uGlow*.48;
+  vec2 pd=relShift(max(r,1.5),vel,.82);
+  float glow=density*pd.x*(.36+.78*(1.-smoothstep(1.45,2.75,r)))*uGlow*.48;
   vec3 col=mix(vec3(.26,.11,.045),vec3(.88,.64,.40),clamp(wisps*.65+.35*lanes,0.,1.));
-  col*=glow*uBright/(1.+.24*glow);
+  col=dopplerTint(col*glow,pd.y)*uBright/(1.+.24*glow);
   float alpha=clamp(density*.30,0.,.52);
   return vec4(col,alpha);
 }
@@ -424,8 +465,18 @@ void main(){
   float aberration=1.+.53*(1.-smoothstep(2.4,6.8,rEye))+2.6*(1.-smoothstep(1.04,3.05,rEye));
   q=2.*atan(aberration*sin(.5*q),max(.000001,cos(.5*q)));
   side=length(side)<.000001 ? frame[0] : normalize(side);
-  float ratio=q/critical;
-  float x=q<critical ? 384.*(1.-sqrt(max(0.,1.-ratio))) :
+  // Fast trig/exp-free Kerr D-shape shadow deformation localized around the ring.
+  // Applied BEFORE Lens.map lookup so ring, skyMask and disk stay ONE crisp contour.
+  vec3 spinTan=cross(pole,origin);
+  float spinSin2=dot(spinTan,spinTan);
+  float invSpin=inversesqrt(max(spinSin2,1e-8));
+  float ringVel=-dot(spinTan,side)*invSpin*clamp((spinSin2-.0036)*5.0,0.,1.);
+  float dq=abs(q-critical)/max(critical,1e-4);
+  float dFall=max(0.,1.-dq*.58);
+  float dNear=(dFall*dFall)*smoothstep(2.2,5.6,rEye);
+  float qKerr=q*(1.+.042*ringVel*dNear);
+  float ratio=qKerr/critical;
+  float x=qKerr<critical ? 384.*(1.-sqrt(max(0.,1.-ratio))) :
     384.+1152.*sqrt(log(max(1.,ratio))/log(PI/critical));
   x=clamp(x-.5,0.,1534.999);
   int i=int(x); float fx=fract(x);
@@ -442,25 +493,25 @@ void main(){
     return;
   }
   float px=2.*plane.x/pixels;
-  float gap=abs(q-critical);
+  float gap=abs(qKerr-critical);
   float aa=max(px,.00034);
-  float skyMask=smoothstep(-aa*.6,aa*.6,q-critical)*step(0.,exitPhi);
+  float skyMask=smoothstep(-aa*.6,aa*.6,qKerr-critical)*step(0.,exitPhi);
   vec3 c=vec3(0.);
   if(skyMask>.001){
     vec3 skyRay=origin*cos(theta)+side*sin(theta);
     c=skyColor(skyRay);
-    if(warp>.005) {
-      for(int k=1;k<=14;k++){
-        float a=theta+float(k)*.0019*warp*radius;
+    if(warp>.005 && skyMask>.02) {
+      for(int k=1;k<=10;k++){
+        float a=theta+float(k)*.0026*warp*radius;
         c+=skyColor(origin*cos(a)+side*sin(a));
       }
-      c/=mix(15.,10.5,warp);
+      c/=mix(11.,8.2,warp);
     }
     c*=skyMask;
   }
   // Finite sources and plasma share a monotone polar path coordinate.
   // The range term disambiguates radial rays (constant phi).
-  if(q<critical && objectDepth>1.55){body=vec4(0.);objectDepth=4.;}
+  if(qKerr<critical && objectDepth>1.55){body=vec4(0.);objectDepth=4.;}
   float until=body.a>.998?objectDepth:9.;
   // Intersect the ray plane with both faces of the disk, once per half-turn.
   float h0=dot(pole,origin), h1=dot(pole,side);
@@ -519,9 +570,11 @@ void main(){
     float span=halfHeight*(.26+.74*smoothstep(8.,22.,rEye));
     float lo=max(mid-span,0.);
     float hi=min(mid+span,min(theta,min(until,8.32)));
-    if(hi<=lo || transmission<.025) continue;
+    if(hi<=lo || transmission<.045) continue;
     float coverage=(hi-lo)/(2.*span);
-    int count=order<=0 ? layers : 2;
+    int count=order<=0 ? layers : 1;
+    // Adaptive step budget far from the event horizon (zero visual loss).
+    if(rEye>11.5 && abs(qKerr-critical)>critical*.85) count=min(count,2);
     float occ=0.;
     for(int j=0;j<7;j++){
       if(j>=count) break;
@@ -551,18 +604,22 @@ void main(){
   light*=uFed;
   transmission=mix(1.,transmission,uFed);
   // The unresolved higher-order images concentrate at the critical impact parameter.
-  float fine=abs(q-critical*(1.+.0017));
+  float fine=abs(qKerr-critical*(1.+.0017));
   float ring=exp(-gap/max(.00049,aa*.5))*min(1.,.00164/aa);
   ring+=.10*exp(-fine/max(.00022,aa*.43))*smoothstep(.13,.41,critical);
   float halo=exp(-gap/(critical*.048));
   float visible=1.-smoothstep(1.06,1.72,length(eye));
-  vec3 milk=vec3(1.,.95,.84);
+  // Subtle bronze-amber receding crescent vs crisp pearl/blue-white approaching crescent.
+  vec3 ringTint=mix(vec3(1.12,.74,.52),vec3(.74,.90,1.34),smoothstep(-.62,.62,ringVel));
+  float ringBeam=mix(1.,clamp(1.+.54*ringVel,.58,1.56),.90);
+  vec3 milk=vec3(1.,.95,.86)*mix(vec3(1.),ringTint,.78);
+  vec3 haloTint=vec3(1.,.82,.64)*mix(vec3(1.),ringTint,.66);
   float core=smoothstep(0.,.42,ratio);
   c*=mix(1.,1.-.55*uBlack,core);
-  c=c*transmission+light+vec3(1.,.79,.57)*halo*.165*uHalo*transmission*(1.-body.a)*(1.-visible);
-  c+=milk*ring*4.3*uRing*transmission*(1.-body.a)*(1.-visible);
+  c=c*transmission+light+haloTint*halo*.165*ringBeam*uHalo*transmission*(1.-body.a)*(1.-visible);
+  c+=milk*ring*4.25*ringBeam*uRing*transmission*(1.-body.a)*(1.-visible);
   float aura=.013*exp(-gap/(critical*.23));
-  c+=vec3(1.,.69,.49)*aura*transmission*(1.-body.a);
+  c+=mix(vec3(.96,.74,.56),vec3(.86,.86,.98),max(0.,ringVel)*.35)*aura*ringBeam*transmission*(1.-body.a);
   if(uBlack>0.){
     float core=smoothstep(0.,.6,ratio);
     c*=1.-uBlack*(1.-core)*.85;

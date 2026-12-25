@@ -337,7 +337,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       gl_FragColor=vec4(.5*exposure,0.,0.,1.);
     }`,{frameLight:bloom[5].texture,previous:null,elapsed:0,resetMeter:1})
   const finalMat=pass(post,{metered:null,uUltra:0,uHalation:0,hdr:main.texture,pixel:new T.Vector2(),
-    uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,uMotion:0,uDiffract:.45,uChroma:.34,uSharp:0,
+    uExposure:1,uBloom:1,uBloomThr:0,uContrast:1,uSat:1,uGamma:2.2,uMotion:0,uDiffract:.45,uChroma:.34,uSharp:0,uTime:0,uGrain:.0075,
     ...Object.fromEntries(bloom.map((v,i)=>['b'+i,v.texture]))})
   function applyView(){
     const s=VIEWS[bhView]!,u=skyMat.uniforms,p=finalMat.uniforms
@@ -938,6 +938,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
     finalMat.uniforms.uHalation.value=phase===0&&!t?(1-M.smoothstep(unit,14,26))*M.smoothstep(unit,1.04,1.85):0
     finalMat.uniforms.uMotion.value=rig.reduced?0:M.clamp(f.boost*.85,0,1)
+    finalMat.uniforms.uTime.value=rig.reduced?0:time
+    finalMat.uniforms.uGrain.value=rig.reduced?.002:.0075
     finalMat.uniforms.uDiffract.value=phase===5?.68:phase===6?.58:phase===0?.44:.32
     finalMat.uniforms.uChroma.value=(phase===5?.42:phase===6?.38:phase===0?.26:.20)*(rig.reduced?.35:1)
     if(phase===5){

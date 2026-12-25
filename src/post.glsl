@@ -4,7 +4,7 @@ uniform vec2 pixel;
 uniform float uExposure, uBloom, uBloomThr, uContrast, uSat, uGamma;
 uniform sampler2D metered;
 uniform float uUltra,uHalation;
-uniform float uMotion, uDiffract, uChroma, uSharp;
+uniform float uMotion, uDiffract, uChroma, uSharp, uTime, uGrain;
 float L(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 src(vec2 p){return texture2D(hdr,p).rgb;}
 
@@ -79,6 +79,18 @@ vec3 acesRolloff(vec3 x){
   return mix(mapped,vec3(1.),.14*smoothstep(3.2,10.5,peak));
 }
 
+// Ultra-fast trig-free 70mm film grain weighted toward dark/mid gradients
+// to dissolve banding without fizz over bright stars or the pitch-black shadow.
+float hash12(vec2 p){
+  vec3 p3=fract(vec3(p.xyx)*.1031);
+  p3+=dot(p3,p3.yzx+33.33);
+  return fract((p3.x+p3.y)*p3.z);
+}
+float filmGrain(vec2 coord, float t){
+  float s=floor(t*24.)*.37;
+  vec2 c=coord+vec2(s*11.3,s*7.7);
+  return hash12(c)+hash12(c+vec2(17.1,31.7))-1.;
+}
 // Smooth triangular-PDF dither eliminates 8-bit banding in deep space gradients.
 float triDither(vec2 coord){
   float r1=fract(52.9829189*fract(dot(coord,vec2(.06711056,.00583715))));
@@ -94,10 +106,10 @@ void main() {
   float lum=L(c);
 
   // Physically weighted multi-octave bloom: bright cores get crisp halation without washing blacks.
-  vec3 broad=texture2D(b4,p).rgb*.118+texture2D(b5,p).rgb*.135;
+  vec3 broad=texture2D(b4,p).rgb*.142+texture2D(b5,p).rgb*.165;
   vec3 b3s=texture2D(b3,p).rgb;
-  vec3 glow=texture2D(b0,p).rgb*.055+texture2D(b1,p).rgb*.070+
-    texture2D(b2,p).rgb*.088+b3s*.105+
+  vec3 glow=texture2D(b0,p).rgb*.052+texture2D(b1,p).rgb*.068+
+    texture2D(b2,p).rgb*.090+b3s*.112+
     broad;
   float glowLum=L(glow);
   float gate=uBloomThr<=0.001?1.:smoothstep(uBloomThr-.08,uBloomThr+.75,max(lum,glowLum*1.35));
@@ -121,7 +133,9 @@ void main() {
   float lm=L(mapped);
   mapped=mix(vec3(lm),mapped,uSat);
 
-  // Linear-to-display encoding with triangular dithering against dark gradient banding.
-  vec3 outCol=pow(clamp(mapped,0.,1.),vec3(1./uGamma))+vec3(triDither(gl_FragCoord.xy));
+  // Linear-to-display encoding with gentle 70mm film grain + anti-banding dither.
+  float grainMask=smoothstep(.008,.09,lm)*(1.-smoothstep(.58,.96,lm));
+  float fg=filmGrain(gl_FragCoord.xy,uTime)*uGrain*(.35+.65*grainMask);
+  vec3 outCol=pow(clamp(mapped,0.,1.),vec3(1./uGamma))+vec3(triDither(gl_FragCoord.xy)+fg);
   gl_FragColor=vec4(clamp(outCol,0.,1.),1.);
 }
