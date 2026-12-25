@@ -203,6 +203,7 @@ if(flight.transit||modalOpen())return
       :f.world===5
       ?t('Квазар, дистанция '+f.p.length().toFixed(1)+' Rₛ','Quasar, distance '+f.p.length().toFixed(1)+' Rₛ')
       :f.world===7?t('Тессеракт, W '+f.w.toFixed(2),'Tesseract, W '+f.w.toFixed(2))
+      :f.world===8?t('Аполлоний, координата '+f.p.length().toFixed(1),'Apollonian, coordinate '+f.p.length().toFixed(1))
       :t('Сверхновая, дистанция '+f.p.length().toFixed(1),'Supernova, distance '+f.p.length().toFixed(1))
     el('routeNow').textContent=status
   }
@@ -432,15 +433,16 @@ if(flight.transit||modalOpen())return
     }
     if(lastWorld!==f.world){
       lastWorld=f.world
-      if(f.world===1)report(t('Z → −0.50 открывает Белую дыру. X → +0.50 открывает Фрактал. Тессеракт, Веспер, Квазар и Сверхновая открыты всегда. Справка: U.','Z → −0.50 opens the White Hole. X → +0.50 opens the Fractal Vault. Tesseract, Vesper, Quasar and Supernova are always open. Guide: U.'))
+      if(f.world===1)report(t('Континуум. Свободно сдвигай время Z / X. Возврат к порталам Тессеракта: «Обратный разлом» (N → J).','Continuum. Shift time freely with Z / X. Return to Tesseract portals: “Return fold” (N → J).'))
       if(f.distress)report(t('Vesper · SOS … «Кеплер, вы слышите нас?»   J — подлететь к маяку · N — другой сигнал',
         'Vesper · SOS … “Kepler, do you read?”   J to approach the beacon · N for another signal'))
       else if(f.world===2)report(t('Система Vesper. Спасательный маяк повторяет сигнал Orpheus. Клавиша N выбирает сигналы.','Vesper system. A rescue beacon is repeating the Orpheus call sign. N selects signals.'))
       if(f.world===3)report(t('Белая дыра · Выворот. Гравитация отталкивает. Выбери «Обратный разлом» (N → J), чтобы вернуться.','White hole · Inversion. Gravity repels here. Select “Return fold” (N → J) to go back.'))
       if(f.world===4)report(t('Фрактал · Чертог. Стены и своды физически твёрдые — исследуй галереи. Выход: «Обратный разлом» (N → J).','Fractal · Vault. Every arch and pillar is solid — explore the galleries. Exit: “Return fold” (N → J).'))
       if(f.world===5)report(t('Квазар. Сверхмассивное ядро с релятивистскими джетами и пылевым тором. Выход: «Обратный разлом» (N → J).','Quasar. Supermassive core with relativistic jets and a dusty torus. Exit: “Return fold” (N → J).'))
-      if(f.world===7)report(t('Тессеракт. 6 порталов (впереди — Континуум). Колёсико — тяга, Z/X — W, N/J — к порталу.','Tesseract. 6 portals (ahead: Continuum). Wheel — thrust, Z/X — W, N/J — to portal.'))
+      if(f.world===7)report(t('Тессеракт. 8 порталов (впереди — Континуум, позади — чёрная дыра возврата, внизу — Аполлоний). N/J — к порталу.','Tesseract. 8 portals (ahead: Continuum, behind: return black hole, below: Apollonian). N/J — to portal.'))
       if(f.world===6)report(t('Сверхновая. Расширяющиеся оболочки ионизированного газа, кольцо SN 1987A и компактный остаток. Выход: «Обратный разлом» (N → J).','Supernova remnant. Expanding ionized gas shells, SN 1987A ring and compact core. Exit: “Return fold” (N → J).'))
+      if(f.world===8)report(t('Аполлоний · Калейдоскоп. Физический 3D-каньон из кружевных сфер. Выход: «Обратный разлом» (N → J).','Apollonian · Kaleidoscope. Physical 3D canyon of fractal lace spheres. Exit: “Return fold” (N → J).'))
     }
     const body=f.target
     const dist=body?f.p.distanceTo(body.p):f.world===7?f.p.length():0
@@ -463,20 +465,20 @@ if(flight.transit||modalOpen())return
       fight?defense.hint():f.distress&&!ready?t('SOS · J — подлететь','SOS · J approach'):f.onVela&&!pilot?.cruise?f.contact.hint(f.discoveries)+'  ·  L '+t('орбита','orbit'):pilot?(pilot.cruise?t('Отпусти B — снижение · L — орбита','Release B to descend · L orbit'):t('B — облёт · L — на орбиту','B circumnavigate · L orbit')):landing?(landing.rising?t('Взлёт · L — спуск','Ascent · L to descend'):t('W / Space — полёт · L — взлёт','W / Space to fly · L to lift off')):
       ready&&body&&SURFACE_IDS.has(body.id)?t('L — посадка · R — сканировать','L land · R scan'):wLocked?t('Удерживай Z до W ≤ −0.50','Hold Z until W ≤ −0.50'):xLocked?t('Удерживай X до W ≥ +0.50','Hold X until W ≥ +0.50'):f.auto?t('Подлёт','Approaching'):ready?t('R — сканировать','R scan'):t('J — подлёт','J approach')
     el('navReadout').style.color=fight&&defense.warn&&defense.ready?'#82f5ff':''
-    el('navReadout').textContent=body?siteName(body)+'  /  '+(landing?elevation+coordinates:(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4||f.world===7?'':' Rₛ'))+'\n'+axis+hint:axis
+    el('navReadout').textContent=body?siteName(body)+'  /  '+(landing?elevation+coordinates:(dist/f.radiusUnit).toFixed(dist<30?4:2)+(f.world===1||f.world===4||f.world===7||f.world===8?'':' Rₛ'))+'\n'+axis+hint:axis
     el('record').style.opacity=String(M.clamp((recordUntil-f.clock)*2,0,1))
     el('interface').classList.toggle('hidden',!hud||!!f.transit)
     el('notice').style.opacity=String(M.clamp(notice*2,0,1))
     const localSpeed=pilot?.velocity.length()??0
     el('speed').textContent=landing?.progress===1?String(Math.round(localSpeed>9999?localSpeed/1000:localSpeed)):(f.v.length()/LIGHT_SPEED).toFixed(3)
     el('speedUnit').textContent=landing?.progress===1?(localSpeed>9999?t('км/с','km/s'):t('м/с','m/s')):'c'
-    el('range').textContent=(f.world===1||f.world===4||f.world===7?dist:f.p.length()/f.radiusUnit).toFixed(2)
-    if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1||f.world===4||f.world===7?'hidden':'visible'
-    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':f.world===4?'#f7c488':f.world===5?'#9ee4ff':f.world===6?'#ff9bb2':''
+    el('range').textContent=(f.world===1||f.world===4||f.world===7||f.world===8?dist:f.p.length()/f.radiusUnit).toFixed(2)
+    if(el('range').nextElementSibling) (el('range').nextElementSibling as HTMLElement).style.visibility=f.world===1||f.world===4||f.world===7||f.world===8?'hidden':'visible'
+    el('range').style.color=!f.world&&f.p.length()<3.5*MASS?'#ff9b6b':f.world===3?'#c7e6ff':f.world===4?'#f7c488':f.world===5?'#9ee4ff':f.world===6?'#ff9bb2':f.world===8?'#8be9df':''
     el('gravity').textContent=(f.gravity/f.radiusUnit).toPrecision(2)
-    el('throttle').style.width=2+Math.min(1,pilot?localSpeed/(surfaceBoost*f.surfaceMultiplier):f.v.length()/(f.world===7?Math.max(185,72*f.throttle)/.94:BOOST))*98+'%'
+    el('throttle').style.width=2+Math.min(1,pilot?localSpeed/(surfaceBoost*f.surfaceMultiplier):f.v.length()/(f.world===7?Math.max(185,72*f.throttle)/.94:f.world===8?Math.max(9.5,2.05*f.throttle*1.48)/.94:BOOST))*98+'%'
     el('pull').style.width=2+Math.min(1,Math.sqrt(Math.abs(f.gravity))*.5)*98+'%'
-    el('assist').textContent=pilot?(pilot.cruise?t('Облёт','Globe cruise'):t('Над поверхностью','Surface flight'))+' ×'+f.surfaceMultiplier:landing?(landing.rising?t('Взлёт','Ascent'):landing.progress===1?t('На поверхности','Landed'):t('Снижение','Descent')):f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.world===7?t('Тессеракт','Tesseract')+' ×'+f.throttle:f.world===6?t('Сверхновая','Supernova'):f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
+    el('assist').textContent=pilot?(pilot.cruise?t('Облёт','Globe cruise'):t('Над поверхностью','Surface flight'))+' ×'+f.surfaceMultiplier:landing?(landing.rising?t('Взлёт','Ascent'):landing.progress===1?t('На поверхности','Landed'):t('Снижение','Descent')):f.world===1?t('Континуум','Continuum'):f.world===3?t('Выворот','Inversion'):f.world===4?t('Фрактал','Fractal'):f.world===5?t('Квазар','Quasar'):f.world===7?t('Тессеракт','Tesseract')+' ×'+f.throttle:f.world===6?t('Сверхновая','Supernova'):f.world===8?t('Аполлоний','Apollonian')+' ×'+f.throttle:f.auto?t('Подлёт','Approach'):f.cruising?t('Крейсер','Cruise'):!f.world&&f.p.length()<3.5*MASS?t('Критично','Critical'):rig.mode===4?t('Свободная камера','Free camera'):f.orbit?t('Орбита','Orbit assist'):f.boost>.45?t('Ускорение','Boost'):(f.stabilised?t('Стабилизирован','Stabilized'):t('Инерция','Inertial'))+(f.world?'':' ×'+f.throttle)
     const dir=forward.clone().applyQuaternion(f.rot)
     ticks.style.transform='translateX('+(-720-M.radToDeg(Math.atan2(dir.x,-dir.z))*2)+'px)'
     const aim=el('aim')

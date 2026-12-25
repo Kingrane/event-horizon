@@ -14,7 +14,8 @@ import { sites, giant, station, ember, ice, prism, vesperReturn, returnGate, rel
 import { fractalReturn, fractalCore, fractalEcho, FRACTAL_SHIP_SCALE } from './fractal.ts'
 import { quasarReturn } from './quasar.ts'
 import { supernovaReturn } from './supernova.ts'
-import { tesseractToContinuum, tesseractToVesper, tesseractToWhite, tesseractToFractal, tesseractToQuasar, tesseractToSupernova } from './tesseract4d.ts'
+import { manifoldReturn, manifoldNode, manifoldEcho, MANIFOLD_SHIP_SCALE } from './manifold.ts'
+import { tesseractToContinuum, tesseractToVesper, tesseractToWhite, tesseractToFractal, tesseractToQuasar, tesseractToSupernova, tesseractToManifold, tesseractReturn } from './tesseract4d.ts'
 import { makeAtmosphere } from './atmosphere.ts'
 import { makeAurora } from './aurora.ts'
 import { RingDebrisField, makeVulcanFragments, makeComet } from './rings.ts'
@@ -181,6 +182,8 @@ export class Objects {
   private fractalParts:T.Object3D[]=[]
   private quasarGroup=new T.Group()
   private supernovaGroup=new T.Group()
+  private manifoldGroup=new T.Group()
+  private manifoldParts:T.Object3D[]=[]
   private tesseractGroup=new T.Group()
   private tesseractRings:T.Group[]=[]
   private debris:Debris
@@ -518,6 +521,21 @@ export class Objects {
     this.quasarGroup.add(qFold)
     const sFold=makeReturnFold(supernovaReturn,14.0,5.8)
     this.supernovaGroup.add(sFold)
+    // Manifold return fold & glowing pearlescent resonator relics (world 8).
+    const mFold=makeReturnFold(manifoldReturn,2.35,.95)
+    const makeManifoldOrb=(pos:T.Vector3,hex:number)=>{
+      const g=new T.Group();g.position.copy(pos)
+      const core=new T.Mesh(new T.SphereGeometry(.18,24,16),new T.MeshBasicMaterial({color:hex}))
+      const rA=new T.Mesh(new T.TorusGeometry(.48,.014,10,48),new T.MeshBasicMaterial({color:hex,transparent:true,opacity:.78}))
+      const rB=new T.Mesh(new T.TorusGeometry(.66,.009,8,48),new T.MeshBasicMaterial({color:0xdfe8ff,transparent:true,opacity:.52}))
+      rB.rotation.x=Math.PI*.42
+      g.add(core,rA,rB)
+      return g
+    }
+    const mNodeA=makeManifoldOrb(manifoldNode,0x6ae6dc)
+    const mNodeB=makeManifoldOrb(manifoldEcho,0xc5a2ff)
+    this.manifoldParts=[mNodeA,mNodeB]
+    this.manifoldGroup.add(mFold,mNodeA,mNodeB)
     // Six monumental 3D portals inside the Tesseract hub (world 7).
     const makeTessPortal=(pos:T.Vector3,cInner:number,cOuter:number)=>{
       const g=new T.Group()
@@ -566,7 +584,9 @@ export class Objects {
       makeTessPortal(tesseractToWhite,0xeef6ff,0x7cb8e8),
       makeTessPortal(tesseractToFractal,0xf7c488,0x6e4a2b),
       makeTessPortal(tesseractToQuasar,0xffbd62,0x3a88cc),
-      makeTessPortal(tesseractToSupernova,0xff8ca8,0x3298b8)
+      makeTessPortal(tesseractToSupernova,0xff8ca8,0x3298b8),
+      makeTessPortal(tesseractToManifold,0x4ce8c4,0x8a4ca8),
+      makeReturnFold(tesseractReturn,44.0,18.0)
     )
     this.debris=new Debris(grain)
     this.primary.add(this.debris.group)
@@ -575,14 +595,14 @@ export class Objects {
     this.edge=bendGeometry(this.primary,lens)
     this.occluder.renderOrder=-10
     this.scene.environment=environment;this.scene.environmentIntensity=.21
-    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.fractalGroup,this.quasarGroup,this.supernovaGroup,this.tesseractGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
+    this.scene.add(this.primary,this.beyond,this.whiteGroup,this.fractalGroup,this.quasarGroup,this.supernovaGroup,this.manifoldGroup,this.tesseractGroup,this.light,new T.HemisphereLight(0xe4f0ff,0x35384c,.54),this.occluder)
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,world:number,time:number,critical:number,system:Orrery,eventAge=-1){
     const camera=this.camera
     camera.position.copy(eye);camera.quaternion.copy(cam.quaternion)
     camera.aspect=cam.aspect;camera.fov=cam.fov
-    camera.near=world===0?.00025:world===4?cam.near*FRACTAL_SHIP_SCALE:(world===5||world===6||world===7)?cam.near:.001
-    camera.far=world===4?cam.far*FRACTAL_SHIP_SCALE:(world===5||world===6||world===7)?cam.far:4800
+    camera.near=world===0?.00025:world===4?cam.near*FRACTAL_SHIP_SCALE:world===8?cam.near*MANIFOLD_SHIP_SCALE:(world===5||world===6||world===7)?cam.near:.001
+    camera.far=world===4?cam.far*FRACTAL_SHIP_SCALE:world===8?cam.far*MANIFOLD_SHIP_SCALE:(world===5||world===6||world===7)?cam.far:4800
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     if(world===0){
@@ -615,7 +635,7 @@ export class Objects {
       const ring=this.planets[0].children[1] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>
       ring.material.uniforms.sunDir.value.copy(system.bodies[1].p).normalize().negate()
     }
-    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3;this.fractalGroup.visible=world===4;this.quasarGroup.visible=world===5;this.supernovaGroup.visible=world===6;this.tesseractGroup.visible=world===7
+    this.primary.visible=world===0;this.beyond.visible=world===2;this.whiteGroup.visible=world===3;this.fractalGroup.visible=world===4;this.quasarGroup.visible=world===5;this.supernovaGroup.visible=world===6;this.tesseractGroup.visible=world===7;this.manifoldGroup.visible=world===8
     if(world===7){
       this.tesseractRings.forEach((r,i)=>r.rotation.set(time*(.12+i*.03),time*(.18-i*.04),time*.05))
     }
@@ -625,6 +645,10 @@ export class Objects {
     if(world===4){
       this.fractalParts[0].rotation.set(time*.22,time*.31,time*.08)
       this.fractalParts[1].rotation.set(-time*.18,time*.27,-time*.11)
+    }
+    if(world===8){
+      this.manifoldParts[0].rotation.set(time*.19,time*.28,time*.11)
+      this.manifoldParts[1].rotation.set(-time*.15,time*.23,-time*.09)
     }
     this.relay.visible=eye.distanceToSquared(this.relay.position)<940**2
     this.refuge.visible=eye.distanceToSquared(this.refuge.position)<55**2
@@ -638,7 +662,7 @@ export class Objects {
     })
     this.light.position.copy(eye).negate().normalize()
     this.relay.rotation.y=.27+Math.sin(time*.039)*.15
-    this.light.color.setHex(world===0?0xffdca9:world===3?0xfff5e4:world===4?0xffdfba:world===5?0xffdca8:world===6?0xeedfc8:0x98cfff)
+    this.light.color.setHex(world===0?0xffdca9:world===3?0xfff5e4:world===4?0xffdfba:world===5?0xffdca8:world===6?0xeedfc8:world===8?0x9be9df:0x98cfff)
     // Match the White Hole's apparent optical shadow radius (sqrt(27)/2 * rs = 3.897)
     // so objects behind its glowing horizon are properly occluded instead of showing through.
     const whiteDist=eye.length()

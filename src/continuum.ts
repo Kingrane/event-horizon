@@ -3,7 +3,7 @@ import noise from './noise.glsl?raw'
 import metal from './metal.glsl?raw'
 import sweep from './sweep.glsl?raw'
 import { buildSweep,History } from './sweep.ts'
-import { exit, whiteExit, fractalExit, quasarExit, supernovaExit, tesseractExit, WHITE_W, FRACTAL_W } from './system.ts'
+import { exit, whiteExit, fractalExit, quasarExit, supernovaExit, manifoldExit, tesseractExit, WHITE_W, FRACTAL_W } from './system.ts'
 import type { Flight } from './flight.ts'
 
 export class Continuum {
@@ -23,6 +23,8 @@ export class Continuum {
   private tessGate=new T.Group()
   private supernovaGate=new T.Group()
   private supernovaRings:T.Mesh[]=[]
+  private manifoldGate=new T.Group()
+  private manifoldRings:T.Mesh[]=[]
   private aperture={value:1}
   private whiteOpen={value:0}
   private fractalOpen={value:0}
@@ -35,14 +37,9 @@ export class Continuum {
     const metalShader=new T.ShaderMaterial({vertexShader:sweep,fragmentShader:noise+metal,uniforms})
     const strands=this.strands=new T.Mesh(buildSweep(ship,station),metalShader)
     strands.frustumCulled=false
-    // Restored iconic f7c81c3/997c251 visual: clean obsidian/bronze slit tunnel framing
-    // the giant lensed black hole (removed cluttered junctions planks & opaque shells).
-    this.scene.add(strands,this.gate,this.whiteGate,this.fractalGate,this.quasarGate,this.supernovaGate,this.tessGate)
-    this.gate.position.copy(exit)
-    this.whiteGate.position.copy(whiteExit)
-    this.fractalGate.position.copy(fractalExit)
-    this.quasarGate.position.copy(quasarExit)
-    this.supernovaGate.position.copy(supernovaExit)
+    // Clean Continuum: keep ONLY the return fold (black hole back to Tesseract).
+    // All dimension portals live inside the Tesseract hub (world 7).
+    this.scene.add(strands,this.tessGate)
     this.tessGate.position.copy(tesseractExit)
     // An opening in the material. No key, alignment threshold or puzzle.
     const film=new T.ShaderMaterial({
@@ -334,6 +331,40 @@ export class Continuum {
     sRingB.rotation.x=Math.PI*.42
     this.supernovaRings=[sRingA,sRingB]
     this.supernovaGate.add(sCore,sRingA,sRingB)
+    // Manifold aperture: pearlescent obsidian-jade-indigo thin-film portal (open at any W).
+    const manifoldIrisMat=new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:supernovaIrisMat.vertexShader,
+      fragmentShader:`varying vec2 uv0; uniform float elapsed,aperture;
+        void main(){
+          float r=length(uv0);
+          if(r>1.)discard;
+          float a=atan(uv0.y,uv0.x);
+          float w=.5+.5*sin(a*5.+r*12.-elapsed*1.4);
+          vec3 iri=.42+.36*cos(6.28318*(vec3(w*.7+r*.9+elapsed*.08)+vec3(.02,.24,.48)));
+          float rx=(r-.45)/.10;
+          float shell=exp(-rx*rx)*(.5+.65*w);
+          float core=exp(-r*4.2)*1.5;
+          vec3 col=mix(vec3(.08,.18,.26),iri,clamp(shell+.35*core,0.,1.))*(shell*1.4+core);
+          float alpha=clamp((shell*.88+core*.80)*(1.-smoothstep(.76,.99,r))*aperture,0.,1.);
+          gl_FragColor=vec4(col,alpha);
+        }`})
+    const mCore=new T.Mesh(new T.PlaneGeometry(5.0,5.0),manifoldIrisMat)
+    mCore.renderOrder=5
+    const mRingMat=new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:`varying vec2 uv0;void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 uv0;uniform float elapsed,aperture;
+        void main(){
+          float p=.5+.5*sin(uv0.x*6.28318*6.+elapsed*1.8);
+          vec3 c=.48+.36*cos(6.28318*(vec3(p*.65+elapsed*.06)+vec3(.02,.24,.48)));
+          gl_FragColor=vec4(c*1.25,(.34+.42*p)*aperture);
+        }`})
+    const mRingA=new T.Mesh(new T.TorusGeometry(1.75,.024,10,72),mRingMat)
+    const mRingB=new T.Mesh(new T.TorusGeometry(2.12,.016,10,72),mRingMat)
+    mRingB.rotation.y=Math.PI*.38
+    this.manifoldRings=[mRingA,mRingB]
+    this.manifoldGate.add(mCore,mRingA,mRingB)
     const fold=new T.ShaderMaterial({
       uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
       vertexShader:supernovaIrisMat.vertexShader,
@@ -353,8 +384,31 @@ export class Continuum {
           gl_FragColor=vec4(light,aperture);
         }`
     })
-    this.tessGate.add(new T.Mesh(new T.PlaneGeometry(5,5),fold))
-    for(const core of [wCore,fCore,qCore,sCore])core.material.forceSinglePass=true
+    // Clean black-hole return fold back to the Tesseract hub (replaces flat slit plane).
+    const tessBhMat=new T.ShaderMaterial({
+      uniforms:{grain:{value:grain},elapsed:this.clock,aperture:this.aperture},
+      transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:supernovaIrisMat.vertexShader,
+      fragmentShader:noise+`varying vec2 uv0;uniform float elapsed,aperture;
+        void main(){
+          float r=length(uv0);
+          if(r>1.)discard;
+          float ang=atan(uv0.y,uv0.x);
+          float spin=ang-elapsed*1.2-log(max(.08,r))*2.8;
+          float n=fbm(vec3(cos(spin)*2.8,sin(spin)*2.8,r*5.-elapsed*.5));
+          float ring=exp(-pow((r-.30)/.022,2.))*2.2;
+          float disk=exp(-abs(uv0.y*2.6))*smoothstep(.24,.34,r)*(1.-smoothstep(.55,.98,r))*(.45+.9*n)*1.8;
+          float shadow=1.-smoothstep(.26,.31,r);
+          float halo=exp(-max(0.,r-.30)*5.5)*.45;
+          vec3 col=mix(vec3(.24,.12,.06),vec3(1.,.86,.64),n)*disk+vec3(1.,.94,.82)*(ring+halo);
+          float alpha=clamp(max(shadow*.98,max(ring*.95,disk*.88+halo))*(1.-smoothstep(.76,.99,r))*aperture,0.,1.);
+          gl_FragColor=vec4(col*(1.-shadow*.96),alpha);
+        }`})
+    const tCore=new T.Mesh(new T.PlaneGeometry(5.2,5.2),tessBhMat)
+    tCore.renderOrder=5
+    tCore.material.forceSinglePass=true
+    this.tessGate.add(tCore)
+    for(const core of [wCore,fCore,qCore,sCore,mCore])core.material.forceSinglePass=true
   }
   draw(gpu:T.WebGLRenderer,cam:T.PerspectiveCamera,eye:T.Vector3,f:Flight,time:number,reduced:boolean,unfold=1){
     this.history.capture(f)
@@ -368,11 +422,13 @@ export class Continuum {
     const fOpen=T.MathUtils.smoothstep(f.w,.06,FRACTAL_W)
     this.whiteOpen.value=open
     this.fractalOpen.value=fOpen
-    this.gate.visible=this.aperture.value>.001
-    this.whiteGate.visible=this.aperture.value>.001
-    this.fractalGate.visible=this.aperture.value>.001
-    this.quasarGate.visible=this.aperture.value>.001
-    this.supernovaGate.visible=this.aperture.value>.001
+    // Hide all old portals in Continuum; keep only the return black hole to Tesseract.
+    this.gate.visible=false
+    this.whiteGate.visible=false
+    this.fractalGate.visible=false
+    this.quasarGate.visible=false
+    this.supernovaGate.visible=false
+    this.manifoldGate.visible=false
     this.tessGate.visible=this.aperture.value>.001
     const s=T.MathUtils.lerp(.72,1.18,open)
     this.whiteGate.scale.setScalar(s)
@@ -385,6 +441,8 @@ export class Continuum {
     this.quasarRings[1].rotation.set(-time*.20+Math.PI*.38,time*.29,0)
     this.supernovaRings[0].rotation.set(-time*.24,time*.32,0)
     this.supernovaRings[1].rotation.set(time*.19+Math.PI*.42,-time*.26,time*.12)
+    this.manifoldRings[0].rotation.set(time*.21,-time*.28,time*.09)
+    this.manifoldRings[1].rotation.set(-time*.16+Math.PI*.38,time*.24,-time*.11)
     this.strands.rotation.set(.044,-.086,.027)
     gpu.render(this.scene,this.camera)
   }

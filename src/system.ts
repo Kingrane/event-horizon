@@ -3,9 +3,10 @@ import { Vector3 as V } from 'three'
 import {GRAVITY,TRANSFER} from './scale.ts'
 import {getLang} from './i18n.ts'
 import {fractalReturn,fractalCore,fractalEcho,resolveFractalContact} from './fractal.ts'
+import {manifoldReturn,manifoldNode,manifoldEcho,resolveManifoldContact} from './manifold.ts'
 import {quasarReturn,quasarCoreTarget,quasarJetNorth,quasarTorusRim} from './quasar.ts'
 import {supernovaReturn,supernovaCore,supernovaRingPoint,supernovaFilament,supernovaBlastWave} from './supernova.ts'
-import {tesseractToContinuum,tesseractToVesper,tesseractToWhite,tesseractToFractal,tesseractToQuasar,tesseractToSupernova} from './tesseract4d.ts'
+import {tesseractToContinuum,tesseractToVesper,tesseractToWhite,tesseractToFractal,tesseractToQuasar,tesseractToSupernova,tesseractToManifold,tesseractReturn} from './tesseract4d.ts'
 
 export type Site={
   id:string; name:string; nameEn:string; log:string; logEn:string; p:V; radius:number; stop:number; w:number
@@ -22,6 +23,7 @@ export const fractalExit=new V(11.5,-1.5,-17.5)
 export const quasarExit=new V(0.0,4.8,-22.0)
 export const tesseractExit=new V(-4,-4,-14)
 export const supernovaExit=new V(-9.2,4.4,-16.0)
+export const manifoldExit=new V(5.8,-4.8,-14.2)
 export const WHITE_W=-0.5, FRACTAL_W=0.5
 export const sol=new V(-1260,-261,595)
 export const sites:Site[][]=[
@@ -76,27 +78,12 @@ export const sites:Site[][]=[
     'At night the estuaries pulse in time with Orpheus. Land with L and transmit the call sign with R.')
  ],
  [
-  site('gate','Апертура  ·  Выход','Aperture  ·  Exit',exit,0,0,
-    'Дыра в решётке. Сигнал достигает каждого временного среза. Пролети сквозь отверстие при любом W.',
-    'A hole in the lattice. The signal reaches every time slice. Fly through the opening at any W.',1),
+  site('tessGate','Обратный разлом  ·  Тессеракт','Return fold  ·  Tesseract',tesseractExit,0,0,
+    'Чёрная дыра возврата обратно в Тессеракт. Пролети внутрь, чтобы выйти к порталам.',
+    'Black hole return fold back to the Tesseract hub. Fly inside to return to the portals.'),
   site('memory','Orpheus  ·  Эхо','Orpheus  ·  Echo',new V(-5,1,-9),0,2.4,
     '«Мы шли не за маяком. Мы шли за тобой». Отметка времени — завтра.',
-    '“We were not following a beacon. We were following you.” The timestamp is tomorrow.',-.45),
-  site('whiteGate','Выворот  ·  Белая дыра','Inversion  ·  White hole',whiteExit,0,0,
-    'Проход открывается только в прошлом. Удерживай Z до W ≤ −0.50, затем влетай внутрь.',
-    'Opens only in the past. Hold Z until W ≤ −0.50, then fly inside.',-.65),
-  site('fractalGate','Чертог  ·  Фрактал','Vault  ·  Fractal',fractalExit,0,0,
-    'Проход открывается в будущем. Удерживай X до W ≥ +0.50, затем влетай внутрь.',
-    'Opens in the future. Hold X until W ≥ +0.50, then fly inside.',.65),
-  site('quasarGate','Квазар  ·  Корона','Quasar  ·  Corona',quasarExit,0,0,
-    'Активное ядро сверхмассивной чёрной дыры с релятивистскими джетами. Проход открыт при любом W.',
-    'Active supermassive black hole core with relativistic jets. Open at any W.',0),
-  site('supernovaGate','Сверхновая  ·  Остаток','Supernova  ·  Remnant',supernovaExit,0,0,
-    'Расширяющиеся газовые оболочки и ионизированные волокна взорвавшейся звезды. Проход открыт при любом W.',
-    'Expanding ionized gas shells and shock filaments of a shattered star. Open at any W.',0),
-  site('tessGate','Тессеракт  ·  Складка времени','Tesseract  ·  Time fold',tesseractExit,0,0,
-    'Внутри можно сдвигать слои времени. J возвращает к моменту входа.',
-    'Shift the time layers inside. Press J to return to your entry time.')
+    '“We were not following a beacon. We were following you.” The timestamp is tomorrow.',-.45)
  ],
  [
   site('ice','Nix  ·  Ледяная луна','Nix  ·  Ice moon',ice,2.23,6,
@@ -186,7 +173,24 @@ export const sites:Site[][]=[
     'Supermassive core with relativistic jets and a volumetric dusty torus.'),
   site('tessSupernova','Сверхновая  ·  Остаток','Supernova  ·  Remnant',tesseractToSupernova,0,0,
     'Расширяющиеся оболочки и ударные волокна взорвавшейся звезды.',
-    'Expanding ionized shells and shock filaments of a shattered star.')
+    'Expanding ionized shells and shock filaments of a shattered star.'),
+  site('tessManifold','Аполлоний  ·  Калейдоскоп','Apollonian  ·  Kaleidoscope',tesseractToManifold,0,0,
+    'Физический 3D-каньон из кружевных Аполлониевых сфер с объёмным светом и свободным полётом.',
+    'Physical 3D canyon of Apollonian lace spheres with volumetric light and free flight.'),
+  site('tessReturn','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',tesseractReturn,0,0,
+    'Чёрная дыра возврата обратно в первую систему.',
+    'Black hole return fold back to the primary system.')
+ ],
+ [
+  site('manifoldReturn','Обратный разлом  ·  Чёрная дыра','Return fold  ·  Black hole',manifoldReturn,0,0,
+    'Выход из Аполлониева каньона обратно к горизонту событий первой системы.',
+    'Exit from the Apollonian canyon back to the primary event horizon.'),
+  site('manifoldNode','Нефритовый грот  ·  Узел','Jade grotto  ·  Node',manifoldNode,.65,2.2,
+    'Стены кружевные и физически твёрдые — пролетай сквозь изгибы извилистого тоннеля.',
+    'Every lace arch is physically solid — weave through the winding tunnel bends.'),
+  site('manifoldEcho','Опаловая глубина  ·  Эхо','Opal depth  ·  Echo',manifoldEcho,.65,2.2,
+    'Сияющие слои Аполлониева пространства меняют спектр от нефрита к сливовому и золоту.',
+    'Luminous Apollonian layers shift from jade and mint through plum into molten gold.')
  ]
 ]
 export function random(seed:number){
@@ -302,6 +306,7 @@ export function resolveContacts(p:V,v:V,world:number,time:number,system?:Orrery)
   const targets=world===0&&system?system.bodies:sites[world]
   for(const body of targets)if(body.radius)hit(body.p,body.radius)
   if(world===4){resolveFractalContact(p,v);return}
+  if(world===8){resolveManifoldContact(p,v,time);return}
   if(world!==0)return
   if(!system&&p.distanceToSquared(targets[1].p)<3100)for(const m of moons)hit(moonPosition(m,time,moon,targets[1].p),m.r)
   if(p.y< -61&&p.y> -125){

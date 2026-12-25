@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {illumination} from '../src/eclipse.ts'
 import {Flight, mu, start, forward, normal} from '../src/flight.ts'
 import {MASS} from '../src/scale.ts'
-import {rocks, resolveContacts, giant, moons, moonPosition, whiteExit, returnGate, WHITE_W, fractalExit, FRACTAL_W, quasarExit, supernovaExit} from '../src/system.ts'
+import {rocks, resolveContacts, giant, moons, moonPosition, returnGate} from '../src/system.ts'
+import {tesseractToVesper, tesseractToWhite, tesseractToFractal, tesseractToQuasar, tesseractToSupernova, tesseractToManifold, tesseractReturn} from '../src/tesseract4d.ts'
 import {fractalReturn} from '../src/fractal.ts'
 import {QUASAR_AXIS,quasarReturn, quasarSpawn} from '../src/quasar.ts'
 import {supernovaReturn, supernovaSpawn} from '../src/supernova.ts'
@@ -109,15 +110,22 @@ test('horizon opens the Tesseract hub with a preserved trail and Continuum porta
   assert.equal(f.world,7)
   assert.equal(f.transit,0)
   assert.ok(f.trail.length>150)
-  assert.equal(f.signals.length,6)
+  assert.equal(f.signals.length,8)
   // Enter the Continuum portal (index 0) and reach world 1 with the recording intact.
   f.p.copy(f.target.p)
   fly(f,.4)
   assert.ok(f.transit)
   fly(f,6)
   assert.equal(f.world,1)
+  assert.equal(f.signals.length,2)
   assert.ok(f.trail.length>150)
-  f.p.copy(f.target.p)
+  // Return to Tesseract via the single return black hole in Continuum, then enter Vesper.
+  f.p.copy(f.signals[0].p)
+  fly(f,.4)
+  assert.ok(f.transit)
+  fly(f,6)
+  assert.equal(f.world,7)
+  f.p.copy(tesseractToVesper)
   fly(f,.4)
   assert.ok(f.transit)
   fly(f,6)
@@ -137,9 +145,8 @@ test('signal navigation, scans and assisted exit',()=>{
     assert.equal(f.scan(),f.target.log)
   }
   assert.equal(f.discoveries.size,5)
-  f.world=1;f.p.setScalar(0);f.selected=0;f.escort=-1;f.v.setScalar(0)
-  f.autopilot()
-  fly(f,16)
+  f.world=7;f.p.copy(tesseractToVesper);f.v.setScalar(0);f.escort=-1
+  fly(f,.4);fly(f,6)
   assert.equal(f.world,2)
   for(let i=0;i<3;i++){
     f.cycleSite()
@@ -187,14 +194,9 @@ test('Schwarzschild shadow at infinity, photon sphere, and just outside horizon'
   }
   assert.ok(l.angle>Math.PI/2)
 })
-test('white hole aperture unlocks at negative W, repels ships, and returns to world 0',()=>{
+test('white hole portal in Tesseract enters inversion, repels ships, and returns to world 0',()=>{
   const f=new Flight()
-  f.world=1;f.selected=2;f.w=0;f.p.copy(whiteExit);f.v.setScalar(0)
-  fly(f,1)
-  assert.equal(f.world,1)
-  assert.equal(f.transit,0)
-  fly(f,2,'KeyZ')
-  assert.ok(f.w<=WHITE_W)
+  f.world=7;f.p.copy(tesseractToWhite);f.v.setScalar(0)
   fly(f,.2)
   assert.ok(f.transit>0 && f.dest===3)
   fly(f,6.2)
@@ -214,13 +216,11 @@ test('white hole aperture unlocks at negative W, repels ships, and returns to wo
   assert.equal(f.p.z,start)
   assert.ok(f.discoveries.has('relic'))
 })
-test('fractal gate requires positive time and resets the recording on return',()=>{
+test('fractal portal in Tesseract enters world 4 and resets recording on return',()=>{
   const f=new Flight()
-  f.world=1; f.selected=3; f.p.copy(fractalExit); f.v.setScalar(0)
-  fly(f,.4)
-  assert.equal(f.transit,0)
-  fly(f,2,'KeyX')
-  assert.ok(f.w>=FRACTAL_W && f.dest===4)
+  f.world=7; f.p.copy(tesseractToFractal); f.v.setScalar(0)
+  fly(f,.2)
+  assert.ok(f.dest===4)
   fly(f,6)
   assert.equal(f.world,4)
   f.p.copy(fractalReturn); f.v.setScalar(0)
@@ -283,9 +283,9 @@ test('Lyra moons stay in the cleared lane or beyond the rings throughout their o
   }
 })
 
-test('quasar gate is open at any W, spawns above the disc with orbit support, and returns to world 0',()=>{
+test('quasar gate is open in Tesseract, spawns above the disc with orbit support, and returns to world 0',()=>{
   const f=new Flight()
-  f.world=1; f.selected=4; f.w=0; f.p.copy(quasarExit); f.v.setScalar(0)
+  f.world=7; f.p.copy(tesseractToQuasar); f.v.setScalar(0)
   fly(f,.2)
   assert.ok(f.transit>0 && f.dest===5)
   fly(f,6)
@@ -302,9 +302,9 @@ test('quasar gate is open at any W, spawns above the disc with orbit support, an
   assert.equal(f.p.z,start)
 })
 
-test('supernova gate opens at any W, spawns outside the expanding remnant, supports orbit assist and returns to world 0',()=>{
+test('supernova gate opens in Tesseract, spawns outside the expanding remnant, supports orbit assist and returns to world 0',()=>{
   const f=new Flight()
-  f.world=1; f.selected=5; f.w=0; f.p.copy(supernovaExit); f.v.setScalar(0)
+  f.world=7; f.p.copy(tesseractToSupernova); f.v.setScalar(0)
   fly(f,.2)
   assert.ok(f.transit>0 && f.dest===6)
   fly(f,6)
@@ -395,11 +395,31 @@ test('direct navigation shares cycle state and respects transition locks',()=>{
   assert.equal(f.selected,-1)
   f.transit=1
   assert.equal(f.selectSite(2),false)
-  f.transit=0;f.world=1
+  f.transit=0;f.world=7
   assert.ok(f.selectSite(5))
-  assert.equal(f.target.id,'supernovaGate')
-  assert.equal(f.approachSeconds(5),null)
-  assert.equal(f.selectSite(7),false)
+  assert.equal(f.target.id,'tessSupernova')
+  assert.ok(f.selectSite(7))
+  assert.equal(f.target.id,'tessReturn')
+  assert.equal(f.selectSite(f.signals.length),false)
+})
+
+test('tesseract return black hole goes back to world 0 and tessManifold enters Apollonian canyon',()=>{
+  const f=new Flight()
+  f.world=7;f.p.copy(tesseractReturn);f.v.setScalar(0)
+  f.step(1/120,new Set())
+  assert.equal(f.dest,0)
+  for(let i=0;i<900&&f.transit;i++)f.step(1/120,new Set())
+  assert.equal(f.world,0)
+
+  f.world=7;f.p.copy(tesseractToManifold);f.v.setScalar(0)
+  f.step(1/120,new Set())
+  assert.equal(f.dest,8)
+  for(let i=0;i<900&&f.transit;i++)f.step(1/120,new Set())
+  assert.equal(f.world,8)
+  assert.equal(f.signals[0].id,'manifoldReturn')
+  f.p.copy(f.signals[0].p)
+  f.step(1/120,new Set())
+  assert.equal(f.dest,0)
 })
 
 import {PlanetLight} from '../src/incident-light.ts'

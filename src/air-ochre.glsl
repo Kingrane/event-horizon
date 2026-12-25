@@ -35,12 +35,16 @@ float ochreShadow(vec3 p,float h,vec3 e1,vec3 e2){
   float u=dot(p,e1),v=dot(p,e2),r=dot(p,zenith);
   return smoothstep(.28,.72,noise3(vec3(u*1.10,v*1.40,r*.58+h*.45)+vec3(1.3,0.,3.7))+weather);
 }
+// Rare deep sub-cloud lightning inside lower convective towers.
+// Occasional dramatic sheet discharges even in deep twilight, with long quiet gaps.
 float ochreFlash(vec3 p,float h,vec3 e1,vec3 e2){
   float u=dot(p,e1),v=dot(p,e2),r=dot(p,zenith);
-  float a=noise3(vec3(u*.55,v*.55,r*.25)+vec3(uTime*.55,0.,uTime*.22));
-  float b=noise3(vec3(u*1.25,v*1.25,r*.5)+vec3(0.,uTime*.85,uTime*.36)+vec3(3.1,7.7,1.3));
-  float twinkle=.55+.45*sin(uTime*31.+a*19.);
-  return smoothstep(.58,.80,a)*smoothstep(.52,.78,b)*twinkle*smoothstep(.2,1.2,h);
+  float cellA=noise3(vec3(u*.38,v*.38,r*.18)+vec3(uTime*.11,0.,uTime*.05));
+  float cellB=noise3(vec3(u*.92,v*.92,r*.35)+vec3(0.,uTime*.17,uTime*.08)+vec3(4.3,7.1,2.2));
+  float gate=pow(max(0.,sin(uTime*.62+cellA*11.7)*.5+.5),14.);
+  float fork=pow(max(0.,sin(uTime*26.+cellB*23.)),6.);
+  float pulse=gate*(.38+.62*fork);
+  return smoothstep(.54,.78,cellA)*smoothstep(.48,.76,cellB)*pulse*smoothstep(.15,1.25,h);
 }
 void main(){
   vec3 rd=frame*normalize(vec3((2.*uv0-1.)*plane,-1.));
@@ -50,7 +54,7 @@ void main(){
   float dusk=exp(-abs(elev+.025)*8.5);
   float forward=pow(max(0.,cosSun),5.);
   float back=pow(max(0.,cosSun),28.);
-  float horizon=exp(-abs(up)*4.5);
+  float horizon=exp(-abs(up)*3.6);
   vec3 ref=abs(zenith.y)<.92?vec3(0.,1.,0.):vec3(1.,0.,0.);
   vec3 e1=normalize(cross(zenith,ref));
   vec3 e2=cross(zenith,e1);
@@ -75,13 +79,17 @@ void main(){
   vec3 rgb=sky*extinction;
   float slope=abs(up)<.0001?(up<0.?-.0001:.0001):up;
   vec3 tangent=rd-zenith*up;
-  // Distant cloud deck fills the horizon and replaces faded basin tiles.
+  // Distant cloud deck fills the horizon smoothly with NO hard seam against sky.
   vec3 deckLit=vec3(0.);
   float deckD=0.;
-  if(up<0.&&groundS<1.e5){
-    float altFade=smoothstep(530.,5200.,height*1000.);
-    float distFade=smoothstep(13.,28.,groundS);
-    deckD=clamp(max(altFade,distFade),0.,1.)*.985;
+  // Fade smoothly to 0 as ray approaches up == 0 so no razor-sharp seam can appear!
+  float belowFade=smoothstep(0.,-.048,up);
+  if(belowFade>.001&&groundS<1.e5){
+    float altFade=smoothstep(520.,5200.,height*1000.);
+    // Gentle undulation breaks up the perfectly straight horizon silhouette.
+    float hzWave=noise3(vec3(tangent.x*2.4,tangent.z*2.4,uTime*.012));
+    float distFade=smoothstep(6.,32.,groundS+(hzWave-.5)*8.);
+    deckD=clamp(max(altFade,distFade),0.,1.)*belowFade*.985;
     if(deckD>.001){
       vec3 pG=anchor+tangent*(OCHRE_S*min(groundS,420.));
       float du=dot(pG,e1)-uTime*.034,dv=dot(pG,e2),dr=dot(pG,zenith);
@@ -94,33 +102,34 @@ void main(){
       float w3=1.-smoothstep(.10,.45,fp);
       float a4=w3>.002?noise3(vec3(fw.x*3.9,fw.y*5.8,dr*1.6)+a3*1.6+vec3(1.9,6.3,2.7)):0.5;
       float baseTone=.50+.17*sin(fw.y*.35+a0*3.2+a2*.8)+.09*sin(fw.x*.22+fw.y*.70+a2*2.8+1.1)
-        +.36*(a2-.48)+.20*(a3-.5);
+        +.38*(a2-.48)+.24*(a3-.5);
       baseTone=clamp(baseTone,0.,1.);
-      vec3 dc=mix(vec3(.045,.018,.010),vec3(.085,.035,.017),smoothstep(.08,.30,baseTone));
-      dc=mix(dc,vec3(.215,.082,.033),smoothstep(.26,.46,baseTone));
-      dc=mix(dc,vec3(.46,.235,.095),smoothstep(.42,.60,baseTone));
-      dc=mix(dc,vec3(.76,.58,.36),smoothstep(.56,.74,baseTone));
-      dc=mix(dc,vec3(.93,.84,.66),smoothstep(.72,.90,baseTone));
-      float hi=clamp(.5+.70*(a3-.5)+.52*w3*(a4-.5)+.34*(a2-.5),0.,1.);
+      vec3 dc=mix(vec3(.036,.015,.009),vec3(.078,.032,.016),smoothstep(.08,.30,baseTone));
+      dc=mix(dc,vec3(.205,.078,.032),smoothstep(.26,.46,baseTone));
+      dc=mix(dc,vec3(.45,.23,.098),smoothstep(.42,.60,baseTone));
+      dc=mix(dc,vec3(.75,.57,.36),smoothstep(.56,.74,baseTone));
+      dc=mix(dc,vec3(.92,.83,.65),smoothstep(.72,.90,baseTone));
+      float hi=clamp(.5+.76*(a3-.5)+.55*w3*(a4-.5)+.38*(a2-.5),0.,1.);
       float crest=smoothstep(.45,.68,hi);
-      float trough=smoothstep(.42,.70,1.-hi);
-      dc=mix(dc,vec3(.94,.85,.68),crest*(.26+.32*baseTone));
-      dc=mix(dc,vec3(.048,.020,.011),trough*.44*(1.2-.5*baseTone));
-      dc*=clamp(.86+.30*hi,.55,1.35);
+      float trough=smoothstep(.40,.68,1.-hi);
+      dc=mix(dc,vec3(.94,.85,.68),crest*(.28+.32*baseTone));
+      dc=mix(dc,vec3(.036,.016,.009),trough*.52*(1.2-.5*baseTone));
+      dc*=clamp(.84+.34*hi,.50,1.38);
       vec3 sdCol=mix(vec3(1.,.34,.09),vec3(1.,.92,.76),smoothstep(-.02,.34,elev));
       float lit=clamp((max(elev,0.)+.16)/1.16,0.,1.);
-      vec3 dlc=dc*(mix(vec3(.025,.022,.024),vec3(.10,.078,.055),day)*(.35+.65*lit)
+      vec3 dlc=dc*(mix(vec3(.024,.021,.024),vec3(.10,.078,.055),day)*(.35+.65*lit)
         +sdCol*sunlit*(.12+.88*lit)*(.45+.55*hi));
-      vec3 deckFog=mix(vec3(.13,.082,.05),vec3(.50,.36,.22),day);
-      float hzFog=clamp(1.-exp(-max(0.,groundS-8.)*.085),0.,.95);
-      float skyMix=smoothstep(55.,230.,groundS);
-      deckLit=mix(mix(dlc,deckFog,hzFog),sky*.97,skyMix);
+      // Match horizon sky color exactly so the cloud deck melts invisibly into haze.
+      vec3 hzSky=mix(vec3(.020,.016,.015),vec3(.44,.31,.19),day);
+      float hzFog=clamp(1.-exp(-max(0.,groundS-6.)*.052),0.,.96);
+      float skyMix=smoothstep(24.,145.,groundS+(hzWave-.5)*18.);
+      deckLit=mix(mix(dlc,hzSky,hzFog),sky,skyMix);
     }
   }
   vec3 bgRgb=sky*extinction+deckLit*(1.-extinction)*deckD;
   float bgA=extinction+(1.-extinction)*deckD;
   float maxDist=min(ground,120.);
-  float night=1.-smoothstep(-.09,.03,elev);
+  float night=1.-smoothstep(-.04,.16,elev);
   vec3 sunCol=mix(vec3(1.,.34,.09),vec3(1.,.92,.75),smoothstep(-.02,.32,elev));
   vec3 ambCol=mix(vec3(.010,.008,.010),vec3(.16,.125,.09),day);
   float alpha=0.;
@@ -149,9 +158,9 @@ void main(){
           float top=smoothstep(.55,1.95,h);
           vec3 alb=mix(vec3(.22,.12,.062),vec3(.64,.43,.25),smoothstep(.08,.90,shade));
           vec3 light=ambCol*(.25+.30*top)+sunCol*sunlit*(.48+.26*forward+.38*back)*(.05+.95*shade)*(.12+.88*top);
-          light+=vec3(.78,.88,1.18)*flash*7.0;
+          light+=vec3(.82,.88,1.22)*flash*9.5;
           float aerial=1.-exp(-max(0.,t-.5)*.075);
-          vec3 c=mix(alb*light,sky,aerial)+vec3(.62,.74,1.02)*flash*2.6*(1.-aerial);
+          vec3 c=mix(alb*light,sky,aerial)+vec3(.66,.78,1.10)*flash*3.4*(1.-aerial);
           float w=(1.-alpha)*mass*fadeT;
           clouds+=w*c;
           alpha+=w;

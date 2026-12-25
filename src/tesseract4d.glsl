@@ -122,16 +122,18 @@ bool isCarvedCell(vec3 worldCell) {
   // Open grand cathedral hall around spawn (0.5, 0.5, 0.5) & Chase camera behind it!
   vec3 dS = abs(c - vec3(0.5, 0.5, 0.8));
   if (dS.x < 1.25 && dS.y < 1.25 && dS.z < 1.65) return true;
-  if (abs(c.x - 0.5) < 0.75 && abs(c.y - 0.5) < 0.85 && c.z > -0.6 && c.z < 3.6) return true;
+  if (abs(c.x - 0.5) < 0.75 && abs(c.y - 0.5) < 0.85 && c.z > -1.1 && c.z < 3.6) return true;
   if (abs(c.y - 0.5) < 0.75 && abs(c.z - 1.5) < 0.75 && c.x > -1.5 && c.x < 2.6) return true;
-  if (abs(c.x - 0.5) < 0.75 && abs(c.z - 1.5) < 0.75 && c.y > 0.0 && c.y < 2.1) return true;
-  // Clear exact alcoves around all 6 monumental portals so rotating rings never clip beams.
+  if (abs(c.x - 0.5) < 0.75 && abs(c.z - 1.5) < 0.75 && c.y > -1.1 && c.y < 2.1) return true;
+  // Clear exact alcoves around all 8 monumental portals so rotating rings never clip beams.
   if (max(max(abs(c.x - 0.5), abs(c.y - 0.5)), abs(c.z - 2.5)) < 0.78) return true;
   if (max(max(abs(c.x - 0.5), abs(c.y - 1.5)), abs(c.z - 1.5)) < 0.78) return true;
   if (max(max(abs(c.x + 1.0), abs(c.y - 0.5)), abs(c.z - 1.5)) < 0.78) return true;
   if (max(max(abs(c.x - 2.0), abs(c.y - 0.5)), abs(c.z - 1.5)) < 0.78) return true;
   if (max(max(abs(c.x - 1.5), abs(c.y - 0.5)), abs(c.z - 0.5)) < 0.78) return true;
   if (max(max(abs(c.x + 0.5), abs(c.y - 0.5)), abs(c.z - 0.5)) < 0.78) return true;
+  if (max(max(abs(c.x - 0.5), abs(c.y + 0.5)), abs(c.z - 1.5)) < 0.78) return true;
+  if (max(max(abs(c.x - 0.5), abs(c.y - 0.5)), abs(c.z + 0.5)) < 0.78) return true;
   return false;
 }
 

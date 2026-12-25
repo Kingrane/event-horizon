@@ -14,11 +14,11 @@ function through(f,id){
   assert.notEqual(f.world,from,id)
 }
 
-test('Event horizon enters Tesseract hub (6 portals), swaps cleanly to Continuum and preserves recording',()=>{
+test('Event horizon enters Tesseract hub (8 portals), swaps cleanly to Continuum and preserves recording',()=>{
   const f=new Flight(),keys=new Set(['KeyB'])
   for(let n=0;n<35*120&&!f.world;n++)f.step(1/120,keys)
   assert.equal(f.world,7)
-  assert.equal(f.signals.length,6)
+  assert.equal(f.signals.length,8)
   const tape=f.tape
   assert.ok(tape.length>3)
 

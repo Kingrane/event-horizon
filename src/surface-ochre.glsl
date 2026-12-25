@@ -96,14 +96,22 @@ vec4 shadeOchre(SurfaceIn s){
   col=mix(col,caramel,smoothstep(.42,.60,baseTone));
   col=mix(col,sand,smoothstep(.56,.74,baseTone));
   col=mix(col,ivory,smoothstep(.72,.90,baseTone));
-  // High-frequency cloud crests and dark troughs keep contrast in every belt.
-  float hi=clamp(.5+.70*dw*(d1-.5)+.52*dw*w2*(d2-.5)+.36*dw*w3*(d3-.5)+.24*dw*w4*(micro-.5),0.,1.);
-  float crest=smoothstep(.45,.68,hi);
-  float trough=smoothstep(.42,.70,1.-hi);
-  col=mix(col,vec3(.94,.85,.68),crest*(.38+.30*baseTone));
-  col=mix(col,vec3(.048,.020,.011),trough*.40*(1.25-.5*baseTone));
-  float grey=smoothstep(.60,.86,.5+.42*sin(fw.y*.31+1.7)+.55*(cell-.5)+.2*big)*smoothstep(.35,.65,baseTone);
-  col=mix(col,smoke,grey*.38);
+  // Deeper dark troughs & stronger multi-scale flow contrast across belts.
+  float hi=clamp(.5+.76*dw*(d1-.5)+.56*dw*w2*(d2-.5)+.40*dw*w3*(d3-.5)+.26*dw*w4*(micro-.5),0.,1.);
+  float crest=smoothstep(.45,.67,hi);
+  float trough=smoothstep(.39,.68,1.-hi);
+  col=mix(col,vec3(.94,.85,.68),crest*(.40+.30*baseTone));
+  col=mix(col,vec3(.032,.014,.008),trough*.54*(1.25-.5*baseTone));
+  float grey=smoothstep(.58,.84,.5+.42*sin(fw.y*.31+1.7)+.55*(cell-.5)+.2*big)*smoothstep(.35,.65,baseTone);
+  col=mix(col,smoke,grey*.42);
+  // Subtle under-deck lightning glow on deep twilight / night belts.
+  float stormNight=1.-smoothstep(-.05,.14,lightDir.y);
+  if(stormNight>.01){
+    float fCell=noise3(vec3(fw.x*.22,fw.y*.22,time*.09));
+    float fGate=pow(max(0.,sin(time*.58+fCell*13.1)*.5+.5),18.);
+    float lGlow=smoothstep(.52,.78,fCell)*fGate*(.35+.65*storm)*stormNight;
+    col+=vec3(.52,.66,1.02)*lGlow*.62;
+  }
   // Vortex bodies, dark eyes and bright collars.
   col=mix(col,vec3(.30,.088,.028),clamp(storm*.62,0.,1.));
   col=mix(col,vec3(.045,.018,.009),clamp(core*(.35+.60*big),0.,1.));
@@ -134,8 +142,9 @@ vec4 shadeOchre(SurfaceIn s){
   colLit*=mix(vec3(1.),vec3(.70,.58,.50),castSh*.7);
   vec3 toEye=normalize(vec3(-groundOffset.x,max(8.,height),-groundOffset.y));
   colLit+=vec3(.95,.70,.42)*pow(max(0.,dot(toEye,lightDir)),4.)*.14*(1.-castSh);
-  vec3 fogCol=mix(vec3(.13,.082,.05),vec3(.50,.36,.22),dayT);
-  float fog=clamp(1.-exp(-max(0.,d-300.)*.0009),0.,.95);
+  // Match air-ochre horizon sky color exactly so no flat cloud seam appears.
+  vec3 fogCol=mix(vec3(.020,.016,.015),vec3(.44,.31,.19),dayT);
+  float fog=clamp(1.-exp(-max(0.,d-220.)*.00108),0.,.96);
   colLit=mix(colLit,fogCol,fog);
   return terrainColor(colLit,d);
 }

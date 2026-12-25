@@ -119,7 +119,7 @@ void main() {
   // b3/b4/b5 bloom octaves (zero extra passes), keeps deep shadow center pitch black.
   vec3 veil=b3s*.08+broad;
   float scatter=smoothstep(.016,.21,L(veil))*(1.-smoothstep(.045,.66,lum));
-  float emergeBoost=1.+.48*smoothstep(.92,1.28,adaptation);
+  float emergeBoost=1.+.42*smoothstep(.96,1.32,adaptation);
   vec3 scatterTint=mix(vec3(1.),vec3(1.07,.92,.74),.55);
   c+=veil*scatterTint*(.16*uHalation*scatter*emergeBoost*adaptation);
   c+=glow*.145+microDiffraction(p);

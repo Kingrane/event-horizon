@@ -25,10 +25,12 @@ import {noiseField} from './rime-height.ts'
 import sky from './sky.glsl?raw'
 import space from './space.glsl?raw'
 import fractal from './fractal.glsl?raw'
+import manifoldFrag from './manifold.glsl?raw'
 import quasarFrag from './quasar.glsl?raw'
 import supernovaFrag from './supernova.glsl?raw'
 import post from './post.glsl?raw'
 import { FRACTAL_WORLD_SCALE, FRACTAL_SHIP_SCALE, fractalSpawn, clampFractalCamera } from './fractal.ts'
+import { MANIFOLD_SHIP_SCALE, manifoldSpawn, clampManifoldCamera, applyManifoldLighting } from './manifold.ts'
 import { createQuasarNoiseTexture, createQuasarVolumeTexture, createQuasarMaterial, applyQuasarLighting, quasarSpawn } from './quasar.ts'
 import tesseractFrag from './tesseract4d.glsl?raw'
 import {createTesseractMaterial, applyTesseractLighting, clampTesseractCamera, TESSERACT_SHIP_SCALE, tesseractSpawn} from './tesseract4d.ts'
@@ -280,6 +282,19 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       uCamNear:{value:cam.near},uCamFar:{value:cam.far},uQuality:{value:4}
     }
   })
+  const manifoldMat=new T.ShaderMaterial({
+    glslVersion:T.GLSL3,
+    vertexShader:vert3,
+    fragmentShader:manifoldFrag,
+    depthTest:true,
+    depthFunc:T.AlwaysDepth,
+    depthWrite:true,
+    uniforms:{
+      frame:{value:new T.Matrix3()},plane:{value:new T.Vector2()},
+      eye:{value:new V()},time:{value:0},reduced:{value:0},
+      uCamNear:{value:cam.near},uCamFar:{value:cam.far},uQuality:{value:4}
+    }
+  })
   const quasarTex=createQuasarNoiseTexture()
   const quasarVol=createQuasarVolumeTexture()
   const quasarMat=createQuasarMaterial(noise,quasarFrag,grain,quasarTex,quasarVol,stars.texture)
@@ -330,9 +345,10 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
         sum+=log(.024+min(1.85,dot(c,vec3(.2126,.7152,.0722))));
       }
       float average=exp(sum/60.)-.024;
-      float target=clamp(pow(.135/(.058+average),.36),.48,1.34);
+      float target=clamp(pow(.135/(.052+average),.38),.54,1.32);
       float old=texture2D(previous,vec2(.5)).r*2.;
-      float adaptation=1.-exp(-elapsed*(target<old?2.25:1.05));
+      float dtSafe=min(elapsed,.1);
+      float adaptation=1.-exp(-dtSafe*(target<old?1.80:.85));
       float exposure=mix(old,target,max(adaptation,resetMeter));
       gl_FragColor=vec4(.5*exposure,0.,0.,1.);
     }`,{frameLight:bloom[5].texture,previous:null,elapsed:0,resetMeter:1})
@@ -366,7 +382,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       .filter((o):o is T.Mesh=>o instanceof T.Mesh&&o.material instanceof T.ShaderMaterial)
       .map(o=>[o.material,o.geometry] as [T.Material,T.BufferGeometry]),
     [terrain.material,preGeo],[terrain.materials[0],preGeo],[terrain.materials[1],preGeo],
-    [airMaterial(AIR_PROFILES.nereid),preGeo]
+    ...[...new Set(Object.values(AIR_PROFILES))].map(p=>[airMaterial(p),preGeo] as [T.Material,T.BufferGeometry])
   ]
   let preIndex=0,preBusy=false
   function prewarm(){
@@ -458,8 +474,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     const progress=t/f.crossing
     const returning=!!t&&f.world===7&&f.dest===1
     const leavingTess=!!t&&f.world===7&&f.dest!==1
-    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingVesper=!!t&&f.world===2,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4,leavingQuasar=!!t&&f.world===5,leavingSupernova=!!t&&f.world===6
-    const toWhite=(leaving||leavingTess)&&f.dest===3, toFractal=(leaving||leavingTess)&&f.dest===4, toQuasar=(leaving||leavingTess)&&f.dest===5, toSupernova=(leaving||leavingTess)&&f.dest===6
+    const entering=!!t&&f.world===0,leaving=!!t&&f.world===1,leavingVesper=!!t&&f.world===2,leavingWhite=!!t&&f.world===3,leavingFractal=!!t&&f.world===4,leavingQuasar=!!t&&f.world===5,leavingSupernova=!!t&&f.world===6,leavingManifold=!!t&&f.world===8
+    const toWhite=(leaving||leavingTess)&&f.dest===3, toFractal=(leaving||leavingTess)&&f.dest===4, toQuasar=(leaving||leavingTess)&&f.dest===5, toSupernova=(leaving||leavingTess)&&f.dest===6, toManifold=(leaving||leavingTess)&&f.dest===8
     const interlace=returning?M.smoothstep(progress,.025,.97):entering&&f.dest===1?M.smoothstep(progress,.46,.985):leaving||leavingTess?1-M.smoothstep(progress,.025,.97):+(f.world===1)
     const intoHub=entering&&f.dest===7
     const opening=intoHub?M.smootherstep(progress,.51,.95):0
@@ -471,14 +487,15 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     animate(time,f.engine,f.boost)
     const u=skyMat.uniforms
     const eye=u.eye.value as T.Vector3
-    worldEye.copy(f.p).addScaledVector(cam.position,f.world===7?TESSERACT_SHIP_SCALE:f.world===4?FRACTAL_SHIP_SCALE:f.world?.00018:SHIP_UNIT)
+    worldEye.copy(f.p).addScaledVector(cam.position,f.world===7?TESSERACT_SHIP_SCALE:f.world===4?FRACTAL_SHIP_SCALE:f.world===8?MANIFOLD_SHIP_SCALE:f.world?.00018:SHIP_UNIT)
     if(f.world===7&&!t)clampTesseractCamera(worldEye)
     if(f.world===4&&!t)clampFractalCamera(f.p,worldEye,worldEye)
+    if(f.world===8&&!t)clampManifoldCamera(f.p,worldEye,worldEye,time)
     eye.copy(worldEye).multiplyScalar(f.world===0?1/MASS:1)
     if(!f.world&&!t)lens.update(worldEye.length()/MASS)
     const unit=f.p.length()/f.radiusUnit
     const descent=1-M.smoothstep(unit,1.1,10)
-    const phase=leaving||leavingTess?f.dest:(leavingVesper||leavingWhite||leavingFractal||leavingQuasar||leavingSupernova)?0:opening>0?7:f.world
+    const phase=leaving||leavingTess?f.dest:(leavingVesper||leavingWhite||leavingFractal||leavingQuasar||leavingSupernova||leavingManifold)?0:opening>0?7:f.world
     const disk=u.pole.value as T.Vector3
     disk.copy(normal).applyAxisAngle(forward,phase*.63)
     const dir=f.p.clone().normalize().negate()
@@ -639,6 +656,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       applyTesseractLighting(leaving||entering?tesseractSpawn:f.p,f.w,time,rig.reduced,sun,rim,bounce,ambient,scene)
     }else if(phase===6){
       applySupernovaLighting(f.p,time,rig.reduced,sun,rim,bounce,ambient,scene)
+    }else if(phase===8){
+      applyManifoldLighting(time,rig.reduced,sun,rim,bounce,ambient,scene)
     }else{
       rim.color.setHex(0x89bbff)
       sun.position.copy(dir).multiplyScalar(24)
@@ -668,11 +687,11 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     scene.environmentIntensity*=1-.96*dark
     hullLight.hullDiskCol.value.multiplyScalar(1-.95*dark)
     hullLight.hullPlanetCol.value.multiplyScalar(1-.90*dark)
-    if(leavingVesper||leavingWhite||leavingFractal||leavingQuasar||leavingSupernova){
+    if(leavingVesper||leavingWhite||leavingFractal||leavingQuasar||leavingSupernova||leavingManifold){
       const open=M.smoothstep(progress,.05,1)
-      sun.color.setHex(leavingVesper?0x9fe5ff:leavingFractal?0xffdfb4:leavingQuasar?0xffd6a0:leavingSupernova?0xd8eeff:0xfff6e8).lerp(new T.Color(0xffd5a5),open)
-      rim.color.setHex(leavingVesper?0x89bbff:leavingFractal?0x7fc4ff:leavingQuasar?0x72b8df:leavingSupernova?0xff6c8a:0xa8d8ff).lerp(new T.Color(0xffcb91),open)
-      scene.environmentIntensity=M.lerp(leavingVesper?.45:leavingFractal?.62:leavingQuasar?.64:leavingSupernova?.62:.82,.38,open)
+      sun.color.setHex(leavingVesper?0x9fe5ff:leavingFractal?0xffdfb4:leavingQuasar?0xffd6a0:leavingSupernova?0xd8eeff:leavingManifold?0x9be9df:0xfff6e8).lerp(new T.Color(0xffd5a5),open)
+      rim.color.setHex(leavingVesper?0x89bbff:leavingFractal?0x7fc4ff:leavingQuasar?0x72b8df:leavingSupernova?0xff6c8a:leavingManifold?0xc7a3ff:0xa8d8ff).lerp(new T.Color(0xffcb91),open)
+      scene.environmentIntensity=M.lerp(leavingVesper?.45:leavingFractal?.62:leavingQuasar?.64:leavingSupernova?.62:leavingManifold?.68:.82,.38,open)
       gpu.setRenderTarget(bodies)
       gpu.setClearColor(0,0)
       gpu.clear()
@@ -681,7 +700,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       u.critical.value=lens.angle
       u.warp.value=rig.reduced?0:(1-progress)*.65
     }
-    if(!phase&&!entering&&!leavingVesper&&!leavingWhite&&!leavingFractal&&!leavingQuasar&&!leavingSupernova){
+    if(!phase&&!entering&&!leavingVesper&&!leavingWhite&&!leavingFractal&&!leavingQuasar&&!leavingSupernova&&!leavingManifold){
       gpu.setRenderTarget(bodies)
       gpu.setClearColor(0,0)
       gpu.clear()
@@ -697,6 +716,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
         eye.copy(quasarSpawn).add(new V(0,18*(1-progress)**2,34*(1-progress)**2))
       }else if(toSupernova){
         eye.copy(supernovaSpawn).add(new V(0,10*(1-progress)**2,26*(1-progress)**2))
+      }else if(toManifold){
+        eye.copy(manifoldSpawn).add(new V(0,0,4*(1-progress)**2))
       }else{
         eye.set(0,0,24+17*(1-progress)**2)
       }
@@ -786,6 +807,22 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       geodesicScale.value=1
       objects.draw(gpu,cam,eye,6,f.clock,lens.angle,f.system)
       gpu.clearDepth()
+    }else if(phase===8){
+      const mu=manifoldMat.uniforms
+      mu.frame.value.copy(u.frame.value)
+      mu.plane.value.copy(u.plane.value)
+      mu.eye.value.copy(eye)
+      mu.time.value=time
+      mu.reduced.value=+rig.reduced
+      mu.uCamNear.value=cam.near
+      mu.uCamFar.value=cam.far
+      mu.uQuality.value=u.quality.value
+      gpu.setRenderTarget(main)
+      gpu.setClearColor(0x04050c,1)
+      gpu.clear(true,true,false)
+      draw(main,manifoldMat)
+      geodesicScale.value=1
+      objects.draw(gpu,cam,eye,8,f.clock,lens.angle,f.system)
     }else if(phase!==1){
       draw(main,skyMat)
       gpu.clearDepth()
@@ -961,8 +998,14 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       p.uBloomThr.value=M.lerp(p.uBloomThr.value,.92,blend)
       p.uContrast.value=M.lerp(p.uContrast.value,1.02,blend)
       p.uSat.value=M.lerp(p.uSat.value,.92,blend)
+    }else if(phase===8){
+      finalMat.uniforms.uExposure.value=.98
+      finalMat.uniforms.uBloom.value=.32
+      finalMat.uniforms.uBloomThr.value=1.08
+      finalMat.uniforms.uContrast.value=1.12
+      finalMat.uniforms.uSat.value=1.18
     }
-    const adapt=ultra&&phase===0&&!t
+    const adapt=(quality>=3||phase===8)&&(phase===0||phase===8)&&!t
     if(adapt){
       meter.uniforms.previous.value=history.texture
       meter.uniforms.elapsed.value=dt
@@ -973,7 +1016,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     }
     meterReady=adapt
     // Restore the authored exposure before crossing the horizon.
-    finalMat.uniforms.uUltra.value=adapt?M.smoothstep(unit,1.2,2.6):0
+    finalMat.uniforms.uUltra.value=adapt?(phase===8?.45*M.smoothstep(unit,0,.5):.85*M.smoothstep(unit,1.2,2.6)):0
     draw(null,finalMat)
     prewarm()
     const bpp=half===T.HalfFloatType?8:4
@@ -1004,7 +1047,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     })
     for(const res of resources)res.dispose()
     for(const res of [quad.geometry,main,probe,meter,history,nextExposure,bodies,archiveBodies,layer,reveal,archive,continuum,...bloom,stars,environment,grain,patina,lens.map,sun.shadow,dust,
-      background,skyMat,...airMaterials.values(),overlay,fractalMat,quasarMat,quasarTex,quasarVol,supernovaMat,tesseractMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
+      background,skyMat,...airMaterials.values(),overlay,fractalMat,manifoldMat,quasarMat,quasarTex,quasarVol,supernovaMat,tesseractMat,blurMat,finalMat,diagnostics,gpu])res.dispose()
   }
   return {site,rig,render,dispose,diagnostics,apparent:(target:T.Vector3)=>lens.apparent(worldEye,target,MASS),bhView,get view(){return bhView},setView,get views(){return VIEWS.length-1},setQuality:(n:number)=>{quality=n;resize([.85,.58,.8,1,1][n])},get scale(){return scale}}
 }

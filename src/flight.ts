@@ -1,10 +1,11 @@
-import { tesseractSpawn, tesseractToContinuum, tesseractToVesper, tesseractToWhite, tesseractToFractal, tesseractToQuasar, tesseractToSupernova, TESSERACT_PORTAL_RADIUS, resolveTesseractCollision } from './tesseract4d.ts'
+import { tesseractSpawn, tesseractToContinuum, tesseractToVesper, tesseractToWhite, tesseractToFractal, tesseractToQuasar, tesseractToSupernova, tesseractToManifold, tesseractReturn, TESSERACT_PORTAL_RADIUS, resolveTesseractCollision } from './tesseract4d.ts'
 import { MathUtils as M, Matrix4, Quaternion, Vector3 as V } from 'three'
 
 import {SurfaceFlight,surfaceSteps,surfaceBoost,surfaceCruise,belly,hullFloor,type LandingSite} from './surface-flight.ts'
 import {SURFACE_IDS,padHeight} from './surface-profiles.ts'
-import { sites, siteLog, exit, whiteExit, fractalExit, quasarExit, supernovaExit, tesseractExit, vesperReturn, returnGate, WHITE_W, FRACTAL_W, resolveContacts, Orrery } from './system.ts'
+import { sites, siteLog, tesseractExit, vesperReturn, returnGate, resolveContacts, Orrery } from './system.ts'
 import { fractalSpawn, fractalReturn } from './fractal.ts'
+import { manifoldSpawn, manifoldReturn } from './manifold.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
 import { supernovaSpawn, supernovaReturn } from './supernova.ts'
 import { t } from './i18n.ts'
@@ -68,16 +69,17 @@ export class Flight {
   private returnW=0
   private reentryLock=0
   private foldIndex=THRUST_STEPS.indexOf(2)
+  private manifoldIndex=THRUST_STEPS.indexOf(1)
   readonly continuumReturn=tesseractExit.clone().add(new V(0,0,3.8))
   private surfaceIndex=surfaceSteps.indexOf(1)
   get surfaceMultiplier(){return surfaceSteps[this.surfaceIndex]}
   get onGround(){return this.landing?.progress===1&&!this.landing.rising}
-  get canAdjustSpeed(){return this.landing?this.onGround:this.world===0||this.world===7}
+  get canAdjustSpeed(){return this.landing?this.onGround:this.world===0||this.world===7||this.world===8}
   selected=-1
   auto=false
   cruising=false
   thrustIndex=3
-  get throttle(){return this.onGround?this.surfaceMultiplier:this.world===7?THRUST_STEPS[this.foldIndex]:this.world===0?THRUST_STEPS[this.thrustIndex]:1}
+  get throttle(){return this.onGround?this.surfaceMultiplier:this.world===7?THRUST_STEPS[this.foldIndex]:this.world===8?THRUST_STEPS[this.manifoldIndex]:this.world===0?THRUST_STEPS[this.thrustIndex]:1}
   adjustSpeed(up:boolean){
     if(!this.canAdjustSpeed)return
     if(this.onGround){
@@ -86,6 +88,10 @@ export class Flight {
     }
     if(this.world===7){
       this.foldIndex=clamp(this.foldIndex+(up?1:-1),0,THRUST_STEPS.indexOf(4))
+      return
+    }
+    if(this.world===8){
+      this.manifoldIndex=clamp(this.manifoldIndex+(up?1:-1),0,THRUST_STEPS.indexOf(4))
       return
     }
     this.thrustIndex=clamp(this.thrustIndex+(up?1:-1),0,THRUST_STEPS.length-1)
@@ -307,7 +313,7 @@ export class Flight {
     return siteLog(body)
   }
   toggleOrbit() {
-    if(this.transit||this.world===1||this.world===3||this.world===4||this.world===7) return
+    if(this.transit||this.world===1||this.world===3||this.world===4||this.world===7||this.world===8) return
     this.auto=false
     this.escort=-1
     this.orbit = !this.orbit
@@ -381,7 +387,7 @@ export class Flight {
     }
     if(this.tracking||this.auto){
       const look=forward.clone().applyQuaternion(this.rot)
-      const inward=this.auto?to.clone().normalize():this.world===1?(this.world===1&&this.selected===1?exit:this.target?.p??sites[this.world][0].p).clone().sub(this.p).normalize():this.p.clone().normalize().negate()
+      const inward=this.auto?to.clone().normalize():this.world===1?(this.world===1&&this.selected===1?sites[1][1].p:this.target?.p??tesseractExit).clone().sub(this.p).normalize():this.p.clone().normalize().negate()
       if(inward.lengthSq()===0)inward.copy(look)
       const aim=new Quaternion().setFromUnitVectors(look,inward).multiply(this.rot)
       this.rot.rotateTowards(aim,Math.min(1.7*dt,this.rot.angleTo(aim)*turn))
@@ -432,15 +438,15 @@ export class Flight {
       }
       const normalDrive=this.world===7?48.0*this.throttle:this.world===5?6.5:this.world===6?5.5:2.05*this.throttle
       // Shift always exceeds normal thrust, and B cruise always stays fastest across all wheel steps.
-      const boostDrive=spatial?Math.max(BOOST,normalDrive*1.48):this.world===7?Math.max(185,72*this.throttle):this.world===5?22:this.world===6?18:this.world===4?9.5:8.8
-      const cruiseDrive=spatial?Math.max(CRUISE*1.38,boostDrive*1.55):this.world===7?520:this.world===5?46:this.world===6?34:this.world===4?17.5:21.0
+      const boostDrive=spatial?Math.max(BOOST,normalDrive*1.48):this.world===7?Math.max(185,72*this.throttle):this.world===5?22:this.world===6?18:this.world===8?Math.max(9.5,normalDrive*1.48):this.world===4?9.5:8.8
+      const cruiseDrive=spatial?Math.max(CRUISE*1.38,boostDrive*1.55):this.world===7?520:this.world===5?46:this.world===6?34:this.world===8?Math.max(17.5,boostDrive*1.55):this.world===4?17.5:21.0
       const drive=this.cruising?cruiseDrive:fast?boostDrive:normalDrive
       accel.addScaledVector(thrust.normalize(),drive)
       if(brake) this.v.multiplyScalar(Math.exp(-dt*3.8))
     }
     // Velocity Verlet, including a second gravity evaluation at the end of the step.
-    const gravityAt=(d:number)=>this.world===1||this.world===4||this.world===7||this.auto?0:this.gm/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
-    const maxSpeed=spatial?TRANSFER+5:this.world===7?560:this.world===5?42:this.world===6?30:this.world===4?13:16
+    const gravityAt=(d:number)=>this.world===1||this.world===4||this.world===7||this.world===8||this.auto?0:this.gm/(d*d)*(this.stabilised&&!this.orbit?capture(d):1)
+    const maxSpeed=spatial?TRANSFER+5:this.world===7?560:this.world===5?42:this.world===6?30:this.world===8?Math.max(17.5,2.05*this.throttle*1.48*1.55)*1.05:this.world===4?13:16
     this.v.addScaledVector(accel,dt*.5).clampLength(0,maxSpeed)
     this.p.addScaledVector(this.v,dt)
     this.v.addScaledVector(accel,dt*.5).addScaledVector(radial,gravityAt(r)*dt*.5)
@@ -481,24 +487,22 @@ export class Flight {
   }
   private checkTransit(returnToContinuum=false){
     const enterBH=!this.world&&this.p.length()<=MASS
-    const enterVesper=this.world===1&&this.p.distanceTo(exit)<1.55
-    const enterWhite=this.world===1&&this.w<=WHITE_W&&this.p.distanceTo(whiteExit)<1.85
-    const enterFractal=this.world===1&&this.w>=FRACTAL_W&&this.p.distanceTo(fractalExit)<1.85
-    const enterQuasar=this.world===1&&this.p.distanceTo(quasarExit)<1.85
-    const enterSupernova=this.world===1&&this.p.distanceTo(supernovaExit)<1.85
     const leaveVesper=this.world===2&&this.p.distanceTo(vesperReturn)<2.2
     const leaveWhite=this.world===3&&this.p.distanceTo(returnGate)<1.85
     const leaveFractal=this.world===4&&this.p.distanceTo(fractalReturn)<1.95
     const leaveQuasar=this.world===5&&this.p.distanceTo(quasarReturn)<2.2
     const leaveSupernova=this.world===6&&this.p.distanceTo(supernovaReturn)<2.2
-    const enterTess=this.world===1&&this.p.distanceTo(tesseractExit)<1.8
+    const leaveManifold=this.world===8&&this.p.distanceTo(manifoldReturn)<2.1
+    const enterTess=this.world===1&&this.p.distanceTo(tesseractExit)<1.95
     const tessToCont=this.world===7&&this.p.distanceTo(tesseractToContinuum)<TESSERACT_PORTAL_RADIUS
     const tessToVesper=this.world===7&&this.p.distanceTo(tesseractToVesper)<TESSERACT_PORTAL_RADIUS
     const tessToWhite=this.world===7&&this.p.distanceTo(tesseractToWhite)<TESSERACT_PORTAL_RADIUS
     const tessToFractal=this.world===7&&this.p.distanceTo(tesseractToFractal)<TESSERACT_PORTAL_RADIUS
     const tessToQuasar=this.world===7&&this.p.distanceTo(tesseractToQuasar)<TESSERACT_PORTAL_RADIUS
     const tessToSupernova=this.world===7&&this.p.distanceTo(tesseractToSupernova)<TESSERACT_PORTAL_RADIUS
-    if(enterTess||returnToContinuum||tessToCont||tessToVesper||tessToWhite||tessToFractal||tessToQuasar||tessToSupernova||enterBH||enterVesper||enterWhite||enterFractal||enterQuasar||enterSupernova||leaveVesper||leaveWhite||leaveFractal||leaveQuasar||leaveSupernova) {
+    const tessToManifold=this.world===7&&this.p.distanceTo(tesseractToManifold)<TESSERACT_PORTAL_RADIUS
+    const tessToBH=this.world===7&&this.p.distanceTo(tesseractReturn)<TESSERACT_PORTAL_RADIUS
+    if(enterTess||returnToContinuum||tessToCont||tessToVesper||tessToWhite||tessToFractal||tessToQuasar||tessToSupernova||tessToManifold||tessToBH||enterBH||leaveVesper||leaveWhite||leaveFractal||leaveQuasar||leaveSupernova||leaveManifold) {
       this.tracking=false
       this.cruising=false;this.escort=-1
       this.entry.copy(this.rot)
@@ -508,7 +512,7 @@ export class Flight {
         this.savedW=this.world===1?this.w:0
         this.rest.setFromUnitVectors(forward,new V(0,0,1))
       }
-      this.dest=(enterTess||enterBH)?7:(returnToContinuum||tessToCont)?1:(enterVesper||tessToVesper)?2:(enterWhite||tessToWhite)?3:(enterFractal||tessToFractal)?4:(enterQuasar||tessToQuasar)?5:(enterSupernova||tessToSupernova)?6:0
+      this.dest=(enterTess||enterBH)?7:(returnToContinuum||tessToCont)?1:tessToVesper?2:tessToWhite?3:tessToFractal?4:tessToQuasar?5:tessToSupernova?6:tessToManifold?8:0
       this.transit=.001
       this.orbit=false
       this.auto=false
@@ -527,7 +531,7 @@ export class Flight {
     this.dismissed=false
     this.sinceJump=0
     this.w=returning||next===7?this.savedW:0
-    this.selected=this.world===1||this.world===3||this.world===4||this.world===7?0:-1
+    this.selected=this.world===1||this.world===3||this.world===4||this.world===7||this.world===8?0:-1
     this.escort=-1
     this.rot.identity()
     if(this.world===0){
@@ -561,6 +565,10 @@ export class Flight {
       this.v.set(0,0,0)
       const aimDir=new V(0,2,0).sub(this.p).normalize()
       this.rot.setFromUnitVectors(forward,aimDir)
+    }else if(this.world===8){
+      this.p.copy(manifoldSpawn)
+      this.v.set(0,0,0)
+      this.rot.setFromUnitVectors(forward,new V(0,0,1))
     }else{
       this.p.set(0,0,24)
       this.v.set(0,0,-.43)
