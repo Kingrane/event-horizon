@@ -522,12 +522,12 @@ export class Objects {
     const sFold=makeReturnFold(supernovaReturn,14.0,5.8)
     this.supernovaGroup.add(sFold)
     // Manifold return fold & glowing pearlescent resonator relics (world 8).
-    const mFold=makeReturnFold(manifoldReturn,2.35,.95)
+    const mFold=makeReturnFold(manifoldReturn,5.6,2.35)
     const makeManifoldOrb=(pos:T.Vector3,hex:number)=>{
       const g=new T.Group();g.position.copy(pos)
-      const core=new T.Mesh(new T.SphereGeometry(.18,24,16),new T.MeshBasicMaterial({color:hex}))
-      const rA=new T.Mesh(new T.TorusGeometry(.48,.014,10,48),new T.MeshBasicMaterial({color:hex,transparent:true,opacity:.78}))
-      const rB=new T.Mesh(new T.TorusGeometry(.66,.009,8,48),new T.MeshBasicMaterial({color:0xdfe8ff,transparent:true,opacity:.52}))
+      const core=new T.Mesh(new T.SphereGeometry(.20,24,16),new T.MeshBasicMaterial({color:hex}))
+      const rA=new T.Mesh(new T.TorusGeometry(.56,.016,10,48),new T.MeshBasicMaterial({color:hex,transparent:true,opacity:.78}))
+      const rB=new T.Mesh(new T.TorusGeometry(.78,.010,8,48),new T.MeshBasicMaterial({color:0xdfe8ff,transparent:true,opacity:.52}))
       rB.rotation.x=Math.PI*.42
       g.add(core,rA,rB)
       return g

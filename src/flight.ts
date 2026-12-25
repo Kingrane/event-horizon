@@ -5,7 +5,7 @@ import {SurfaceFlight,surfaceSteps,surfaceBoost,surfaceCruise,belly,hullFloor,ty
 import {SURFACE_IDS,padHeight} from './surface-profiles.ts'
 import { sites, siteLog, tesseractExit, vesperReturn, returnGate, resolveContacts, Orrery } from './system.ts'
 import { fractalSpawn, fractalReturn } from './fractal.ts'
-import { manifoldSpawn, manifoldReturn } from './manifold.ts'
+import { manifoldSpawn, manifoldReturn, canyonPath } from './manifold.ts'
 import { quasarSpawn, quasarReturn } from './quasar.ts'
 import { supernovaSpawn, supernovaReturn } from './supernova.ts'
 import { t } from './i18n.ts'
@@ -492,7 +492,7 @@ export class Flight {
     const leaveFractal=this.world===4&&this.p.distanceTo(fractalReturn)<1.95
     const leaveQuasar=this.world===5&&this.p.distanceTo(quasarReturn)<2.2
     const leaveSupernova=this.world===6&&this.p.distanceTo(supernovaReturn)<2.2
-    const leaveManifold=this.world===8&&this.p.distanceTo(manifoldReturn)<2.1
+    const leaveManifold=this.world===8&&this.p.distanceTo(manifoldReturn)<3.8
     const enterTess=this.world===1&&this.p.distanceTo(tesseractExit)<1.95
     const tessToCont=this.world===7&&this.p.distanceTo(tesseractToContinuum)<TESSERACT_PORTAL_RADIUS
     const tessToVesper=this.world===7&&this.p.distanceTo(tesseractToVesper)<TESSERACT_PORTAL_RADIUS
@@ -568,7 +568,8 @@ export class Flight {
     }else if(this.world===8){
       this.p.copy(manifoldSpawn)
       this.v.set(0,0,0)
-      this.rot.setFromUnitVectors(forward,new V(0,0,1))
+      const ahead=canyonPath(10).sub(manifoldSpawn).normalize()
+      this.rot.setFromUnitVectors(forward,ahead)
     }else{
       this.p.set(0,0,24)
       this.v.set(0,0,-.43)
