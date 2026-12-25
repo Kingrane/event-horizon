@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {makeGrove} from './vela.ts'
+import {makeNereidMeadow} from './nereid-meadow.ts'
 import {bakeTile,segments,tileSize} from './rime-height.ts'
 import {makeRegion,makeSurfaceElevation,surfaceKindForId} from './surface-profiles.ts'
 import {Globe,nearby,tileAt,project} from './globe.ts'
@@ -158,11 +159,27 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           col=rego*(.72+.55*grit)*(vec3(.032,.038,.052)+vec3(2.3,1.88,1.38)*facing*shadow);
           col=mix(col,vec3(.06,.065,.075),haze*.28);
         }else if(kind<3.5||kind>12.5){
-          // Nereid: serene turquoise ocean at y=0 with sandy shores and green-slate islands
+          // Nereid: serene turquoise ocean at y=0 with sandy shores and lush rolling meadow hills
           float waterMask=1.-smoothstep(.08,1.2,local.y);
           float sandMask=smoothstep(.4,2.8,local.y)*(1.-smoothstep(4.,12.,local.y));
           float steep=smoothstep(.04,.44,1.-n.y);
           vec3 landCol=mix(vec3(.026,.087,.044),vec3(.135,.22,.115),salt);
+          float turfAA=1.-smoothstep(.25,1.8,length(fwidth(local)));
+          if(kind<3.5){
+            // Natural rolling meadow: rich moss valleys, olive-emerald hilltops, dry grass & wildflower flecks
+            float meadowPatch=fbm(local*vec3(.009,.02,.009)+vec3(1.7,0.,-3.1));
+            float turf=turfAA*(noise3(local*vec3(.42,.4,.42))*.55+noise3(local*vec3(1.15,.5,1.15))*.45-.5);
+            vec3 valley=vec3(.032,.064,.028);
+            vec3 meadow=vec3(.078,.124,.044);
+            vec3 sunlitTop=vec3(.132,.162,.058);
+            landCol=mix(valley,meadow,smoothstep(.24,.72,meadowPatch+.3*(salt-.5)));
+            landCol=mix(landCol,sunlitTop,smoothstep(.45,.88,meadowPatch+smoothstep(18.,105.,local.y)*.28));
+            landCol*=1.+.48*turf;
+            float dryStraw=turfAA*smoothstep(.58,.86,noise3(local*vec3(.18,.2,.18)+meadowPatch*2.1));
+            landCol=mix(landCol,vec3(.18,.16,.075),dryStraw*.34);
+            float specks=turfAA*smoothstep(.74,.92,noise3(local*vec3(.88,.3,.88)+4.2));
+            landCol=mix(landCol,vec3(.24,.21,.22),specks*.24);
+          }
           landCol=mix(landCol,vec3(.19,.174,.159)*(.64+.62*salt),max(steep,smoothstep(85.,225.,local.y)));
           landCol=mix(landCol,vec3(.77,.85,.89),smoothstep(192.,265.,local.y+salt*33.)*(1.-steep));
           landCol=mix(landCol,vec3(.42,.37,.27),sandMask*.85);
@@ -174,9 +191,15 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
             landCol*=1.-.39*wet;
           }
           vec3 crag=vec3(salt-.5,0.,grit-.5);
-          float facing=max(0.,dot(normalize(n+crag*.33),lightDir));
-          landCol*=.72+.56*smoothstep(.22,.74,salt+grit*.13);
-          vec3 litLand=landCol*(.58+.84*grit)*(vec3(.065,.092,.13)+vec3(2.4,1.95,1.45)*facing*shadow);
+          float facing=max(0.,dot(normalize(n+crag*(kind<3.5?.22:.33)),lightDir));
+          landCol*=(kind<3.5?.90+.20*smoothstep(.22,.74,salt+grit*.13):.72+.56*smoothstep(.22,.74,salt+grit*.13));
+          float duskLand=exp(-abs(lightDir.y+.012)*9.5);
+          float dayLand=smoothstep(-.12,.24,lightDir.y);
+          vec3 landAmb=kind<3.5?mix(vec3(.062,.076,.138),vec3(.125,.155,.215),dayLand)+vec3(.095,.058,.072)*duskLand:vec3(.065,.092,.13);
+          vec3 sunTintL=kind<3.5?mix(vec3(1.55,.82,.56),vec3(2.4,1.95,1.45),smoothstep(.0,.28,lightDir.y)):vec3(2.4,1.95,1.45);
+          vec3 viewLand=normalize(vec3(-relative.x,max(1.,-relative.y),-relative.z));
+          float crestRim=kind<3.5?pow(max(0.,dot(viewLand,-lightDir)),3.)*pow(1.-max(0.,n.y),.65)*duskLand*.38:0.;
+          vec3 litLand=landCol*(.74+.52*grit)*(landAmb+sunTintL*(facing*shadow+crestRim));
           // Filter out unresolved chop, broadening the reflected stellar disc
           // instead of flashing isolated pixels along the far horizon.
           vec2 uv=local.xz;
@@ -217,6 +240,20 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
             litWater+=vec3(.012,.43,.32)*bloom*(1.-smoothstep(-.25,.12,lightDir.y));
           }
           col=mix(litLand,litWater,waterMask);
+          if(kind<3.5){
+            float dSky=smoothstep(-.12,.24,lightDir.y);
+            float dDusk=exp(-abs(lightDir.y+.012)*9.5);
+            vec3 hCol=mix(mix(vec3(.055,.048,.115),vec3(.30,.165,.235),dDusk),vec3(.20,.38,.58),smoothstep(.08,.34,lightDir.y));
+            float fwdGlow=pow(max(0.,dot(normalize(relative),lightDir)),5.);
+            hCol+=vec3(.62,.24,.15)*dDusk*fwdGlow*.65;
+            float nHaze=1.-exp(-d*.000185);
+            col=mix(col,hCol,nHaze*.78);
+            // Output straight terrain + matching aerial haze without extra terrainColor dusk wash
+            float op=detailMask(d);
+            if(regional>.5)op=(1.-smoothstep(.40,.49,mapEdge))*(1.-smoothstep(6300.,8150.,d));
+            gl_FragColor=vec4(col,blend*op);
+            return;
+          }
           col=mix(col,vec3(.19,.31,.466),haze*.73);
         }else if(kind<4.5){
           // Lyra: deep cobalt-sapphire & silver drifting gas-giant cloud ocean
@@ -317,7 +354,15 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
   mistVeil.renderOrder=-4
   mistVeil.frustumCulled=false
   mistVeil.visible=false
-  group.add(mistVeil)
+  const meadow=makeNereidMeadow({
+    lightDir:material.uniforms.lightDir,
+    toLocal:material.uniforms.toLocal,
+    time:material.uniforms.time,
+    cloudShade:material.uniforms.cloudShade,
+    blend:material.uniforms.blend,
+  })
+  material.addEventListener('dispose',()=>{meadow.dispose()})
+  group.add(mistVeil,meadow.group)
   type Patch={face:number,x:number,z:number,heights?:Float32Array,data?:PatchData,mesh?:T.Mesh}
   const tiles=new Map<string,Patch>()
   let ridges:Patch|undefined
@@ -383,6 +428,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     if(ridges)release(ridges)
     ridges=undefined
     material.uniforms.mapReady.value=0
+    meadow.clear()
     tiles.clear()
     group.visible=false
   }
@@ -448,6 +494,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     mistVeil.visible=activeKind>=4&&activeKind<=6
     mistVeil.quaternion.copy(globe.frame)
     origin.copy(globe.up).multiplyScalar(globe.grid.r)
+    meadow.update(visible,activeKind,material.uniforms.height.value*10,tiles.size,globe,origin,ground)
     if(ridges?.mesh){
       ridges.mesh.position.subVectors(ridges.mesh.userData.center,origin)
       setHorizon(ridges)
