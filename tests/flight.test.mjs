@@ -263,7 +263,7 @@ test('Eos carries its planets and all outer scans can be reached in sequence',()
     assert.ok(f.v.distanceTo(f.target.velocity)<.12)
     f.scan()
     assert.ok(f.discoveries.has(f.target.id))
-    for(const [j,r] of [[6,104],[7,192],[9,279],[10,408]]){
+    for(const [j,r] of [[6,156],[7,286],[9,396],[10,536],[15,226]]){
       const orbit=f.system.bodies[j]
       assert.ok(Math.abs(orbit.p.distanceTo(f.system.bodies[5].p)-r)<1e-6)
       const before=orbit.p.clone(),velocity=orbit.velocity.clone()

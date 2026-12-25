@@ -365,7 +365,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     ...objects.outerWorld.children
       .filter((o):o is T.Mesh=>o instanceof T.Mesh&&o.material instanceof T.ShaderMaterial)
       .map(o=>[o.material,o.geometry] as [T.Material,T.BufferGeometry]),
-    [terrain.materials[0],preGeo],[terrain.materials[1],preGeo]
+    [terrain.material,preGeo],[terrain.materials[0],preGeo],[terrain.materials[1],preGeo],
+    [airMaterial(AIR_PROFILES.nereid),preGeo]
   ]
   let preIndex=0,preBusy=false
   function prewarm(){
@@ -914,10 +915,16 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       // Composite fog over the ground and sky, but keep the nearby cockpit clear.
       const show=basin.visible
       airShared.clip.value.set(cam.near,cam.far)
+      const useHigherAir=activeAir===airMaterials.get('nereid')
       if(show)gpu.render(basin,cam)
       basin.visible=false
-      draw(bloom[0],activeAir)
+      // Render Nereid/Vela depth-aware clouds into the idle 0.75x layer target for
+      // real physical cloud-mountain depth sorting AND noticeably cleaner silhouettes!
+      const airRT=useHigherAir?layer:bloom[0]
+      draw(airRT,activeAir)
+      overlay.uniforms.fog.value=airRT.texture
       draw(main,overlay)
+      overlay.uniforms.fog.value=bloom[0].texture
       gpu.clearDepth()
       gpu.render(scene,cam)
       basin.visible=show

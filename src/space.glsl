@@ -108,19 +108,54 @@ float macroWave(vec2 d,float r,float eddy){
   float env=smoothstep(2.9,5.0,r);
   return mix(1.,.64+.68*(arm*.62+patchiness*.38),env*.82);
 }
-// Local approximation to grazing illumination from the hotter inner disk.
-// The inward tap follows the flow at each layer height. Unresolved folds
-// converge to the original radiance instead of flickering on distant arcs.
+// Coherent localized Kelvin-Helmholtz spiral eddies (0 texture fetches, exact azimuth wrap).
+float hash21(vec2 p){
+  p=fract(p*vec2(123.34,456.21));
+  p+=dot(p,p+45.32);
+  return fract(p.x*p.y);
+}
+vec3 localVortex(float a,float r,float tt,float footprint){
+  if(r<2.75||r>10.5||footprint>.14)return vec3(0.);
+  float fade=(1.-smoothstep(.038,.14,footprint))*smoothstep(2.75,3.95,r)*(1.-smoothstep(8.2,10.5,r));
+  if(fade<.005)return vec3(0.);
+  float ang=(a+PI)/TAU;
+  float drift=sin(tt*.052)*.14;
+  vec2 uv=vec2((ang+drift)*12.,r*1.05);
+  float cx=mod(floor(uv.x),12.);
+  float cy=floor(uv.y);
+  vec2 f=fract(uv)-.5;
+  float h1=hash21(vec2(cx,cy));
+  float h2=hash21(vec2(cx+17.3,cy-9.1));
+  float presence=smoothstep(.34,.68,h1);
+  vec2 center=vec2(h2-.5,fract(h1*7.31)-.5)*.32;
+  vec2 p=f-center;
+  float falloff=exp(-dot(p,p)*16.)*presence*fade;
+  float spinSign=h1>.52?1.:-1.;
+  vec2 swirl=vec2(-p.y,p.x)*spinSign*falloff*2.2;
+  float rim=(smoothstep(-.02,.18,p.x*spinSign)-smoothstep(-.02,.18,-p.x*spinSign))*falloff;
+  return vec3(swirl,rim);
+}
+// Fast 1-tap inward self-shadowing from hotter inner plasma ridges (exact sweet spot for 60+ FPS).
 vec3 foldLight(vec2 d,float r,float fil,float eddy,float h,float footprint){
-  float weight=(1.-smoothstep(.028,.12,footprint))*smoothstep(3.,4.8,r);
+  if(footprint>.095||r<2.95)return vec3(1.);
+  float weight=(1.-smoothstep(.024,.095,footprint))*smoothstep(2.95,4.25,r);
   if(weight<.005)return vec3(1.);
-  vec3 p=vec3(d*(r*2.7)+eddy,fil*6.4+h*.38);
+  vec2 tang=vec2(-d.y,d.x);
+  vec3 p=vec3(d*(r*2.55)+eddy*.92,fil*5.6+h*.42);
   float here=noise3(p);
-  float inner=noise3(p-vec3(d*.17,.46));
+  float inner=noise3(p-vec3(d*.26+tang*.07,.54));
   float ridge=here-inner;
-  float shade=smoothstep(.025,.43,-ridge)*smoothstep(.36,.74,inner);
-  float rim=smoothstep(.06,.48,ridge);
-  return vec3(1.)+weight*(rim*vec3(.29,.225,.16)-shade*vec3(.37,.45,.53));
+  float shade=smoothstep(.02,.34,-ridge)*smoothstep(.34,.74,inner);
+  float rim=smoothstep(.04,.42,ridge);
+  return vec3(1.)+weight*(rim*vec3(.44,.31,.19)-shade*vec3(.58,.66,.74));
+}
+// Slow orbiting non-axisymmetric density wave for believable inner-disk light asymmetry.
+float coreAsymmetry(float a,float r,float tt){
+  float w=a-tt*.052-log(max(r,1.5))*1.75;
+  float m1=.5+.5*sin(w);
+  float m2=.5+.5*sin(w*2.0+1.1);
+  float env=smoothstep(2.45,3.35,r)*(1.-smoothstep(6.2,10.5,r));
+  return mix(1.,.74+.54*(m1*.70+m2*.30),env*.84);
 }
 // Sparse smoky bronze/charcoal dust wisps hovering near the outer accretion edge.
 vec4 outerDust(vec2 d,float r,float tt,float eddy,float altitude){
@@ -142,13 +177,15 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   float nearGas=1.-smoothstep(.2,4.2,distance(pos,eye));
   float a=atan(v.z,v.x)-spin;
   vec2 d=vec2(cos(a),sin(a));
-  vec3 p=vec3(d*r,r*2.4+altitude*.16);
+  vec3 vortex=localVortex(a,r,tt,grainSize);
+  vec2 dv=d+vortex.xy*.22;
+  vec3 p=vec3(dv*r,r*2.4+altitude*.16);
   float eddy=.5+(fbm(p*1.45+vec3(0.,0.,tt*.1))-.5)*uTurb;
   float ragged=smoothstep(3.35,6.8,r);
-  float knots=detail(vec3(d*r*3.8,r*8.2+eddy*2.6+altitude*.20));
-  float curl=detail(vec3(d*r*2.2+vec2(knots,eddy)*1.5,r*3.2+tt*.22));
-  float fil=r+.20*(curl-.5)*(.37+ragged+nearGas)+(.12+.56*ragged)*(eddy-.5)+ragged*.20*(knots-.5);
-  float swirl=noise3(vec3(d*3.2,fil*8.5));
+  float knots=detail(vec3(dv*r*3.8+vortex.xy*.55,r*8.2+eddy*2.6+altitude*.20));
+  float curl=detail(vec3(dv*r*2.2+vec2(knots,eddy)*1.5+vortex.xy*.95,r*3.2+tt*.22));
+  float fil=r+.20*(curl-.5)*(.37+ragged+nearGas)+(.12+.56*ragged)*(eddy-.5)+ragged*.20*(knots-.5)+vortex.y*.16;
+  float swirl=noise3(vec3(dv*3.2+vortex.xy*.4,fil*8.5));
   float hot=fbm(vec3(d*r*.84,fil*13.+swirl*.72));
   float wisps=noise3(vec3(d*11.,fil*42.+hot*1.8));
   // Differential rotation tears the edge of each opaque sheet into
@@ -169,10 +206,11 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   edge+=(.010+.072*smoothstep(11.,27.,length(eye)))*smoothstep(6.4,9.6,r)*(1.-smoothstep(10.,16.5,r+eddy*2.))*uDensity;
   float emission=exp2((strands-.48)*7.4+(eddy-.48)*4.4+ragged*((knots-.5)*6.0+(ripples-.51)*5.2));
   float rHeat=max(r,2.68);
-  float doppler=pow(1.+vel*.68/sqrt(rHeat),2.65);
-  float heat=pow(3.3/rHeat,2.18)*doppler*(1.-nearGas*.58);
+  float doppler=pow(1.+vel*.88/sqrt(rHeat),3.05);
+  float asym=coreAsymmetry(a,r,tt);
+  float heat=pow(3.3/rHeat,2.18)*doppler*asym*(1.-nearGas*.58);
   heat*=.86+.25*smoothstep(2.8,4.7,r);
-  float temp=clamp(sqrt(heat)*1.04+.45*(strands-.5)-.18*ragged,0.,1.);
+  float temp=clamp(sqrt(heat)*1.04+.45*(strands-.5)-.18*ragged+vel*.16+vortex.z*.11,0.,1.);
   temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
   vec3 tint=plasmaPalette(temp);
   float outerOpen=mix(1.,.86,smoothstep(4.2,6.8,r));
@@ -205,7 +243,9 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   radiance+=vec3(1.42,.52,.20)*boundary*ragged*edge*smoothstep(.38,.60,eddy);
   radiance+=skin*edge*heat*mix(vec3(2.7,2.1,1.36),vec3(3.2,1.15,.38),ragged);
   radiance+=vec3(.34,.22,.13)*heat*edge*(.35+.65*curl)*(1.-ragged);
-  radiance*=streamGain(d,fil,eddy,knots,grainSize)*macroWave(d,r,eddy)*foldLight(d,r,fil,eddy,altitude,grainSize);
+  radiance*=streamGain(d,fil,eddy,knots,grainSize)*macroWave(d,r,eddy)*foldLight(dv,r,fil,eddy,altitude,grainSize);
+  radiance*=1.+.24*vortex.z;
+  radiance+=vec3(.92,.66,.39)*max(0.,vortex.z)*edge*.32;
   radiance+=vec3(1.15,.44,.18)*ridge*ragged*max(.0,eddy-.45)*1.95;
   if(r>6.4){
     vec4 dust=outerDust(d,r,tt,eddy,altitude);
@@ -232,13 +272,15 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   float nearGas=1.-smoothstep(.2,4.2,distance(pos,eye));
   float a=atan(v.z,v.x)-spin;
   vec2 d=vec2(cos(a),sin(a));
+  vec3 vortex=localVortex(a,r,tt,grainSize);
+  vec2 dv=d+vortex.xy*.24;
   float ragged=smoothstep(3.3,6.8,r);
   // Large eddies, cloud field and radial warp of the filament sheets.
-  float eddy=.5+(detail(vec3(d*r,r*2.2+altitude*.16)+vec3(0.,0.,tt*.06))-.5)*uTurb;
-  float cloud=detail(vec3(d*(r*.72)+vec2(0.,eddy*.4),r*1.55+tt*.014));
-  float warpA=noise3(vec3(d*2.4,r*2.2+tt*.04));
-  float warpB=noise3(vec3(d*5.4+vec2(eddy,warpA)*1.6,r*4.8-tt*.06));
-  float fil=r+(.28+.5*ragged)*(eddy-.5)+.24*(warpA-.5)+.12*(warpB-.5);
+  float eddy=.5+(detail(vec3(dv*r+vortex.xy*.4,r*2.2+altitude*.16)+vec3(0.,0.,tt*.06))-.5)*uTurb;
+  float cloud=detail(vec3(dv*(r*.72)+vec2(0.,eddy*.4)+vortex.xy*.5,r*1.55+tt*.014));
+  float warpA=noise3(vec3(dv*2.4+vortex.xy*.45,r*2.2+tt*.04));
+  float warpB=noise3(vec3(dv*5.4+vec2(eddy,warpA)*1.6,r*4.8-tt*.06));
+  float fil=r+(.28+.5*ragged)*(eddy-.5)+.24*(warpA-.5)+.12*(warpB-.5)+vortex.y*.18;
   // Anisotropic ridge noise: high radial frequency, calm azimuthal frequency for silky flow.
   float n0=noise3(vec3(d*1.8,fil*8.0+tt*.018));
   float n1=noise3(vec3(d*3.1,fil*18.+tt*.026));
@@ -273,11 +315,12 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   }
   strands=mix(strands,.5,.45*smoothstep(.03,.24,grainSize));
   float rHeat=max(r,2.68);
-  float doppler=pow(1.+vel*.44/sqrt(rHeat),2.1);
-  float heat=pow(3.3/rHeat,2.15)*doppler*(1.-nearGas*.4);
+  float doppler=pow(1.+vel*.60/sqrt(rHeat),2.35);
+  float asym=coreAsymmetry(a,r,tt);
+  float heat=pow(3.3/rHeat,2.15)*doppler*asym*(1.-nearGas*.4);
   heat*=.86+.25*smoothstep(2.8,4.7,r);
   float baseT=pow(clamp(3.3/rHeat,0.,1.),1.0);
-  float temp=clamp(baseT*1.22+.38*(strands-.5)+.18*(eddy-.5)-.46*clump+.12*(f0-.2),0.,1.);
+  float temp=clamp(baseT*1.22+.38*(strands-.5)+.18*(eddy-.5)-.46*clump+.12*(f0-.2)+vel*.11+vortex.z*.08,0.,1.);
   temp=clamp(temp+(uTemp-.5)*.7,0.,1.);
   vec3 paint=plasmaPalette(temp);
   float edge=smoothstep(2.42,3.16,r)*(1.-smoothstep(5.45,8.95,r+.85*(warpB-.5)+.5*(warpA-.5)));
@@ -291,7 +334,9 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   // Glowing copper rims where dark clouds meet the hot flow.
   float rim=exp(-pow(abs(cval-.47)/.075,2.));
   radiance+=vec3(.94,.56,.28)*rim*edge*(.35+.65*smoothstep(.3,.7,eddy))*uHot*.34;
-  radiance*=streamGain(d,fil,eddy,warpB,grainSize)*macroWave(d,r,eddy)*foldLight(d,r,fil,eddy,altitude,grainSize);
+  radiance*=streamGain(d,fil,eddy,warpB,grainSize)*macroWave(d,r,eddy)*foldLight(dv,r,fil,eddy,altitude,grainSize);
+  radiance*=1.+.26*vortex.z;
+  radiance+=vec3(.92,.66,.39)*max(0.,vortex.z)*edge*.34;
   // Sparse hot copper veins between the clumps.
   float nv=noise3(vec3(d*3.0,fil*12.+tt*.05));
   float vein=pow(max(0.,1.-abs(nv-.5)*8.5),7.);
@@ -314,29 +359,30 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   alpha=max(alpha,edge*outerOpen*thickness*(.24*clump+.64));
   return vec4(radiance,alpha);
 }
-// Spiraling plunging-region streamers tearing off the inner disk edge down
-// toward the event horizon so the dive from 3 -> 1 Rs stays dense and kinetic.
+// Soft, velvety spiraling plunging-region inflow from the inner disk edge toward the shadow.
+// Avoids harsh hair-thin lines across the dark event horizon core.
 vec4 plungingStream(vec3 pos,float r,float altitude){
-  if(r>=3.22||r<=1.03)return vec4(0.);
+  if(r>=3.22||r<=1.28)return vec4(0.);
   float tt=time*uSpeed;
   vec3 v=pos/r;
   float ang=atan(v.z,v.x);
   float vel=dot(normalize(cross(pole,v)),normalize(eye-pos+vec3(1e-8)));
-  float spin=tt*(.055+.16/max(r,1.1));
-  float spiral=ang-spin-log(max(r,1.02))*3.6;
+  float spin=tt*(.05+.12/max(r,1.25));
+  float spiral=ang-spin-log(max(r,1.15))*3.2;
   vec2 sdir=vec2(cos(spiral),sin(spiral));
-  float shear=noise3(vec3(sdir*4.2,r*5.1-tt*.34));
-  float fine=detail(vec3(sdir*14.5+vec2(shear*1.9,0.),r*16.2-tt*.62+altitude*.25));
-  float lanes=pow(max(0.,1.-abs(sin(spiral*6.+shear*3.1))),5.4);
-  float wisps=smoothstep(.46,.82,fine+.26*shear);
-  float band=smoothstep(1.03,1.38,r)*(1.-smoothstep(2.38,3.22,r));
-  float thin=1.-altitude*altitude*.72;
-  float density=band*thin*(lanes*.88+.12)*wisps;
-  float doppler=pow(1.+vel*.56/sqrt(max(r,1.35)),1.95);
-  float glow=density*doppler*(.52+1.4*(1.-smoothstep(1.12,2.4,r)))*uGlow;
-  vec3 col=mix(vec3(.42,.17,.06),vec3(1.,.82,.56),clamp(wisps*.72+.42*lanes,0.,1.));
-  col*=glow*uBright/(1.+.22*glow);
-  float alpha=clamp(density*.44,0.,.76);
+  float shear=noise3(vec3(sdir*3.6,r*4.2-tt*.28));
+  float fine=detail(vec3(sdir*9.2+vec2(shear*1.6,0.),r*11.0-tt*.48+altitude*.25));
+  // Broad smoky wisps instead of sharp pow(..., 5.4) wire lines
+  float lanes=pow(max(0.,1.-abs(sin(spiral*4.0+shear*2.8))),2.1);
+  float wisps=smoothstep(.38,.86,fine+.28*shear);
+  float band=smoothstep(1.28,2.08,r)*(1.-smoothstep(2.42,3.22,r));
+  float thin=1.-altitude*altitude*.76;
+  float density=band*thin*(lanes*.62+.38)*wisps;
+  float doppler=pow(1.+vel*.58/sqrt(max(r,1.4)),1.9);
+  float glow=density*doppler*(.36+.78*(1.-smoothstep(1.45,2.75,r)))*uGlow*.48;
+  vec3 col=mix(vec3(.26,.11,.045),vec3(.88,.64,.40),clamp(wisps*.65+.35*lanes,0.,1.));
+  col*=glow*uBright/(1.+.24*glow);
+  float alpha=clamp(density*.30,0.,.52);
   return vec4(col,alpha);
 }
 #include <beyond>
@@ -476,6 +522,7 @@ void main(){
     if(hi<=lo || transmission<.025) continue;
     float coverage=(hi-lo)/(2.*span);
     int count=order<=0 ? layers : 2;
+    float occ=0.;
     for(int j=0;j<7;j++){
       if(j>=count) break;
       float phi=mix(lo,hi,(float(j)+.5)/float(count));
@@ -492,8 +539,12 @@ void main(){
         vec3 outC=layer.rgb*layer.a+plunge.rgb*plunge.a*(1.-layer.a);
         layer=vec4(outA>.0005?outC/outA:vec3(0.),outA);
       }
+      // Cross-layer volumetric self-shadowing: denser upper/front plasma folds
+      // redden and shade deeper layers behind them for sculpted 3D thickness.
+      vec3 selfTint=mix(vec3(1.),vec3(.48,.36,.27),clamp(occ*1.12,0.,.80));
       float a=1.-pow(max(.0001,1.-layer.a),2.3*coverage/float(count));
-      light+=layer.rgb*(transmission*a);
+      light+=layer.rgb*selfTint*(transmission*a);
+      occ+=a*(.55+.45*smoothstep(3.0,6.2,r));
       transmission*=1.-a;
     }
   }

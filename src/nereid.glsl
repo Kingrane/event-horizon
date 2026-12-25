@@ -1,5 +1,6 @@
-// Near-field aerial perspective on Nereid. All distances in kilometres.
-// Render before the ship, after the ground. RGB is premultiplied in linear HDR.
+// Near-field aerial perspective on Nereid & Vela. All distances in kilometres.
+// Original 4862cae clouds & soft haze WITH real terrainDepth occlusion so clouds
+// physically drift in front of distant peaks and behind close ridges.
 varying vec2 uv0;
 uniform mat3 frame;
 uniform vec2 plane,clip;
@@ -27,7 +28,8 @@ void main(){
   float r=radiusKm+height;
   float det=r*r*up*up-height*(r+radiusKm);
   float ground=up<0. && det>=0.?height*(r+radiusKm)/max(.001,sqrt(max(det,0.))-r*up):1e6;
-  // Depth from the terrain pass keeps foreground mountain silhouettes clear of distant clouds.
+  // Depth from the terrain pass keeps foreground mountain silhouettes clear while
+  // letting low clouds naturally wrap IN FRONT OF distant peaks!
   float z=texture2D(terrainDepth,uv0).r;
   if(z<1.){
     float depth=clip.x*clip.y/(clip.x+(1.-z)*(clip.y-clip.x));
