@@ -5,16 +5,15 @@ float selenTerrace(float r){
   return (i+smoothstep(.16,.40,t-i))/3.;
 }
 float selenProfile(float q,float dep,float rimH,float peakH){
-  if(q>=1.75)return 0.;
-  float crest=exp(-pow((q-1.)/.13,2.));
-  float apron=.24*exp(-pow((q-.98)/.44,2.));
-  float h=rimH*(crest+apron)*(1.-smoothstep(1.25,1.75,q));
+  if(q>=1.85)return 0.;
+  // Smooth natural parabolic impact bowl with soft outer ejecta apron (zero bullseye rings!)
+  float crest=exp(-pow((q-1.)/.19,2.));
+  float apron=.26*exp(-pow((q-1.02)/.52,2.));
+  float h=rimH*(crest+apron)*(1.-smoothstep(1.25,1.85,q));
   if(q<1.){
-    float t=clamp((q-.38)/.62,0.,1.);
-    float y=t*3.,iy=floor(y),fr=y-iy;
-    float wall=(iy+smoothstep(.16,.40,fr))/3.;
-    h-=dep*(1.-wall);
-    h+=peakH*exp(-pow(q/.24,2.));
+    float bowl=pow(clamp(q,0.,1.),1.85);
+    h-=dep*(1.-bowl);
+    h+=peakH*exp(-pow(q/.22,2.));
   }
   return h;
 }
@@ -63,20 +62,19 @@ void shadeSelen(in vec3 n,in vec3 p,in vec3 view,in vec3 sunDir,in vec3 axis,in 
     else {c=vec3(-.2593,-.9444,-.202);rad=.115;dep=1.13;rimH=.31;peakH=0.;}
     vec3 dvec=p-c;
     float dch=length(dvec);
-    float q=dch/rad;
-    if(q<1.75){
-      float hA=selenProfile(min(q+.004,1.75),dep,rimH,peakH);
-      float hB=selenProfile(max(q-.004,0.),dep,rimH,peakH);
-      grad3+=dvec/max(dch,1e-4)*((hA-hB)/.008/rad);
-      float crest=exp(-pow((q-1.)/.13,2.));
-      crRim=max(crRim,crest*(1.-smoothstep(1.20,1.55,q)));
+    // Subtle organic rim irregularity so craters look natural, never compass-drawn saucers
+    float warp=1.+.11*(r1-.5)+.06*(r2-.5);
+    float q=(dch/rad)*warp;
+    if(q<1.85){
+      float hA=selenProfile(min(q+.008,1.85),dep,rimH,peakH);
+      float hB=selenProfile(max(q-.008,0.),dep,rimH,peakH);
+      grad3+=dvec/max(dch,1e-4)*((hA-hB)/.016/rad);
+      float crest=exp(-pow((q-1.)/.18,2.));
+      crRim=max(crRim,crest*(1.-smoothstep(1.22,1.65,q)));
       if(q<1.){
-        float t=clamp((q-.38)/.62,0.,1.);
-        float y=t*3.,iy=floor(y),fr=y-iy;
-        crFloor=max(crFloor,1.-smoothstep(.30,.42,q));
-        float wallPart=smoothstep(.38,.48,q)*(1.-smoothstep(.94,1.,q));
-        crWall=max(crWall,wallPart);
-        crRiser=max(crRiser,wallPart*smoothstep(.10,.27,fr)*(1.-smoothstep(.27,.46,fr)));
+        crFloor=max(crFloor,1.-smoothstep(.35,.82,q));
+        float wallPart=smoothstep(.45,.72,q)*(1.-smoothstep(.90,1.02,q));
+        crWall=max(crWall,wallPart*.65);
       }
     }
   }
@@ -108,11 +106,11 @@ void shadeSelen(in vec3 n,in vec3 p,in vec3 view,in vec3 sunDir,in vec3 axis,in 
   albedo=mix(albedo,rock,triser*(.18+.22*high)*(1.-maria*.4));
   albedo=mix(albedo,albedo*vec3(.86,.88,.93),wrinkleEdge*.36);
   albedo=mix(albedo,rock,ridgeRock);
-  float rockMask=clamp(crWall*(.52+.34*crRiser)+crRim*.08+slope*.46,0.,1.);
+  float rockMask=clamp(crWall*.32+crRim*.06+slope*.42,0.,1.);
   albedo=mix(albedo,rock,rockMask*(.86+.14*strata));
   albedo=mix(albedo,vec3(.89,.90,.87),high*.22);
-  albedo=mix(albedo,vec3(.94,.94,.90),clamp(crRim*.78+rimCrest*.30,0.,.86));
-  albedo=mix(albedo,vec3(.17,.19,.24),clamp(crFloor*.60+maria*.24,0.,.76));
+  albedo=mix(albedo,vec3(.82,.83,.81),clamp(crRim*.42+rimCrest*.26,0.,.62));
+  albedo=mix(albedo,vec3(.19,.21,.26),clamp(crFloor*.34+maria*.24,0.,.65));
   // Fine regolith detail only when it is resolved.
   float footprint=length(fwidth(p));
   float nearDetail=1.-smoothstep(.0003,.0015,footprint);

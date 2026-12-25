@@ -299,14 +299,13 @@ export class Objects {
           impact-=ray*dot(impact,ray);
           float r=length(impact)/22.;
           vec3 dir=normalize(impact+vec3(1e-6));
-          float stream=fbm(dir*5.+time*.016);
-          float bend=stream*2.+time*.046;
-          float turbulence=fbm(dir*32.+bend);
-          float plume=noise3(dir*84.+bend+stream*4.);
-          turbulence*=.62+.9*plume;
+          // Soft low-frequency volumetric corona (no 32x/84x high-frequency rays that
+          // race across the disc like a 2.5D sticker when strafing past Eos).
+          float stream=fbm(dir*3.2+time*.010);
+          float soft=fbm(dir*6.5+stream*1.4+time*.018);
           float h=max(0.,r-1.);
-          float a=(1.-smoothstep(1.25,1.56,r))*(1.15*exp(-h*65.)+.27*exp(-h*(16.-13.*stream)));
-          gl_FragColor=vec4(vec3(2.4,1.03,.31),a*(.07+1.1*turbulence*turbulence));
+          float a=(1.-smoothstep(1.22,1.58,r))*(.92*exp(-h*20.)+.28*exp(-h*(7.5-4.5*stream)));
+          gl_FragColor=vec4(vec3(2.1,.96,.34),a*(.34+.66*soft));
         }`
     }))
     corona.scale.setScalar(1.6)

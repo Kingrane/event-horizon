@@ -263,14 +263,6 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     void main(){gl_FragColor=texture2D(fog,uv0);}`,{fog:bloom[0].texture})
   overlay.transparent=true
   overlay.premultipliedAlpha=true
-  // Hardware depth-masked sky/cloud composite for Nereid (zero feedback loop,
-  // 100% razor-sharp 1920x1080 mountain, grass and tree silhouettes).
-  const overlaySky=new T.ShaderMaterial({
-    vertexShader:`varying vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,1.,1.);}`,
-    fragmentShader:`varying vec2 uv0;uniform sampler2D fog;void main(){gl_FragColor=texture2D(fog,uv0);}`,
-    uniforms:{fog:{value:bloom[0].texture}},
-    transparent:true,premultipliedAlpha:true,depthTest:true,depthFunc:T.LessEqualDepth,depthWrite:false
-  })
   const atmosphereNoise=noiseField(grain.image.data as Uint8Array)
   const weatherDrift=new V(.0032,.00052,-.0017)
   const sunsetLight=new T.Color(0xff8242),skylight=new T.Color(0x8dbfff)
@@ -374,7 +366,7 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       .filter((o):o is T.Mesh=>o instanceof T.Mesh&&o.material instanceof T.ShaderMaterial)
       .map(o=>[o.material,o.geometry] as [T.Material,T.BufferGeometry]),
     [terrain.material,preGeo],[terrain.materials[0],preGeo],[terrain.materials[1],preGeo],
-    [airMaterial(AIR_PROFILES.nereid),preGeo],[overlaySky,preGeo]
+    [airMaterial(AIR_PROFILES.nereid),preGeo]
   ]
   let preIndex=0,preBusy=false
   function prewarm(){
@@ -923,19 +915,16 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       // Composite fog over the ground and sky, but keep the nearby cockpit clear.
       const show=basin.visible
       airShared.clip.value.set(cam.near,cam.far)
-      const useDepthSky=activeAir===airMaterials.get('nereid')
+      const useHigherAir=activeAir===airMaterials.get('nereid')
       if(show)gpu.render(basin,cam)
       basin.visible=false
-      draw(bloom[0],activeAir)
-      if(useDepthSky){
-        // Re-bind main without clearing depth so LessEqualDepth masks sky/clouds cleanly behind terrain
-        // on both Nereid AND Vela (zero feedback loop, zero blue sky wash over mountains!).
-        quad.material=overlaySky
-        gpu.setRenderTarget(main)
-        gpu.render(quad,flat)
-      }else{
-        draw(main,overlay)
-      }
+      // Render Nereid/Vela depth-aware clouds into the idle 0.75x layer target for
+      // real physical cloud-mountain depth sorting AND noticeably cleaner silhouettes!
+      const airRT=useHigherAir?layer:bloom[0]
+      draw(airRT,activeAir)
+      overlay.uniforms.fog.value=airRT.texture
+      draw(main,overlay)
+      overlay.uniforms.fog.value=bloom[0].texture
       gpu.clearDepth()
       gpu.render(scene,cam)
       basin.visible=show

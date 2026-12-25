@@ -267,18 +267,14 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           }
           col=mix(litLand,litWater,waterMask);
           if(kind<3.5){
-            // Sync aerial haze smoothly to the restored 4862cae nereid.glsl sky
+            // Subtle valley mist only; atmospheric sky haze is applied cleanly with real
+            // depth sorting by nereid.glsl (no double-haze wash!).
             float dSky=smoothstep(-.116,.23,lightDir.y);
             float dDusk=exp(-abs(lightDir.y+.012)*10.);
-            vec3 hCol=mix(vec3(.004,.009,.023),vec3(.19,.36,.56),dSky);
-            float fwdGlow=pow(max(0.,dot(normalize(relative),lightDir)),5.);
-            hCol+=vec3(1.,.26,.055)*dDusk*(.13+.95*fwdGlow);
             float mistNoise=.55+.45*noise3(local*vec3(.0045,.01,.0045)+vec3(time*.012,0.,0.));
-            float valleyMist=exp(-max(0.,local.y-2.)*.042)*smoothstep(240.,1350.,d)*mistNoise*.36;
+            float valleyMist=exp(-max(0.,local.y-2.)*.042)*smoothstep(240.,1350.,d)*mistNoise*.32;
             vec3 mistCol=mix(vec3(.12,.14,.22),vec3(.42,.34,.36),dDusk*.7)*(.45+.55*dSky);
-            col=mix(col,mistCol,clamp(valleyMist,0.,.48));
-            float nHaze=1.-exp(-d*.00021);
-            col=mix(col,hCol,nHaze*.78);
+            col=mix(col,mistCol,clamp(valleyMist,0.,.42));
             float op=detailMask(d);
             if(regional>.5)op=(1.-smoothstep(.40,.49,mapEdge))*(1.-smoothstep(6300.,8150.,d));
             gl_FragColor=vec4(col,blend*op);
