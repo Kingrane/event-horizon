@@ -1,6 +1,5 @@
 import * as T from 'three'
 import {makeGrove} from './vela.ts'
-import {makeNereidMeadow} from './nereid-meadow.ts'
 import {bakeTile,segments,tileSize} from './rime-height.ts'
 import {makeRegion,makeSurfaceElevation,surfaceKindForId} from './surface-profiles.ts'
 import {Globe,nearby,tileAt,project} from './globe.ts'
@@ -159,30 +158,51 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           col=rego*(.72+.55*grit)*(vec3(.032,.038,.052)+vec3(2.3,1.88,1.38)*facing*shadow);
           col=mix(col,vec3(.06,.065,.075),haze*.28);
         }else if(kind<3.5||kind>12.5){
-          // Nereid: serene turquoise ocean at y=0 with sandy shores and lush rolling meadow hills
-          float waterMask=1.-smoothstep(.08,1.2,local.y);
-          float sandMask=smoothstep(.4,2.8,local.y)*(1.-smoothstep(4.,12.,local.y));
-          float steep=smoothstep(.04,.44,1.-n.y);
+          // Nereid: alpine-meadow islands, crisp scree/rock faces, patchy snow peaks,
+          // wet pebble shore, low valley mist and golden sunset lagoon reflections.
+          float waterMask=1.-smoothstep(.06,1.05,local.y);
+          float wetRim=smoothstep(.05,.65,local.y)*(1.-smoothstep(.85,3.4,local.y));
+          float sandMask=smoothstep(.35,2.6,local.y)*(1.-smoothstep(4.2,11.5,local.y));
+          float steep=smoothstep(.05,.38,1.-n.y);
           vec3 landCol=mix(vec3(.026,.087,.044),vec3(.135,.22,.115),salt);
-          float turfAA=1.-smoothstep(.25,1.8,length(fwidth(local)));
+          float turfAA=1.-smoothstep(.18,1.9,length(fwidth(local)));
+          vec3 microN=n;
           if(kind<3.5){
-            // Natural rolling meadow: rich moss valleys, olive-emerald hilltops, dry grass & wildflower flecks
+            // Multi-scale moss, alpine grass, slate rock & patchy snow breakup (matches target)
             float meadowPatch=fbm(local*vec3(.009,.02,.009)+vec3(1.7,0.,-3.1));
-            float turf=turfAA*(noise3(local*vec3(.42,.4,.42))*.55+noise3(local*vec3(1.15,.5,1.15))*.45-.5);
-            vec3 valley=vec3(.032,.064,.028);
-            vec3 meadow=vec3(.078,.124,.044);
-            vec3 sunlitTop=vec3(.132,.162,.058);
-            landCol=mix(valley,meadow,smoothstep(.24,.72,meadowPatch+.3*(salt-.5)));
-            landCol=mix(landCol,sunlitTop,smoothstep(.45,.88,meadowPatch+smoothstep(18.,105.,local.y)*.28));
-            landCol*=1.+.48*turf;
-            float dryStraw=turfAA*smoothstep(.58,.86,noise3(local*vec3(.18,.2,.18)+meadowPatch*2.1));
-            landCol=mix(landCol,vec3(.18,.16,.075),dryStraw*.34);
-            float specks=turfAA*smoothstep(.74,.92,noise3(local*vec3(.88,.3,.88)+4.2));
-            landCol=mix(landCol,vec3(.24,.21,.22),specks*.24);
+            float turf=noise3(local*vec3(.55,.4,.55))*.52+noise3(local*vec3(1.85,.6,1.85))*.32+noise3(local*vec3(4.6,.9,4.6))*.16;
+            float pebble=noise3(local*vec3(3.1,.8,3.1)+salt*2.2);
+            vec3 valley=vec3(.036,.058,.028);
+            vec3 moss=vec3(.076,.106,.042);
+            vec3 dryGold=vec3(.145,.132,.068);
+            landCol=mix(valley,moss,smoothstep(.24,.72,meadowPatch+.28*(salt-.5)));
+            landCol=mix(landCol,dryGold,smoothstep(.52,.86,meadowPatch+(turf-.5)*.45)*.46);
+            landCol*=1.+.52*turfAA*(turf-.5);
+            // Crisp dark-slate rocky scree & cliffs on steeper ridges and upper flanks
+            vec3 rockDark=vec3(.085,.082,.088);
+            vec3 rockMid=vec3(.19,.175,.162);
+            float strata=noise3(vec3(local.xz*.035,local.y*.26+salt*1.4));
+            vec3 rockCol=mix(rockDark,rockMid,smoothstep(.28,.78,strata*.6+salt*.4));
+            rockCol*=.78+.48*turfAA*(pebble-.2);
+            float rockMask=clamp(max(steep,smoothstep(68.,165.,local.y+(salt-.5)*42.)),0.,1.);
+            landCol=mix(landCol,rockCol,rockMask);
+            // Natural patchy snow pockets on high peaks (breakup by slope & noise)
+            float snowNoise=fbm(local*vec3(.018,.04,.018)+vec3(-2.3,0.,4.1));
+            float snowHeight=smoothstep(105.,195.,local.y+(snowNoise-.45)*72.);
+            float snowMask=snowHeight*(1.-smoothstep(.12,.38,1.-n.y))*smoothstep(.34,.64,snowNoise+.12);
+            landCol=mix(landCol,vec3(.78,.83,.89),snowMask*.92);
+            // Wet dark pebble shingle rim along the lagoon shoreline
+            vec3 shingle=mix(vec3(.055,.052,.048),vec3(.15,.135,.118),pebble)*(.72+.4*turfAA);
+            landCol=mix(landCol,shingle,sandMask*.78);
+            landCol*=1.-.42*wetRim;
+            // Subtle fwidth-filtered micro-bump normal so foreground grass/pebbles catch sunlight!
+            vec3 bump=vec3(turf-.5,0.,pebble-.5);
+            microN=normalize(n+bump*turfAA*mix(.28,.48,rockMask));
+          }else{
+            landCol=mix(landCol,vec3(.19,.174,.159)*(.64+.62*salt),max(steep,smoothstep(85.,225.,local.y)));
+            landCol=mix(landCol,vec3(.77,.85,.89),smoothstep(192.,265.,local.y+salt*33.)*(1.-steep));
+            landCol=mix(landCol,vec3(.42,.37,.27),sandMask*.85);
           }
-          landCol=mix(landCol,vec3(.19,.174,.159)*(.64+.62*salt),max(steep,smoothstep(85.,225.,local.y)));
-          landCol=mix(landCol,vec3(.77,.85,.89),smoothstep(192.,265.,local.y+salt*33.)*(1.-steep));
-          landCol=mix(landCol,vec3(.42,.37,.27),sandMask*.85);
           if(kind>12.5){
             float wet=1.-smoothstep(7.,32.,local.y);
             vec3 moss=mix(vec3(.021,.068,.025),vec3(.21,.32,.067),smoothstep(.26,.79,salt));
@@ -191,15 +211,15 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
             landCol*=1.-.39*wet;
           }
           vec3 crag=vec3(salt-.5,0.,grit-.5);
-          float facing=max(0.,dot(normalize(n+crag*(kind<3.5?.22:.33)),lightDir));
+          float facing=max(0.,dot(normalize(microN+crag*(kind<3.5?.16:.33)),lightDir));
           landCol*=(kind<3.5?.90+.20*smoothstep(.22,.74,salt+grit*.13):.72+.56*smoothstep(.22,.74,salt+grit*.13));
-          float duskLand=exp(-abs(lightDir.y+.012)*9.5);
-          float dayLand=smoothstep(-.12,.24,lightDir.y);
-          vec3 landAmb=kind<3.5?mix(vec3(.062,.076,.138),vec3(.125,.155,.215),dayLand)+vec3(.095,.058,.072)*duskLand:vec3(.065,.092,.13);
-          vec3 sunTintL=kind<3.5?mix(vec3(1.55,.82,.56),vec3(2.4,1.95,1.45),smoothstep(.0,.28,lightDir.y)):vec3(2.4,1.95,1.45);
+          float duskLand=exp(-abs(lightDir.y+.012)*9.8);
+          float dayLand=smoothstep(-.116,.23,lightDir.y);
+          vec3 landAmb=kind<3.5?mix(vec3(.058,.076,.132),vec3(.145,.185,.255),dayLand)+vec3(.105,.072,.068)*duskLand:vec3(.065,.092,.13);
+          vec3 sunTintL=kind<3.5?mix(vec3(1.85,.98,.48),vec3(2.4,1.95,1.45),smoothstep(.02,.30,lightDir.y)):vec3(2.4,1.95,1.45);
           vec3 viewLand=normalize(vec3(-relative.x,max(1.,-relative.y),-relative.z));
-          float crestRim=kind<3.5?pow(max(0.,dot(viewLand,-lightDir)),3.)*pow(1.-max(0.,n.y),.65)*duskLand*.38:0.;
-          vec3 litLand=landCol*(.74+.52*grit)*(landAmb+sunTintL*(facing*shadow+crestRim));
+          float crestRim=kind<3.5?pow(max(0.,dot(viewLand,-lightDir)),3.5)*pow(1.-max(0.,n.y),.60)*duskLand*.42:0.;
+          vec3 litLand=landCol*(.76+.48*grit)*(landAmb+sunTintL*(facing*shadow+crestRim));
           // Filter out unresolved chop, broadening the reflected stellar disc
           // instead of flashing isolated pixels along the far horizon.
           vec2 uv=local.xz;
@@ -222,15 +242,21 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           }
           vec3 waveN=normalize(vec3(waves.x,1.,waves.y));
           vec3 eye=normalize(vec3(-relative.x,max(1.,-relative.y),-relative.z));
-          float fresnel=.026+.974*pow(1.-clamp(dot(waveN,eye),0.,1.),5.);
-          float spec=pow(max(0.,dot(reflect(-lightDir,waveN),eye)),160.+470.*swell);
+          float fresnel=.035+.965*pow(1.-clamp(dot(waveN,eye),0.,1.),4.5);
+          float spec=pow(max(0.,dot(reflect(-lightDir,waveN),eye)),120.+420.*swell);
+          float broadGlint=pow(max(0.,dot(reflect(-lightDir,waveN),eye)),24.);
           float twilight=smoothstep(-.07,.2,lightDir.y);
-          vec3 sunTint=mix(vec3(1.,.44,.14),vec3(1.,.94,.76),twilight);
-          vec3 reflected=mix(vec3(.29,.33,.41),vec3(.105,.235,.41),eye.y)*(.4+.6*twilight);
-          vec3 sea=mix(vec3(.004,.032,.069),vec3(.024,.225,.239),smoothstep(.23,.82,salt));
-          vec3 litWater=mix(sea*(.18+1.62*max(.08,lightDir.y)*shadow),reflected,fresnel);
-          litWater+=sunTint*spec*(1.9+3.1*swell)*shadow*smoothstep(-.025,.075,lightDir.y);
-          litWater+=vec3(.36,.55,.55)*smoothstep(.07,.38,local.y)*(1.-smoothstep(.45,1.16,local.y))*salt;
+          vec3 sunTint=kind<3.5?mix(vec3(1.,.64,.26),vec3(1.,.94,.76),twilight):mix(vec3(1.,.44,.14),vec3(1.,.94,.76),twilight);
+          vec3 reflected=kind<3.5?
+            mix(mix(vec3(.13,.11,.15),vec3(.05,.08,.16),eye.y),mix(vec3(.20,.26,.36),vec3(.08,.18,.32),eye.y),twilight)+
+              sunTint*pow(max(0.,dot(normalize(vec3(relative.x,0.,relative.z)),normalize(vec3(lightDir.x,0.,lightDir.z)))),6.)*duskLand*.32:
+            mix(vec3(.29,.33,.41),vec3(.105,.235,.41),eye.y)*(.4+.6*twilight);
+          vec3 sea=kind<3.5?
+            mix(vec3(.004,.016,.032),vec3(.014,.092,.114),smoothstep(.22,.82,salt)):
+            mix(vec3(.004,.032,.069),vec3(.024,.225,.239),smoothstep(.23,.82,salt));
+          vec3 litWater=mix(sea*(.20+1.35*max(.08,lightDir.y)*shadow),reflected,fresnel*.84);
+          litWater+=sunTint*(spec*(3.2+4.2*swell)+broadGlint*(kind<3.5?.34:0.))*shadow*smoothstep(-.035,.065,lightDir.y);
+          litWater+=vec3(.32,.40,.42)*smoothstep(.05,.22,local.y)*(1.-smoothstep(.24,.56,local.y))*(.35+.65*salt)*(kind<3.5?.42:1.);
           if(kind>12.5){
             litWater*=vec3(.47,.79,.63);
             float glimmer=pow(max(0.,dot(reflect(-lightDir,waveN),eye)),80.);
@@ -241,14 +267,18 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
           }
           col=mix(litLand,litWater,waterMask);
           if(kind<3.5){
-            float dSky=smoothstep(-.12,.24,lightDir.y);
-            float dDusk=exp(-abs(lightDir.y+.012)*9.5);
-            vec3 hCol=mix(mix(vec3(.055,.048,.115),vec3(.30,.165,.235),dDusk),vec3(.20,.38,.58),smoothstep(.08,.34,lightDir.y));
+            // Sync aerial haze cleanly to nereid.glsl's soft atmosphere + low misty valley fog ribbons
+            float dSky=smoothstep(-.116,.23,lightDir.y);
+            float dDusk=exp(-abs(lightDir.y+.012)*9.8);
+            vec3 hCol=mix(mix(vec3(.052,.058,.112),vec3(.26,.19,.24),dDusk),vec3(.20,.37,.56),smoothstep(.08,.36,lightDir.y));
             float fwdGlow=pow(max(0.,dot(normalize(relative),lightDir)),5.);
-            hCol+=vec3(.62,.24,.15)*dDusk*fwdGlow*.65;
-            float nHaze=1.-exp(-d*.000185);
-            col=mix(col,hCol,nHaze*.78);
-            // Output straight terrain + matching aerial haze without extra terrainColor dusk wash
+            hCol+=vec3(.68,.30,.14)*dDusk*fwdGlow*.68;
+            float mistNoise=.55+.45*noise3(local*vec3(.0045,.01,.0045)+vec3(time*.012,0.,0.));
+            float valleyMist=exp(-max(0.,local.y-2.)*.042)*smoothstep(240.,1350.,d)*mistNoise*.42;
+            vec3 mistCol=mix(vec3(.16,.17,.24),vec3(.52,.38,.36),dDusk*.7)*(.45+.55*dSky);
+            col=mix(col,mistCol,clamp(valleyMist,0.,.55));
+            float nHaze=1.-exp(-d*.00023);
+            col=mix(col,hCol,nHaze*.84);
             float op=detailMask(d);
             if(regional>.5)op=(1.-smoothstep(.40,.49,mapEdge))*(1.-smoothstep(6300.,8150.,d));
             gl_FragColor=vec4(col,blend*op);
@@ -354,15 +384,7 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
   mistVeil.renderOrder=-4
   mistVeil.frustumCulled=false
   mistVeil.visible=false
-  const meadow=makeNereidMeadow({
-    lightDir:material.uniforms.lightDir,
-    toLocal:material.uniforms.toLocal,
-    time:material.uniforms.time,
-    cloudShade:material.uniforms.cloudShade,
-    blend:material.uniforms.blend,
-  })
-  material.addEventListener('dispose',()=>{meadow.dispose()})
-  group.add(mistVeil,meadow.group)
+  group.add(mistVeil)
   type Patch={face:number,x:number,z:number,heights?:Float32Array,data?:PatchData,mesh?:T.Mesh}
   const tiles=new Map<string,Patch>()
   let ridges:Patch|undefined
@@ -428,7 +450,6 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     if(ridges)release(ridges)
     ridges=undefined
     material.uniforms.mapReady.value=0
-    meadow.clear()
     tiles.clear()
     group.visible=false
   }
@@ -494,7 +515,6 @@ export function makeSaltBasin(grain:T.DataTexture,worker:Worker){
     mistVeil.visible=activeKind>=4&&activeKind<=6
     mistVeil.quaternion.copy(globe.frame)
     origin.copy(globe.up).multiplyScalar(globe.grid.r)
-    meadow.update(visible,activeKind,material.uniforms.height.value*10,tiles.size,globe,origin,ground)
     if(ridges?.mesh){
       ridges.mesh.position.subVectors(ridges.mesh.userData.center,origin)
       setHorizon(ridges)

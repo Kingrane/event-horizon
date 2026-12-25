@@ -115,7 +115,8 @@ float hash21(vec2 p){
   return fract(p.x*p.y);
 }
 vec3 localVortex(float a,float r,float tt,float footprint){
-  float fade=(1.-smoothstep(.05,.26,footprint))*smoothstep(2.70,3.95,r)*(1.-smoothstep(9.5,13.5,r));
+  if(r<2.75||r>10.5||footprint>.14)return vec3(0.);
+  float fade=(1.-smoothstep(.038,.14,footprint))*smoothstep(2.75,3.95,r)*(1.-smoothstep(8.2,10.5,r));
   if(fade<.005)return vec3(0.);
   float ang=(a+PI)/TAU;
   float drift=sin(tt*.052)*.14;
@@ -134,9 +135,10 @@ vec3 localVortex(float a,float r,float tt,float footprint){
   float rim=(smoothstep(-.02,.18,p.x*spinSign)-smoothstep(-.02,.18,-p.x*spinSign))*falloff;
   return vec3(swirl,rim);
 }
-// Fast 1-tap inward self-shadowing from hotter inner plasma ridges (same texture cost as original).
+// Fast 1-tap inward self-shadowing from hotter inner plasma ridges (exact sweet spot for 60+ FPS).
 vec3 foldLight(vec2 d,float r,float fil,float eddy,float h,float footprint){
-  float weight=(1.-smoothstep(.038,.17,footprint))*smoothstep(2.65,3.85,r);
+  if(footprint>.095||r<2.95)return vec3(1.);
+  float weight=(1.-smoothstep(.024,.095,footprint))*smoothstep(2.95,4.25,r);
   if(weight<.005)return vec3(1.);
   vec2 tang=vec2(-d.y,d.x);
   vec3 p=vec3(d*(r*2.55)+eddy*.92,fil*5.6+h*.42);

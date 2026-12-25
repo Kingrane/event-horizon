@@ -222,7 +222,7 @@ const nMoonX=new V(.94,.18,.29).normalize()
 const nMoonZ=nMoonX.clone().cross(new V(-.12,1,.21)).normalize()
 export function nereidMoonPos(time:number,to:V,center:V){
   const a=1.15+time*.018
-  return to.copy(center).addScaledVector(nMoonX,24*Math.cos(a)).addScaledVector(nMoonZ,24*Math.sin(a))
+  return to.copy(center).addScaledVector(nMoonX,34*Math.cos(a)).addScaledVector(nMoonZ,34*Math.sin(a))
 }
 const north=new V(0,1,0)
 const speeds=sites[0].map(site=>Math.sqrt(GRAVITY/site.p.length()**3))
@@ -257,8 +257,8 @@ export class Orrery {
         const parent=this.bodies[6],rate=.018,a=1.15+t*rate
         nereidMoonPos(t,body.p,parent.p)
         body.velocity.copy(parent.velocity)
-          .addScaledVector(nMoonX,-24*rate*Math.sin(a))
-          .addScaledVector(nMoonZ,24*rate*Math.cos(a))
+          .addScaledVector(nMoonX,-34*rate*Math.sin(a))
+          .addScaledVector(nMoonZ,34*rate*Math.cos(a))
         continue
       }
       body.p.copy(sites[0][i].p).applyAxisAngle(north,t*speeds[i])
