@@ -222,7 +222,7 @@ const nMoonX=new V(.94,.18,.29).normalize()
 const nMoonZ=nMoonX.clone().cross(new V(-.12,1,.21)).normalize()
 export function nereidMoonPos(time:number,to:V,center:V){
   const a=1.15+time*.018
-  return to.copy(center).addScaledVector(nMoonX,34*Math.cos(a)).addScaledVector(nMoonZ,34*Math.sin(a))
+  return to.copy(center).addScaledVector(nMoonX,28*Math.cos(a)).addScaledVector(nMoonZ,28*Math.sin(a))
 }
 const north=new V(0,1,0)
 const speeds=sites[0].map(site=>Math.sqrt(GRAVITY/site.p.length()**3))
@@ -238,7 +238,7 @@ export class Orrery {
       // Local circular orbits in an inclined plane, carried by Eos.
       // Use the analytic derivative for station keeping and rendezvous.
       if(i===6||i===7||i===9||i===10||i===15){
-        const star=this.bodies[5],r=i===6?104:i===7?192:i===9?279:i===15?156:408,rate=Math.sqrt(1620/r**3)
+        const star=this.bodies[5],r=i===6?156:i===7?286:i===9?396:i===15?226:536,rate=Math.sqrt(1620/r**3)
         const a=t*rate+(i===6?2.36:i===7?4.09:i===9?.51:i===15?5.38:2.81),x=r*Math.cos(a),z=r*Math.sin(a)
         body.p.set(x,.28*z,.96*z).add(star.p)
         body.velocity.set(-z,.28*x,.96*x).multiplyScalar(rate).add(star.velocity)
@@ -257,8 +257,8 @@ export class Orrery {
         const parent=this.bodies[6],rate=.018,a=1.15+t*rate
         nereidMoonPos(t,body.p,parent.p)
         body.velocity.copy(parent.velocity)
-          .addScaledVector(nMoonX,-34*rate*Math.sin(a))
-          .addScaledVector(nMoonZ,34*rate*Math.cos(a))
+          .addScaledVector(nMoonX,-28*rate*Math.sin(a))
+          .addScaledVector(nMoonZ,28*rate*Math.cos(a))
         continue
       }
       body.p.copy(sites[0][i].p).applyAxisAngle(north,t*speeds[i])

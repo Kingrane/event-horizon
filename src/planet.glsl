@@ -44,22 +44,23 @@ void main(){
     float field=spots+.42*(flux-.5)+.055*(micro-.5);
     umbra=smoothstep(.188,.266,field);
     penumbra=smoothstep(.245,.342,field);
-    float limb=.12+.88*pow(max(.0,1.-fres),.85);
-    vec3 coolSpot=vec3(.095,.023,.009);
-    vec3 photo=mix(vec3(.92,.28,.045),vec3(1.18,.78,.42),granules);
-    vec3 chromo=vec3(1.35,.55,.16)*flare*2.2;
+    // Gentle solar limb darkening so Eos reads as a blazing flat solar disc, not a shaded 3D sphere.
+    float limb=.62+.38*pow(max(.0,1.-fres),.55);
+    vec3 coolSpot=vec3(.18,.048,.018);
+    vec3 photo=mix(vec3(.96,.38,.085),vec3(1.22,.84,.48),granules);
+    vec3 chromo=vec3(1.38,.60,.20)*flare*2.0;
     // Narrow fibrils fan out along the margins of cooler magnetic islands.
     float activity=exp(-abs(field-.33)*15.);
     float fibrils=noise3(p*64.+vec3(flux,macro,spots)*7.+time*.07);
     float faculae=activity*smoothstep(.34,.79,fibrils+.22*(cell-.5));
-    photo*=.79+.27*macro+.19*granules;
-    vec3 surface=mix(coolSpot,photo,mix(.06,1.,umbra)*(.38+.62*penumbra))+chromo;
-    surface+=vec3(1.44,.78,.31)*faculae*(.43+.64*fres);
-    surface*=.87+.13*smoothstep(.23,.71,flux);
-    // Slight warm crimson chromospheric rim around the limb!
-    surface+=vec3(.95,.22,.05)*pow(fres,3.2)*.48;
-    surface+=vec3(1.,.62,.29)*exp(-abs(field-.34)*18.)*(.06+.42*fres);
-    gl_FragColor=vec4(surface*(.085+1.19*limb),1.);
+    photo*=.84+.20*macro+.14*granules;
+    vec3 surface=mix(coolSpot,photo,mix(.34,1.,umbra)*(.58+.42*penumbra))+chromo;
+    surface+=vec3(1.44,.78,.31)*faculae*(.35+.45*fres);
+    surface*=.90+.10*smoothstep(.23,.71,flux);
+    // Crisp bright solar edge corona rim flattens 3D spherical impression
+    surface+=vec3(1.05,.62,.28)*pow(fres,2.8)*.36;
+    surface+=vec3(1.,.62,.29)*exp(-abs(field-.34)*18.)*(.06+.32*fres);
+    gl_FragColor=vec4(surface*(.16+1.04*limb),1.);
     return;
   }else if(kind==10.){
     shadeOchre(n,p,view,sunDir,axis,time,f,fres,mu,color,emission,rim);

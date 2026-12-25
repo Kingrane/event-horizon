@@ -359,29 +359,30 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   alpha=max(alpha,edge*outerOpen*thickness*(.24*clump+.64));
   return vec4(radiance,alpha);
 }
-// Spiraling plunging-region streamers tearing off the inner disk edge down
-// toward the event horizon so the dive from 3 -> 1 Rs stays dense and kinetic.
+// Soft, velvety spiraling plunging-region inflow from the inner disk edge toward the shadow.
+// Avoids harsh hair-thin lines across the dark event horizon core.
 vec4 plungingStream(vec3 pos,float r,float altitude){
-  if(r>=3.22||r<=1.03)return vec4(0.);
+  if(r>=3.22||r<=1.28)return vec4(0.);
   float tt=time*uSpeed;
   vec3 v=pos/r;
   float ang=atan(v.z,v.x);
   float vel=dot(normalize(cross(pole,v)),normalize(eye-pos+vec3(1e-8)));
-  float spin=tt*(.055+.16/max(r,1.1));
-  float spiral=ang-spin-log(max(r,1.02))*3.6;
+  float spin=tt*(.05+.12/max(r,1.25));
+  float spiral=ang-spin-log(max(r,1.15))*3.2;
   vec2 sdir=vec2(cos(spiral),sin(spiral));
-  float shear=noise3(vec3(sdir*4.2,r*5.1-tt*.34));
-  float fine=detail(vec3(sdir*14.5+vec2(shear*1.9,0.),r*16.2-tt*.62+altitude*.25));
-  float lanes=pow(max(0.,1.-abs(sin(spiral*6.+shear*3.1))),5.4);
-  float wisps=smoothstep(.46,.82,fine+.26*shear);
-  float band=smoothstep(1.03,1.38,r)*(1.-smoothstep(2.38,3.22,r));
-  float thin=1.-altitude*altitude*.72;
-  float density=band*thin*(lanes*.88+.12)*wisps;
-  float doppler=pow(1.+vel*.56/sqrt(max(r,1.35)),1.95);
-  float glow=density*doppler*(.52+1.4*(1.-smoothstep(1.12,2.4,r)))*uGlow;
-  vec3 col=mix(vec3(.42,.17,.06),vec3(1.,.82,.56),clamp(wisps*.72+.42*lanes,0.,1.));
-  col*=glow*uBright/(1.+.22*glow);
-  float alpha=clamp(density*.44,0.,.76);
+  float shear=noise3(vec3(sdir*3.6,r*4.2-tt*.28));
+  float fine=detail(vec3(sdir*9.2+vec2(shear*1.6,0.),r*11.0-tt*.48+altitude*.25));
+  // Broad smoky wisps instead of sharp pow(..., 5.4) wire lines
+  float lanes=pow(max(0.,1.-abs(sin(spiral*4.0+shear*2.8))),2.1);
+  float wisps=smoothstep(.38,.86,fine+.28*shear);
+  float band=smoothstep(1.28,2.08,r)*(1.-smoothstep(2.42,3.22,r));
+  float thin=1.-altitude*altitude*.76;
+  float density=band*thin*(lanes*.62+.38)*wisps;
+  float doppler=pow(1.+vel*.58/sqrt(max(r,1.4)),1.9);
+  float glow=density*doppler*(.36+.78*(1.-smoothstep(1.45,2.75,r)))*uGlow*.48;
+  vec3 col=mix(vec3(.26,.11,.045),vec3(.88,.64,.40),clamp(wisps*.65+.35*lanes,0.,1.));
+  col*=glow*uBright/(1.+.24*glow);
+  float alpha=clamp(density*.30,0.,.52);
   return vec4(col,alpha);
 }
 #include <beyond>

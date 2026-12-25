@@ -373,7 +373,8 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
     ...objects.outerWorld.children
       .filter((o):o is T.Mesh=>o instanceof T.Mesh&&o.material instanceof T.ShaderMaterial)
       .map(o=>[o.material,o.geometry] as [T.Material,T.BufferGeometry]),
-    [terrain.materials[0],preGeo],[terrain.materials[1],preGeo]
+    [terrain.material,preGeo],[terrain.materials[0],preGeo],[terrain.materials[1],preGeo],
+    [airMaterial(AIR_PROFILES.nereid),preGeo],[overlaySky,preGeo]
   ]
   let preIndex=0,preBusy=false
   function prewarm(){
@@ -922,12 +923,13 @@ export async function createRenderer(canvas:HTMLCanvasElement) {
       // Composite fog over the ground and sky, but keep the nearby cockpit clear.
       const show=basin.visible
       airShared.clip.value.set(cam.near,cam.far)
-      const isNereid=!!f.landing&&(f.world===0?f.system.bodies[f.landing.bodyIndex]:sites[f.world][f.landing.bodyIndex])?.id==='nereid'
+      const useDepthSky=activeAir===airMaterials.get('nereid')
       if(show)gpu.render(basin,cam)
       basin.visible=false
       draw(bloom[0],activeAir)
-      if(isNereid){
-        // Re-bind main without clearing depth so EqualDepth masks sky/clouds cleanly behind terrain!
+      if(useDepthSky){
+        // Re-bind main without clearing depth so LessEqualDepth masks sky/clouds cleanly behind terrain
+        // on both Nereid AND Vela (zero feedback loop, zero blue sky wash over mountains!).
         quad.material=overlaySky
         gpu.setRenderTarget(main)
         gpu.render(quad,flat)
