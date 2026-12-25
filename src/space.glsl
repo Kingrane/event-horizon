@@ -48,30 +48,30 @@ vec2 relShift(float r,float vel,float k){
 }
 // Physically inspired blackbody Doppler color shift:
 // approaching gas shifts crisp silver/ice-blue-white;
-// receding gas shifts muted bronze-amber (avoiding saturated orange cast).
+// receding gas shifts cool smoky bronze/taupe (no orange oversaturation).
 vec3 dopplerTint(vec3 c,float shift){
   float hot=clamp(shift,0.,1.);
   float cool=clamp(-shift,0.,1.);
   float lum=dot(c,vec3(.2126,.7152,.0722));
   float w=smoothstep(.02,.38,lum);
-  vec3 blueShift=mix(vec3(1.),vec3(.66,.88,1.38),hot*.86);
-  vec3 redShift=mix(vec3(1.),vec3(1.10,.70,.50),cool*.76);
+  vec3 blueShift=mix(vec3(1.),vec3(.68,.89,1.36),hot*.84);
+  vec3 redShift=mix(vec3(1.),vec3(1.06,.75,.58),cool*.70);
   vec3 outC=c*blueShift*redShift;
   // Crisp hot blue-white core lift on fastest approaching plasma filaments.
-  outC+=vec3(.34,.60,1.12)*(hot*hot)*smoothstep(.12,1.3,lum)*.26;
+  outC+=vec3(.34,.60,1.12)*(hot*hot)*smoothstep(.12,1.3,lum)*.24;
   return mix(c,outC,.50+.50*w);
 }
-// Palette matched to the reference: smoky bronze, muted copper, champagne,
-// ivory and warm white, with saturated orange kept to a few hot veins.
+// Palette matched to the reference: smoky taupe-bronze, desaturated copper,
+// cool champagne, ivory and pearl white — orange restrained to rare hot veins.
 vec3 plasmaPalette(float t){
   t=clamp(t,0.,1.);
-  vec3 c=mix(vec3(.020,.013,.009),vec3(.086,.046,.029),smoothstep(0.,.14,t));
-  c=mix(c,vec3(.215,.118,.070),smoothstep(.11,.32,t));
-  c=mix(c,vec3(.42,.255,.150),smoothstep(.30,.52,t));
-  c=mix(c,vec3(.70,.44,.27),smoothstep(.50,.70,t));
-  c=mix(c,vec3(.88,.66,.44),smoothstep(.68,.86,t));
-  c=mix(c,vec3(.97,.81,.61),smoothstep(.84,.96,t));
-  c=mix(c,vec3(1.,.94,.86),smoothstep(.95,1.,t));
+  vec3 c=mix(vec3(.018,.014,.012),vec3(.076,.050,.038),smoothstep(0.,.14,t));
+  c=mix(c,vec3(.195,.128,.092),smoothstep(.11,.32,t));
+  c=mix(c,vec3(.38,.268,.196),smoothstep(.30,.52,t));
+  c=mix(c,vec3(.63,.46,.34),smoothstep(.50,.70,t));
+  c=mix(c,vec3(.82,.68,.53),smoothstep(.68,.86,t));
+  c=mix(c,vec3(.94,.84,.70),smoothstep(.84,.96,t));
+  c=mix(c,vec3(.99,.96,.91),smoothstep(.95,1.,t));
   return c;
 }
 // Separate local advection from orbital shear. These wavelengths are in
@@ -291,7 +291,7 @@ vec4 plasmaLegacy(vec3 pos,float r,float altitude,float grainSize) {
   radiance=dopplerTint(radiance,rsDop.y);
   radiance*=uGlow;
   float lum=dot(radiance,vec3(.299,.587,.114));
-  radiance=mix(vec3(lum),radiance,uSat*.86);
+  radiance=mix(vec3(lum),radiance,uSat*.81);
   radiance=pow(max(radiance,vec3(0.)),vec3(max(.01,uContrast)));
   radiance*=uBright;
   radiance/=1.+.18*radiance.r+.05*radiance.b;
@@ -390,7 +390,7 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   radiance=dopplerTint(radiance,rsDop.y);
   radiance*=uGlow;
   float lum=dot(radiance,vec3(.299,.587,.114));
-  radiance=mix(vec3(lum),radiance,uSat*.87);
+  radiance=mix(vec3(lum),radiance,uSat*.82);
   radiance=pow(max(radiance,vec3(0.)),vec3(max(.01,uContrast)));
   radiance*=uBright;
   radiance/=1.+.185*radiance.r+.055*radiance.b;
@@ -400,30 +400,43 @@ vec4 plasma(vec3 pos,float r,float altitude,float grainSize) {
   alpha=max(alpha,edge*outerOpen*thickness*(.22*clump+.56));
   return vec4(radiance,alpha);
 }
-// Soft, velvety spiraling plunging-region inflow from the inner disk edge toward the shadow.
-// Avoids harsh hair-thin lines across the dark event horizon core.
+// Soft, velvety plunging-region inflow (1.32..3.32 Rs) plus rare sparse 3D plasma
+// lobes above/below the ISCO plane. Fades out cleanly before 1.3 Rs so the looming
+// black maw retains its pure swallowing feel past the photon sphere.
 vec4 plungingStream(vec3 pos,float r,float altitude){
-  if(r>=3.22||r<=1.28)return vec4(0.);
+  if(r>=3.68||r<=1.32)return vec4(0.);
   float tt=time*uSpeed;
   vec3 v=pos/r;
   float ang=atan(v.z,v.x);
   float vel=dot(normalize(cross(pole,v)),normalize(eye-pos+vec3(1e-8)));
-  float spin=tt*(.05+.12/max(r,1.25));
-  float spiral=ang-spin-log(max(r,1.15))*3.2;
+  float spin=tt*(.055+.16/max(r,1.25));
+  float spiral=ang-spin-log(max(r,1.15))*3.65;
   vec2 sdir=vec2(cos(spiral),sin(spiral));
-  float shear=noise3(vec3(sdir*3.6,r*4.2-tt*.28));
-  float fine=detail(vec3(sdir*9.2+vec2(shear*1.6,0.),r*11.0-tt*.48+altitude*.25));
-  // Broad smoky wisps instead of sharp pow(..., 5.4) wire lines
-  float lanes=pow(max(0.,1.-abs(sin(spiral*4.0+shear*2.8))),2.1);
-  float wisps=smoothstep(.38,.86,fine+.28*shear);
-  float band=smoothstep(1.28,2.08,r)*(1.-smoothstep(2.42,3.22,r));
-  float thin=1.-altitude*altitude*.76;
-  float density=band*thin*(lanes*.62+.38)*wisps;
-  vec2 pd=relShift(max(r,1.5),vel,.82);
-  float glow=density*pd.x*(.36+.78*(1.-smoothstep(1.45,2.75,r)))*uGlow*.48;
-  vec3 col=mix(vec3(.26,.11,.045),vec3(.88,.64,.40),clamp(wisps*.65+.35*lanes,0.,1.));
-  col=dopplerTint(col*glow,pd.y)*uBright/(1.+.24*glow);
-  float alpha=clamp(density*.30,0.,.52);
+  float shear=noise3(vec3(sdir*3.2,r*3.8-tt*.30));
+  float fine=detail(vec3(sdir*7.4+vec2(shear*1.8,0.),r*8.8-tt*.46+altitude*.32));
+  // Broad torn smoky ribbons instead of harsh hair-thin wire lines.
+  float lanes=pow(max(0.,1.-abs(sin(spiral*3.0+shear*2.6))),1.85);
+  float lanes2=pow(max(0.,1.-abs(sin(spiral*5.0-shear*2.1+1.4))),2.2);
+  float wisps=smoothstep(.30,.82,fine+.32*shear);
+  float band=smoothstep(1.32,1.88,r)*(1.-smoothstep(2.65,3.38,r));
+  float thin=pow(max(0.,1.-altitude*altitude*.72),1.25);
+  float density=band*thin*(lanes*.55+lanes2*.28+.17)*wisps;
+  // Rare slow 3D volumetric wisps lifting softly above/below the ISCO edge (1.85..3.65 Rs).
+  if(r>1.85 && r<3.65){
+    float lobeEnv=smoothstep(1.85,2.35,r)*(1.-smoothstep(3.05,3.65,r));
+    float lobeN=noise3(vec3(sdir*1.9+vec2(0.,altitude*.65),r*1.8-tt*.12));
+    float lobe=smoothstep(.58,.88,lobeN)*lobeEnv*(1.-abs(altitude)*.55);
+    density+=lobe*.42;
+  }
+  vec2 pd=relShift(max(r,1.45),vel,.84);
+  // Extra gravitational dimming/reddening right before the horizon mouth clears at 1.3 Rs.
+  float gravFade=smoothstep(1.32,2.05,r);
+  float glow=density*pd.x*(.45+.95*(1.-smoothstep(1.50,2.95,r)))*uGlow*.78*(.32+.68*gravFade);
+  vec3 deepCol=vec3(.18,.105,.068);
+  vec3 warmCol=vec3(.76,.62,.48);
+  vec3 col=mix(deepCol,warmCol,clamp((wisps*.62+.38*lanes)*gravFade,0.,1.));
+  col=dopplerTint(col*glow,pd.y-.16*(1.-gravFade))*uBright/(1.+.26*glow);
+  float alpha=clamp(density*.42*(.40+.60*gravFade),0.,.62);
   return vec4(col,alpha);
 }
 #include <beyond>
@@ -585,8 +598,8 @@ void main(){
       float r=1./inv;
       vec3 pos=(origin*cos(phi)+side*sin(phi))*r;
       if(phi+distance(pos,eye)*.0001>=until)break;
-      vec4 layer=r>2.42?plasma(pos,r,z,px*distance(pos,eye)):vec4(0.);
-      if(r<3.22){
+      vec4 layer=r>2.36?plasma(pos,r,z,px*distance(pos,eye)):vec4(0.);
+      if(r<3.68){
         vec4 plunge=plungingStream(pos,r,z);
         float outA=layer.a+plunge.a*(1.-layer.a);
         vec3 outC=layer.rgb*layer.a+plunge.rgb*plunge.a*(1.-layer.a);
@@ -609,17 +622,25 @@ void main(){
   ring+=.10*exp(-fine/max(.00022,aa*.43))*smoothstep(.13,.41,critical);
   float halo=exp(-gap/(critical*.048));
   float visible=1.-smoothstep(1.06,1.72,length(eye));
-  // Subtle bronze-amber receding crescent vs crisp pearl/blue-white approaching crescent.
-  vec3 ringTint=mix(vec3(1.12,.74,.52),vec3(.74,.90,1.34),smoothstep(-.62,.62,ringVel));
+  // Subtle cool-amber receding crescent vs crisp pearl/blue-white approaching crescent.
+  vec3 ringTint=mix(vec3(1.06,.78,.60),vec3(.76,.90,1.32),smoothstep(-.62,.62,ringVel));
   float ringBeam=mix(1.,clamp(1.+.54*ringVel,.58,1.56),.90);
-  vec3 milk=vec3(1.,.95,.86)*mix(vec3(1.),ringTint,.78);
-  vec3 haloTint=vec3(1.,.82,.64)*mix(vec3(1.),ringTint,.66);
+  vec3 milk=vec3(1.,.96,.89)*mix(vec3(1.),ringTint,.76);
+  vec3 haloTint=vec3(.96,.83,.69)*mix(vec3(1.),ringTint,.62);
   float core=smoothstep(0.,.42,ratio);
   c*=mix(1.,1.-.55*uBlack,core);
   c=c*transmission+light+haloTint*halo*.165*ringBeam*uHalo*transmission*(1.-body.a)*(1.-visible);
   c+=milk*ring*4.25*ringBeam*uRing*transmission*(1.-body.a)*(1.-visible);
   float aura=.013*exp(-gap/(critical*.23));
-  c+=mix(vec3(.96,.74,.56),vec3(.86,.86,.98),max(0.,ringVel)*.35)*aura*ringBeam*transmission*(1.-body.a);
+  c+=mix(vec3(.90,.76,.63),vec3(.84,.88,.99),max(0.,ringVel)*.35)*aura*ringBeam*transmission*(1.-body.a);
+  // Whisper-light aberrated sky breath STRICTLY outside the pitch-black shadow rim
+  // below ~2.1 Rs (inspired by NASA's relativistic plunge; keeps core pitch black).
+  if(rEye<2.15){
+    float plungeIn=1.-smoothstep(1.22,2.15,rEye);
+    float breath=reduced>.5?1.:(.86+.14*sin(time*.85));
+    float skyEdge=exp(-gap/(critical*.16))*smoothstep(0.,.07,qKerr-critical);
+    c+=vec3(.62,.80,1.12)*skyEdge*plungeIn*breath*.10*transmission*(1.-body.a);
+  }
   if(uBlack>0.){
     float core=smoothstep(0.,.6,ratio);
     c*=1.-uBlack*(1.-core)*.85;
